@@ -27,6 +27,7 @@ button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
 <script src="../shared/firebase-config.js"></script>
+<script src="../shared/esign.js"></script>
 <script>window.VYRO_HELP_APP = 'customer'; window.VYRO_HELP_CHIPS = ['How do I pay my rent?', 'How do I report a repair?', 'I forgot my password', 'How do I contact support?'];</script>
 <script src="../shared/helpbot-config.js"></script>
 <script src="../shared/helpbot.js"></script>
@@ -62,6 +63,25 @@ button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px
     (p.ledger || []).forEach(function (l) { var rr = el('div', 'row'); rr.appendChild(el('span', '', (l.m || '') + (l.y ? ' · ' + l.y : ''))); rr.appendChild(el('span', '', money(l.a) + (l.d ? ' on ' + fmt(l.d) : ''))); box.appendChild(rr); });
     if ((p.payMethods || []).length) { var pmh = el('div'); box.appendChild(pmh); (function () { function go() { try { window.VQPayMethods.view(pmh, p.payMethods, { cls: 'card', title: 'How to pay your rent', intro: 'Pay your landlord directly with any of these. They will record your payment.' }); } catch (e) { /* optional */ } } if (window.VQPayMethods) go(); else { var sc = document.createElement('script'); sc.src = '../shared/paymethods.js'; sc.onload = go; document.head.appendChild(sc); } })(); }
     if ((p.invoices || []).length) { box.appendChild(el('h2', '', 'Invoices')); box.lastChild.style.marginTop = '14px'; p.invoices.forEach(function (n) { var rr = el('div', 'row'); rr.appendChild(el('span', '', (n.n ? n.n + ' · ' : '') + (n.t || 'Invoice') + (n.due ? ' · due ' + fmt(n.due) : ''))); rr.appendChild(el('span', n.s === 'Paid' ? 'ok' : '', money(n.a) + ' ' + (n.s === 'Paid' ? 'paid' : 'due'))); box.appendChild(rr); }); }
+    var lc = el('div', 'card'); lc.style.display = 'none'; $('portals').appendChild(lc);
+    db.collection('tenantPortals').doc(pid).collection('leases').doc('current').get().then(function (ls) {
+      if (!ls.exists) return; var x = ls.data(); lc.style.display = 'block'; lc.appendChild(el('h2', '', x.title || 'Lease agreement'));
+      var pre = el('div', 'mute', x.body || ''); pre.style.cssText = 'white-space:pre-wrap;max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0'; lc.appendChild(pre);
+      if (x.sig) { lc.appendChild(el('div', 'ok', 'Signed by ' + x.sig.name + (x.signedAt && x.signedAt.toDate ? ' on ' + x.signedAt.toDate().toLocaleString() : '') + '. Tap print to keep a copy.')); var pb = el('button', 'ghost', 'View, print or save your signed copy'); pb.type = 'button'; pb.onclick = function () { var go = function () { VQSigned.show({ title: x.title || 'Lease agreement', body: x.body, sig: x.sig, signedAt: x.signedAt }); }; if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); } }; lc.appendChild(pb); return; }
+      if (!x.needsSignature || !window.VQSign) return;
+      lc.appendChild(el('div', 'mute', 'Read the whole lease first. You can ask your landlord for a paper copy instead.'));
+      var c1 = el('div', 'chk'), i1 = el('input'); i1.type = 'checkbox'; c1.appendChild(i1); c1.appendChild(el('span', '', 'I have read this lease and I agree to it.'));
+      var c2 = el('div', 'chk'), i2 = el('input'); i2.type = 'checkbox'; c2.appendChild(i2); c2.appendChild(el('span', '', 'I have read and agree to the Vyqil Electronic Signature Disclosure (see /esign.html), and I consent to use electronic records and signatures.'));
+      var nl = el('label', '', 'Type your full name'), ni = el('input'); ni.maxLength = 120; ni.autocomplete = 'name'; var sl = el('label', '', 'Draw your signature'), sh = el('div');
+      var sb = el('button', '', 'Sign and Agree'), se = el('div', 'err'); sb.type = 'button';
+      [c1, c2, nl, ni, sl, sh, sb, se].forEach(function (n) { lc.appendChild(n); }); var pd = VQSign.pad(sh);
+      sb.onclick = function () {
+        if (!i1.checked || !i2.checked) { se.textContent = 'Please tick both boxes.'; return; } if (ni.value.trim().length < 2) { se.textContent = 'Please type your full name.'; return; } if (pd.empty()) { se.textContent = 'Please draw your signature.'; return; }
+        sb.disabled = true; se.textContent = '';
+        VQSign.hash(x.body || '').then(function (h) { var sg = VQSign.record({ name: ni.value.trim(), email: String(p.tenantEmail || '').toLowerCase(), drawn: pd.png(), docHash: h }); return db.collection('tenantPortals').doc(pid).collection('leases').doc('current').update({ sig: sg, signedAt: firebase.firestore.FieldValue.serverTimestamp() }); })
+          .then(function () { lc.textContent = ''; lc.appendChild(el('h2', '', 'Lease signed')); lc.appendChild(el('div', 'ok', 'Thank you. Your landlord can see your signature. Refresh to print a copy.')); }, function () { sb.disabled = false; se.textContent = 'Sorry, this could not be signed right now. Ask your landlord for a paper copy.'; });
+      };
+    }, function () { /* no lease shared */ });
     var mc = el('div', 'card'); $('portals').appendChild(mc); mc.appendChild(el('h2', '', 'Messages')); mc.appendChild(el('div', 'mute', 'Write to ' + (p.landlordName || 'your landlord') + '. They are not watching this page all day, so for emergencies call' + (p.landlordPhone ? ' ' + p.landlordPhone : ' them') + '.'));
     var th = el('div'); th.style.cssText = 'max-height:260px;overflow:auto;margin-top:8px'; mc.appendChild(th); var mi = el('textarea'); mi.maxLength = 1000; mi.placeholder = 'Write a message'; mi.style.marginTop = '8px'; var mb = el('button', '', 'Send message'), me = el('div', 'err'); mb.type = 'button'; mc.appendChild(mi); mc.appendChild(mb); mc.appendChild(me);
     var lastSend = 0, em = String(p.tenantEmail || '').toLowerCase();

@@ -218,6 +218,7 @@ window.VQ_APP = {
           ref._signed = true; hashTxt(x.body || '').then(function (h) {
             var when = x.signedAt && x.signedAt.toDate ? x.signedAt.toDate().toLocaleString() : '';
             st.textContent = 'Signed electronically by ' + x.sig.name + (when ? ' on ' + when : '') + (h === x.sig.docHash ? '. The signed text matches this lease.' : '. The text differs from what was signed.');
+            if (!st.nextSibling || st.nextSibling.id !== 'vqScBtn') { var vb = el('button', 'btn ghost', 'View signed copy'); vb.id = 'vqScBtn'; vb.type = 'button'; vb.onclick = function () { var go = function () { VQSigned.show({ title: x.title || 'Lease agreement', parties: 'Tenant: ' + (t.name || ''), body: x.body, sig: x.sig, signedAt: x.signedAt, match: h === x.sig.docHash }); }; if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '/shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); } }; st.parentNode.insertBefore(vb, st.nextSibling); }
             if (!t.leaseSigned) Q.recs().doc(t.id).update({ leaseSigned: true, updatedAt: Q.FV.serverTimestamp() }).catch(function () { });
           });
         } else st.textContent = 'Shared. Waiting for the tenant to sign.';
