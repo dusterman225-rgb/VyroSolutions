@@ -18,8 +18,6 @@
     #paper{position:absolute;left:0;top:0;width:100%;border-radius:0;padding:0;font-size:11.5pt}
   }
 </style>
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="/icons/icon-192.png">
 </head>
 <body>
 <div class="wrap">
@@ -29,29 +27,24 @@
   </div>
   <div class="card">
     <h2 id="dTitle">Loading...</h2>
-    <p>To sign: tap Print, sign and date the last page, and return it to your contractor the way they asked (often in person). Keep a signed copy for yourself.</p>
+    <p id="signHow">To sign: tap Print, sign and date the last page, and return it to your contractor the way they asked (often in person). Keep a signed copy for yourself.</p>
     <button class="btn" id="bPrint" type="button" style="display:none">Print this contract</button>
     <div class="note">Read it carefully before signing. If anything is unclear, ask your contractor, or ask a lawyer of your choice.</div>
   </div>
-  <div class="card" id="apCard" style="display:none">
-    <h2>Approve online</h2>
-    <p id="apText">Approving online simply tells the contractor you approve the change. You must still return the contract to the contractor by the means indicated by the contractor. The contractor may not start the change prior to receiving the signed document.</p>
-    <div class="note" id="apReturn"></div>
-    <div id="apStatus" class="note" style="display:none"></div>
-    <div id="apForm">
-      <label class="field"><span>Your full name</span><input id="apName" type="text" maxlength="80" autocomplete="name"></label>
-      <button class="btn" id="apBtn" type="button">Approve this change</button>
-      <button class="btn ghost" id="rvBtn" type="button">Revise</button>
-      <button class="btn ghost" id="dcBtn" type="button" style="color:#ff8a8a">Decline</button>
-      <div id="rsBox" style="display:none">
-        <label class="field"><span id="rsLabel">Reason</span><textarea id="rsText" rows="4" maxlength="1000" placeholder="Tell your contractor why..."></textarea></label>
-        <button class="btn" id="rsSend" type="button">Send</button>
-        <button class="btn ghost" id="rsCancel" type="button">Cancel</button>
-      </div>
-    </div>
-    <div class="note" id="apMsg"></div>
-  </div>
   <div id="paper" style="display:none"></div>
+  <div class="card" id="signCard" style="display:none">
+    <h2>Sign this contract electronically</h2>
+    <p class="note">Read the whole contract above first. You can still print and sign on paper instead if you prefer.</p>
+    <label class="check"><input type="checkbox" id="agree"><span>I have read this contract and I agree to it.</span></label>
+    <label class="check"><input type="checkbox" id="esign"><span>I have read and agree to the <a href="/esign.html" target="_blank">Vyqil Electronic Signature Disclosure</a>, and I consent to use electronic records and signatures.</span></label>
+    <label class="field"><span>Type your full name</span><input id="who" type="text" maxlength="120" autocomplete="name"></label>
+    <div class="field"><span>Draw your signature</span><div id="sigHost"></div></div>
+    <button class="btn" id="bSign" type="button">Sign and Agree</button>
+    <div class="note">By clicking Sign and Agree, you agree to the Vyqil Electronic Signature Disclosure and intend this to be your legal signature on this contract.</div>
+    <div class="note" id="sMsg"></div>
+    <div class="note">The date, time, your time zone, your device and a fingerprint of this exact contract are recorded. You can ask your contractor for a paper copy.</div>
+  </div>
+  <div class="card" id="signedCard" style="display:none"><h2>Signed</h2><p id="signedTxt"></p><img id="signedImg" alt="Signature" style="max-width:260px;background:#fff;border-radius:8px;display:none"></div>
   <a class="back" href="portal.html">Back to your project</a>
   <div class="note err" id="err"></div>
 </div>
@@ -59,8 +52,8 @@
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
-<script src="../shared/firebase-config.js"></script>
-<script src="js/util.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="/shared/esign.js"></script>
 <script>
   firebase.initializeApp(window.VYRO_FIREBASE_CONFIG);
   var auth = firebase.auth(), db = firebase.firestore();
@@ -74,77 +67,38 @@
       var s = await db.collection('portals').doc(p).collection('documents').doc(d).get();
       if (!s.exists) { $('dTitle').textContent = 'Not available'; $('err').textContent = 'This document is no longer available. Please contact your contractor.'; return; }
       var x = s.data();
-      if (x.kind === 'estimate') { $('apText').textContent = 'Approving tells the contractor you accept this estimate. A contract will follow for you to review and return. You can also ask for changes or decline, with a reason.'; }
       $('dTitle').textContent = x.title || 'Contract'; $('tag').textContent = x.businessName || 'Your contract';
       $('paper').textContent = x.body; $('paper').style.display = 'block'; $('bPrint').style.display = 'block';
       $('bPrint').addEventListener('click', function () { window.print(); });
-      var ref = db.collection('portals').doc(p).collection('documents').doc(d), pref = db.collection('portals').doc(p);
-      var methods = Array.isArray(x.returnMethods) && x.returnMethods.length ? x.returnMethods : [];
-      var retTxt = methods.length ? 'Return the signed document by: ' + methods.join(', ') + (x.returnNote ? '. ' + x.returnNote : '.') : (x.returnNote || '');
-      if (retTxt) { $('apReturn').textContent = retTxt; }
-      function setStatus(t, bad) { $('apStatus').style.display = 'block'; $('apStatus').textContent = t; $('apStatus').className = 'note' + (bad ? ' err' : ''); }
-      function msg(t, bad) { $('apMsg').textContent = t; $('apMsg').className = 'note' + (bad ? ' err' : ''); }
-      function paintState(x2) {
-        if (x2.approvedAt) {
-          $('apForm').style.display = 'none';
-          setStatus('Approved by ' + x2.approvedBy + (x2.approvedAt.toDate ? ' on ' + x2.approvedAt.toDate().toLocaleDateString() : '') + '. Your contractor has been told. Remember to return the signed document' + (methods.length ? ' (' + methods.join(', ') + ')' : '') + '.');
-        } else if (x2.response === 'declined') {
-          $('apForm').style.display = 'none';
-          setStatus('You declined this. Your reason: ' + (x2.responseReason || '') + '. Your contractor has been told.');
-        } else if (x2.response === 'revise') {
-          setStatus('You asked for changes: ' + (x2.responseReason || '') + '. Your contractor has been told and will send an updated version. You can still approve or decline below.');
-        }
+      var dref = db.collection('portals').doc(p).collection('documents').doc(d);
+      function showSigned(sg, at) {
+        $('signCard').style.display = 'none'; $('signedCard').style.display = 'block'; $('signHow').textContent = 'This contract has been signed electronically. Keep a copy for yourself: tap Print and save as PDF.';
+        if (!document.getElementById('bSC')) { var b3 = document.createElement('button'); b3.id = 'bSC'; b3.type = 'button'; b3.className = 'btn'; b3.textContent = 'View, print or save your signed copy'; b3.style.marginTop = '8px';
+          b3.onclick = function () { var go = function () { VQSigned.show({ title: x.title || 'Contract', body: x.body, sig: sg, signedAt: at }); }; if (window.VQSigned) go(); else { var s = document.createElement('script'); s.src = '/shared/signedcopy.js'; s.onload = go; document.head.appendChild(s); } };
+          $('signedCard').appendChild(b3); }
+        $('signedTxt').textContent = 'Signed by ' + sg.name + (at && at.toDate ? ' on ' + at.toDate().toLocaleString() : '') + '.';
+        if (sg.drawn && /^data:image\/png;base64,/.test(sg.drawn)) { $('signedImg').src = sg.drawn; $('signedImg').style.display = 'block'; }
       }
-      // Tells the contractor in their message inbox (and bumps the unread count on the dashboard).
-      async function tell(text, kind) {
-        var cur = (await pref.get()).data() || {};
-        var st = firebase.firestore.FieldValue.serverTimestamp(), who = cur.customerName || 'Customer';
-        var b = db.batch();
-        b.set(pref.collection('messages').doc(), { from: 'customer', text: text.slice(0, 1000), by: who, createdAt: st, read: false });
-        b.update(pref, { unreadCount: (cur.unreadCount || 0) + 1, lastMessageAt: st, lastMessageText: text.slice(0, 80) });
-        await b.commit();
-        if (window.vutil && vutil.pushNotify) vutil.pushNotify(p, kind || 'cmessage');
-      }
-      if (x.needsApproval) {
-        $('apCard').style.display = 'block';
-        paintState(x);
-        var mode = '';
-        $('apBtn').addEventListener('click', async function () {
-          var nm = $('apName').value.trim();
-          if (nm.length < 2) { msg('Type your full name first.', true); return; }
-          this.disabled = true; msg('Saving...');
+      if (x.sig) { showSigned(x.sig, x.signedAt); }
+      else if (x.needsSignature && window.VQSign) {
+        $('signCard').style.display = 'block'; var pad = VQSign.pad($('sigHost'));
+        $('bSign').addEventListener('click', async function () {
+          var nm = $('who').value.trim(), m = $('sMsg');
+          if (!$('agree').checked || !$('esign').checked) { m.textContent = 'Please tick both boxes.'; m.className = 'note err'; return; }
+          if (nm.length < 2) { m.textContent = 'Please type your full name.'; m.className = 'note err'; return; }
+          if (pad.empty()) { m.textContent = 'Please draw your signature.'; m.className = 'note err'; return; }
+          this.disabled = true; m.textContent = 'Saving...'; m.className = 'note';
           try {
-            await ref.update({ approvedBy: nm, approvedAt: firebase.firestore.FieldValue.serverTimestamp() });
-            try { await tell('I approve online: ' + (x.title || 'the document') + '. I will return the signed copy.', 'capprove'); } catch (e2) { /* the approval itself is saved */ }
-            var again = await ref.get(); paintState(again.data()); msg('');
-          } catch (e) { msg('Could not save your approval. Please try again, or tell your contractor.', true); this.disabled = false; }
-        });
-        function openReason(m) {
-          var nm = $('apName').value.trim();
-          mode = m; $('rsBox').style.display = 'block';
-          $('rsLabel').textContent = m === 'revise' ? 'What would you like changed?' : 'Why are you declining?';
-          $('rsText').focus();
-        }
-        $('rvBtn').addEventListener('click', function () { openReason('revise'); });
-        $('dcBtn').addEventListener('click', function () { openReason('declined'); });
-        $('rsCancel').addEventListener('click', function () { $('rsBox').style.display = 'none'; $('rsText').value = ''; mode = ''; });
-        $('rsSend').addEventListener('click', async function () {
-          var nm = $('apName').value.trim(), why = $('rsText').value.trim();
-          if (nm.length < 2) { msg('Type your full name first (above).', true); return; }
-          if (why.length < 3) { msg('Please type a reason first.', true); return; }
-          this.disabled = true; msg('Sending...');
-          try {
-            await ref.update({ response: mode, responseReason: why, respondedBy: nm, respondedAt: firebase.firestore.FieldValue.serverTimestamp() });
-            try { await tell((mode === 'revise' ? 'I would like changes to ' : 'I decline ') + (x.title || 'the document') + '. Reason: ' + why, mode === 'revise' ? 'crevise' : 'cdecline'); } catch (e2) { /* saved on the document */ }
-            var again = await ref.get(); paintState(again.data()); $('rsBox').style.display = 'none'; $('rsText').value = ''; msg('Sent. Your contractor has been told.');
-          } catch (e) { msg('Could not send. Please try again, or contact your contractor.', true); }
-          this.disabled = false;
+            var fp = await VQSign.hash(x.body), sg = VQSign.record({ name: nm, email: (u.email || '').toLowerCase(), drawn: pad.png(), docHash: fp });
+            await dref.update({ sig: sg, signedAt: firebase.firestore.FieldValue.serverTimestamp() });
+            showSigned(sg, null); $('signedTxt').textContent = 'Signed by ' + nm + ' just now.';
+          } catch (e2) { this.disabled = false; m.textContent = 'Sorry, this could not be signed online right now. Please print and sign, or contact your contractor.'; m.className = 'note err'; }
         });
       }
     } catch (e) { $('err').textContent = 'Could not open this document. Make sure you are signed in with the email your contractor used.'; }
   });
 </script>
-<script src="../shared/helpbot-config.js"></script>
+<script src="js/helpbot-config.js"></script>
 <script src="js/helpbot.js"></script>
 </body>
 </html>

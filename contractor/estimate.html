@@ -306,6 +306,20 @@
         ? online + 'This estimate is approved and locked. To change it, void it and make a new one.'
         : 'This estimate is voided. Reopen it as a draft to edit it.';
     }
+    if (est && est.sig && est.status === 'Approved') {
+      var eb = document.createElement('button'); eb.type = 'button'; eb.className = 'btn'; eb.textContent = 'View signed copy'; eb.style.marginTop = '8px'; $('lockText').parentNode.appendChild(eb);
+      eb.onclick = function () {
+        var ld = function (src, ok) { if (ok()) return Promise.resolve(); return new Promise(function (r) { var s = document.createElement('script'); s.src = src; s.onload = r; document.head.appendChild(s); }); };
+        Promise.all([ld('/shared/signedcopy.js', function () { return window.VQSigned; }), ld('/shared/esign.js', function () { return window.VQSign; })]).then(function () {
+          var L = ['ESTIMATE ' + (est.number || ''), est.title || '', '', 'Company: ' + (est.businessName || ''), 'Customer: ' + (est.customerName || ''), '', 'Items:'];
+          (est.lineItems || []).forEach(function (it) { L.push('- ' + (it.description || it.type || 'Item') + '  (qty ' + (it.qty || 1) + ' x ' + vutil.fmt(it.unitCents || 0) + ')'); });
+          L.push('', 'Subtotal: ' + vutil.fmt(est.subtotalCents || 0)); if (est.discountCents) L.push('Discount: -' + vutil.fmt(est.discountCents)); if (est.taxCents) L.push('Tax: ' + vutil.fmt(est.taxCents)); L.push('Total: ' + vutil.fmt(est.totalCents || 0)); if (est.depositPct) L.push('Deposit: ' + est.depositPct + '%'); if (est.terms) L.push('', 'Terms:', est.terms);
+          VQSign.hash({ n: est.number, t: est.title, li: est.lineItems, st: est.subtotalCents, d: est.discountCents, tx: est.taxCents, tot: est.totalCents, dep: est.depositPct, terms: est.terms, biz: est.businessName, cust: est.customerName }).then(function (h) {
+            VQSigned.show({ title: 'Signed estimate ' + (est.number || ''), parties: est.customerName ? 'Customer: ' + est.customerName : '', body: L.join('\n'), sig: est.sig, signedAt: est.acceptedAt, match: est.sig.docHash ? h === est.sig.docHash : null });
+          });
+        });
+      };
+    }
     if (est) {
       $('bView').style.display = 'block'; $('bView').href = 'estimate-view.html?id=' + est.id;
       if (status !== 'Voided') $('bVoid').style.display = 'block';

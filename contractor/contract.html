@@ -105,6 +105,22 @@
       $('cWarn').className = n ? 'note late' : 'note';
     }
     paint();
+    // Did the customer sign it electronically in their portal?
+    (async function () {
+      if (c.status !== 'Shared' && c.status !== 'Signed') return;
+      try {
+        var ps = await vyro.db.collection('portals').doc(c.jobId).collection('documents').doc(id).get(); if (!ps.exists) return;
+        var pd = ps.data(); if (!pd.sig) return;
+        var match = false; try { match = (await vcontract.hash(pd.body)) === pd.sig.docHash; } catch (e) { /* ignore */ }
+        var when = pd.signedAt && pd.signedAt.toDate ? pd.signedAt.toDate() : new Date();
+        if (c.status !== 'Signed') { var ds = when.getFullYear() + '-' + ('0' + (when.getMonth() + 1)).slice(-2) + '-' + ('0' + when.getDate()).slice(-2); try { await cref.update({ status: 'Signed', signedOn: ds, signedBy: pd.sig.name, updatedAt: vyro.stamp() }); c.status = 'Signed'; c.signedOn = ds; paint(); } catch (e) { /* ignore */ } }
+        $('sgMsg').textContent = 'Signed electronically by ' + pd.sig.name + ' on ' + when.toLocaleString() + (match ? '. The signed text matches this contract.' : '. Note: the contract text was changed after signing.');
+        $('sgMsg').className = match ? 'note ok' : 'note late';
+        if (!document.getElementById('bSignedCopy')) { var scb = document.createElement('button'); scb.id = 'bSignedCopy'; scb.type = 'button'; scb.className = 'btn'; scb.textContent = 'View signed copy'; scb.style.marginTop = '8px';
+          scb.onclick = function () { var go = function () { VQSigned.show({ title: c.title || 'Contract', parties: (c.customerName ? 'Customer: ' + c.customerName : ''), body: pd.body, sig: pd.sig, signedAt: pd.signedAt, match: match }); }; if (window.VQSigned) go(); else { var s = document.createElement('script'); s.src = '/shared/signedcopy.js'; s.onload = go; document.head.appendChild(s); } };
+          $('sgMsg').parentNode.insertBefore(scb, $('sgMsg').nextSibling); }
+      } catch (e) { /* not signed or no access */ }
+    })();
     $('jobLink').href = 'job.html?id=' + c.jobId;
     $('pageTag').textContent = 'Contract';
     var stc = window.vstates ? (vstates.code(job.state) || vstates.fromAddress(job.address)) : '', stn = stc ? vstates.name(stc) : '';
