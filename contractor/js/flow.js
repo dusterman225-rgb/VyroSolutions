@@ -228,6 +228,18 @@
           if (cid) notes.push({ text: 'A contract was created for estimate ' + (e.number || '') + '. Finish the blanks and share it.', href: 'contract.html?id=' + cid });
         }
       }
+      // Customer signed a shared contract electronically in their portal: mark it Signed and tell the owner once.
+      try {
+        var shc = await ctx.bizRef.collection('contracts').where('status', '==', 'Shared').limit(25).get();
+        for (var q = 0; q < shc.docs.length; q++) {
+          var sc0 = shc.docs[q].data(); if (!sc0.jobId) continue;
+          var pds = await vyro.db.collection('portals').doc(sc0.jobId).collection('documents').doc(shc.docs[q].id).get();
+          if (!pds.exists || !pds.data().sig) continue;
+          var pd0 = pds.data(), w0 = pd0.signedAt && pd0.signedAt.toDate ? pd0.signedAt.toDate() : new Date(), ds0 = w0.getFullYear() + '-' + ('0' + (w0.getMonth() + 1)).slice(-2) + '-' + ('0' + w0.getDate()).slice(-2);
+          await ctx.bizRef.collection('contracts').doc(shc.docs[q].id).update({ status: 'Signed', signedOn: ds0, signedBy: pd0.sig.name, updatedAt: vyro.stamp() });
+          notes.push({ text: (pd0.sig.name || sc0.customerName || 'Your customer') + ' signed the contract "' + (sc0.title || 'Contract') + '". Tap to view the signed copy.', href: 'contract.html?id=' + shc.docs[q].id });
+        }
+      } catch (x) { /* best effort */ }
       var cs = await ctx.bizRef.collection('contracts').where('status', '==', 'Signed').get();
       for (var k = 0; k < cs.docs.length; k++) {
         var c = cs.docs[k].data();

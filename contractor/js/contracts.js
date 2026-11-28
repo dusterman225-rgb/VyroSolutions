@@ -89,13 +89,17 @@
 
   async function share(ctx, contractId, c) {
     var pref = vyro.db.collection('portals').doc(c.jobId);
+    var h = ''; try { h = await vcontract.hash(c.body); } catch (e) { /* optional */ }
     await pref.collection('documents').doc(contractId).set({
-      title: c.title || 'Contract', body: c.body, businessName: ctx.biz.name || '', sharedAt: vyro.stamp()
+      title: c.title || 'Contract', body: c.body, businessName: ctx.biz.name || '', sharedAt: vyro.stamp(), needsSignature: true, bodyHash: h
     });
   }
   async function unshare(contractId, jobId) {
     try { await vyro.db.collection('portals').doc(jobId).collection('documents').doc(contractId).delete(); } catch (e) { /* may not exist */ }
   }
 
-  window.vcontract = { fill: fill, refill: refill, blanks: blanks, share: share, unshare: unshare, longDate: longDate };
+  // SHA-256 fingerprint of the contract text, so a signature is tied to exactly what was shown.
+  function hash(txt) { return crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(txt || ''))).then(function (d) { return Array.prototype.map.call(new Uint8Array(d), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }); }
+
+  window.vcontract = { hash: hash, fill: fill, refill: refill, blanks: blanks, share: share, unshare: unshare, longDate: longDate };
 })();
