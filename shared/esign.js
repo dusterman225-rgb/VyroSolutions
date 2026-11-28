@@ -3,7 +3,7 @@
 //  3. the signature is tied to the exact document (SHA-256 fingerprint of its content),  4. an audit record is kept (server time, time zone, device).
 // This helps a document stand up. It is not legal advice, and some documents cannot be signed electronically (wills, certain notices).
 (function () {
-  var CONSENT = 'esign-v1';
+  var CONSENT = 'vyqil-esign-v1.0-2026-11-28';
   function hash(obj) {
     var txt = typeof obj === 'string' ? obj : JSON.stringify(obj);
     try { var b = new TextEncoder().encode(txt); return crypto.subtle.digest('SHA-256', b).then(function (d) { return Array.prototype.map.call(new Uint8Array(d), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }); }
