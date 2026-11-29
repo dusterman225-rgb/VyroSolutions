@@ -17,6 +17,25 @@
 <script src="../shared/booking-config.js"></script>
 <script src="../shared/booking.js"></script>
 <script src="../vertical/customer.js"></script>
-<script src="../shared/vqselect.js"></script>
+<style>
+/* small Help button, bottom right, same as the Contractor portal */
+#hbBtn,.help-btn,#helpBtn,.vq-help{position:fixed!important;right:10px!important;bottom:10px!important;left:auto!important;top:auto!important;width:auto!important;min-width:0!important;padding:6px 12px!important;font-size:.78rem!important;line-height:1.2!important;border-radius:999px!important;z-index:50}
+</style>
+<script>
+// Shrinks any floating Help button the shared portal code adds, wherever it comes from.
+(function () {
+  function fix() {
+    var n = document.querySelectorAll('button,a');
+    for (var i = 0; i < n.length; i++) {
+      var e = n[i], t = (e.textContent || '').replace(/[^A-Za-z ]/g, '').trim().toLowerCase();
+      if (t !== 'help' && t !== 'need help' && t !== 'get help') continue;
+      var cs = getComputedStyle(e); if (cs.position !== 'fixed') continue;
+      var st = e.style; st.setProperty('position', 'fixed', 'important'); st.setProperty('right', '10px', 'important'); st.setProperty('bottom', '10px', 'important'); st.setProperty('left', 'auto', 'important'); st.setProperty('top', 'auto', 'important');
+      st.setProperty('width', 'auto', 'important'); st.setProperty('padding', '6px 12px', 'important'); st.setProperty('font-size', '.78rem', 'important'); st.setProperty('border-radius', '999px', 'important');
+    }
+  }
+  var k = 0, iv = setInterval(function () { fix(); if (++k > 40) clearInterval(iv); }, 500);
+})();
+</script>
 </body>
 </html>
