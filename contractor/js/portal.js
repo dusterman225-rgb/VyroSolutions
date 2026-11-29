@@ -108,6 +108,7 @@
 
   // Creates the portal for a job (login + email + customer-safe copy). Safe to call again; it only emails once unless force.
   async function ensure(ctx, jobId, job, force, skipInvite) {
+    if (job && job.communityLead) return { ok: false, reason: 'community' };
     var email = cleanEmail(job.customerEmail);
     if (!email) return { ok: false, reason: 'no-email' };
     var pref = portals().doc(jobId), snap = await pref.get(), inv = null;

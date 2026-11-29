@@ -9,7 +9,7 @@
   function first() { for (var i = 0; i < arguments.length; i++) { var v = arguments[i]; if (v !== undefined && v !== null && String(v).trim() !== '') return v; } return ''; }
   var ROLE_LABEL = { owner: 'Owner', gm: 'General manager', supervisor: 'Manager', employee: 'Team member' };
 
-  // Gathers everything Vyro already knows and returns the {{placeholder}} values. Nothing here is typed by hand.
+  // Gathers everything Vyqil already knows and returns the {{placeholder}} values. Nothing here is typed by hand.
   async function values(ctx, jobId) {
     var js = await ctx.bizRef.collection('jobs').doc(jobId).get();
     if (!js.exists) throw { code: 'vyro/no-job' };
@@ -50,6 +50,7 @@
       customer_address: first(cust.address, est.address, job.address),
       customer_phone: first(job.customerPhone, cust.phone, est.customerPhone), customer_email: first(job.customerEmail, cust.email, est.customerEmail),
       job_address: first(job.address, est.address, cust.address), project_title: first(job.title, est.title),
+      payment_plan: first(job.paymentPlan, est.paymentPlan),
       scope: scope, contract_total: total ? vutil.fmt(total) : '',
       deposit_amount: dep ? vutil.fmt(dep) : '',
       job_state: stName, state: stName, state_code: stCode, customer_state: window.vstates ? vstates.name(first(cust.state, job.state, est.state)) : '', business_state: window.vstates ? vstates.name(b.state) : '',
@@ -74,7 +75,7 @@
     return { text: text, job: job, stateCode: v.stateCode, stateName: map.job_state, depositCents: v.depositCents, californiaCapCents: cap };
   }
 
-  // Fills any [blank] in an existing contract from current data. Anything Vyro does not know stays in brackets.
+  // Fills any [blank] in an existing contract from current data. Anything Vyqil does not know stays in brackets.
   async function refill(ctx, jobId, body) {
     var v = await values(ctx, jobId), n = 0;
     if (v.map.job_state) body = String(body).replace('[California / Colorado]', v.map.job_state);
@@ -90,16 +91,27 @@
   async function share(ctx, contractId, c) {
     var pref = vyro.db.collection('portals').doc(c.jobId);
     var h = ''; try { h = await vcontract.hash(c.body); } catch (e) { /* optional */ }
+    var isCO = /change order|subcontractor/i.test((c.title || '') + ' ' + (c.templateName || ''));
     await pref.collection('documents').doc(contractId).set({
-      title: c.title || 'Contract', body: c.body, businessName: ctx.biz.name || '', sharedAt: vyro.stamp(), needsSignature: true, bodyHash: h
+      title: c.title || 'Contract', body: c.body, businessName: ctx.biz.name || '', sharedAt: vyro.stamp(),
+      needsApproval: isCO, needsSignature: !isCO, bodyHash: h,
+      returnMethods: Array.isArray(ctx.biz.returnMethods) ? ctx.biz.returnMethods : [], returnNote: ctx.biz.returnNote || ''
     });
+    if (window.vutil && vutil.pushNotify) vutil.pushNotify(c.jobId, 'document');
+  }
+  // After the contractor changes how documents are returned, update every document already shared with a customer.
+  async function refreshReturn(ctx, methods, note) {
+    var qs = await ctx.bizRef.collection('contracts').where('status', '==', 'Shared').get();
+    for (var i = 0; i < qs.docs.length; i++) {
+      var c = qs.docs[i].data();
+      try { await vyro.db.collection('portals').doc(c.jobId).collection('documents').doc(qs.docs[i].id).update({ returnMethods: methods, returnNote: note }); } catch (e) { /* portal may be gone */ }
+    }
   }
   async function unshare(contractId, jobId) {
     try { await vyro.db.collection('portals').doc(jobId).collection('documents').doc(contractId).delete(); } catch (e) { /* may not exist */ }
   }
 
+  window.vcontract = { fill: fill, refill: refill, blanks: blanks, share: share, unshare: unshare, refreshReturn: refreshReturn, longDate: longDate, hash: hash };
   // SHA-256 fingerprint of the contract text, so a signature is tied to exactly what was shown.
   function hash(txt) { return crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(txt || ''))).then(function (d) { return Array.prototype.map.call(new Uint8Array(d), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }); }
-
-  window.vcontract = { hash: hash, fill: fill, refill: refill, blanks: blanks, share: share, unshare: unshare, longDate: longDate };
 })();

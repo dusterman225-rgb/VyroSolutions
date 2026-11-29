@@ -67,6 +67,7 @@
   // Puts the estimate in the customer's portal (creating the portal first if needed). Returns { ok, reason }.
   async function estimateToPortal(ctx, e) {
     try {
+      if (e.communityLead) return { ok: false, reason: 'community' };
       var email = String(e.customerEmail || '').trim();
       if (!email) return { ok: false, reason: 'no-email' };
       if (!(await loadPortalJs())) return { ok: false, reason: 'no-portal-code' };
@@ -91,6 +92,7 @@
       if (!(await loadPortalJs())) return { ok: false, reason: 'no-portal-code' };
       var js = await ctx.bizRef.collection('jobs').doc(jid).get();
       if (!js.exists) return { ok: false, reason: 'no-job' };
+      if (js.data().communityLead) return { ok: false, reason: 'community' };
       var job = js.data(); job.id = jid; job.customerEmail = job.customerEmail || email;
       var r = await vportal.ensure(ctx, jid, job);
       if (r && r.ok && window.vutil && vutil.pushNotify) vutil.pushNotify(jid, 'invoice');
