@@ -47,6 +47,7 @@
 <script src="js/util.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/states.js"></script>
+<script>window.vstates = window.vstates || { fill: function () {}, fromAddress: function () { return ''; }, name: function (c) { return c || ''; }, code: function (c) { return c || ''; } };</script>
 <script>
   var $ = function (i) { return document.getElementById(i); };
   vyro.start(async function (ctx) {

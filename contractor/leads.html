@@ -173,6 +173,12 @@
 
       shown.forEach(function (l) {
         var d = vyro.el('details', 'sec'); d.style.marginTop = '8px';
+        var isNew = l.status === 'New' && !l.viewedAt;
+        if (isNew) { d.style.outline = '2px solid #2f7bff'; d.style.outlineOffset = '1px'; d.style.borderRadius = '10px'; }
+        d.addEventListener('toggle', function () {
+          if (!d.open || !isNew) return; isNew = false; d.style.outline = 'none'; l.viewedAt = true;
+          try { col.doc(l.id).update({ viewedAt: vyro.stamp() }).catch(function () { /* optional */ }); } catch (e0) { /* optional */ }
+        });
         var sm = vyro.el('summary', '', l.name || 'Lead');
         if (l.followUpOn && l.status !== 'Won' && l.status !== 'Lost' && l.followUpOn <= today) { var fl = vyro.el('small', 'late', ' follow up due'); sm.appendChild(fl); }
         d.appendChild(sm);
