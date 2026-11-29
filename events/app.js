@@ -99,6 +99,7 @@ window.VQ_APP = {
     Q.tools.hubGroup(v, 'Planning', [['Events', n('event'), open('event')], ['Clients', n('client'), open('client')], ['Tasks', n('task'), open('task')], ['Day-of schedule', n('timeline'), open('timeline')]]);
     Q.tools.hubGroup(v, 'People', [['Guests', n('guest'), open('guest')], ['Vendors', n('vendor'), open('vendor')], ['Vendor bookings and budget', n('booking'), open('booking')]]);
     Q.tools.hubGroup(v, 'Finances', [['Invoices', n('invoice'), open('invoice')], ['Expenses', n('expense'), open('expense')], ['Reports and tax summary', 'Income and expenses', function () { Q.S.tab = 'reports'; Q.render(); }], ['Budget and RSVP overview', 'Per event totals', function () { Q.S.tab = 'overview'; Q.render(); }]]);
+    Q.tools.hubGroup(v, 'Look', [['Change look', 'Event Planner or Wedding Planner', function () { chooseStyle(false); }]]);
   };
 
   // ---------- budget and RSVP overview (one card per upcoming event) ----------
@@ -140,9 +141,9 @@ window.VQ_APP = {
   applyStyle(savedLook());
   function chooseStyle(first) {
     Q.modal(function (s, close) {
-      s.appendChild(el('h3', '', first ? 'What kind of planner are you?' : 'Choose your look'));
-      s.appendChild(el('p', 'hint', 'This is set once and kept for your whole team, so you will not be asked again.'));
-      [['wedding', 'Wedding planner', 'Formal and elegant: ivory, white and gold with classic serif type.'], ['party', 'Party and event planner', 'The standard Vyqil look: dark and modern.']].forEach(function (o) {
+      s.appendChild(el('h3', '', first ? 'Are you an Event Planner or a Wedding Planner?' : 'Change your look'));
+      s.appendChild(el('p', 'hint', 'This is set once and kept for your whole team. You can change it later in Tools and settings, under Look.'));
+      [['wedding', 'Wedding Planner', 'Formal and elegant: ivory, white and gold with classic serif type.'], ['party', 'Event Planner', 'The standard Vyqil look: dark and modern.']].forEach(function (o) {
         var b = el('button', 'btn ghost'); b.type = 'button'; b.style.cssText = 'display:block;width:100%;margin:8px 0;text-align:left'; b.appendChild(el('b', '', o[1])); var sp = el('div', 'hint', o[2]); sp.style.marginTop = '4px'; b.appendChild(sp);
         b.onclick = function () { applyStyle(o[0]); try { Q.S.biz.eventStyle = o[0]; Q.db.collection('businesses').doc(Q.S.biz.id).set({ eventStyle: o[0] }, { merge: true }).catch(function () { /* still kept on this device */ }); } catch (e) { /* kept on this device */ } close(); };
         s.appendChild(b);
@@ -156,9 +157,16 @@ window.VQ_APP = {
     Q.views.overview = overview;
     Q.onStart.push(function () {
       var b = Q.S.biz || {};
-      if (b.eventStyle) applyStyle(b.eventStyle);
-      else if (savedLook()) { applyStyle(savedLook()); if (b.role === 'owner') { try { Q.db.collection('businesses').doc(b.id).set({ eventStyle: savedLook() }, { merge: true }).catch(function () {}); } catch (e) {} } }
-      else if (b.role === 'owner') { var tries = 0, tm = setInterval(function () { tries++; if (tries > 50) { clearInterval(tm); return; } if (!Q.S.loaded) return; clearInterval(tm); setTimeout(function () { if (!document.querySelector('.modal') && !(Q.S.biz && Q.S.biz.eventStyle)) chooseStyle(true); }, 400); }, 400); }
+      if (b.eventStyle) { applyStyle(b.eventStyle); return; }
+      // No look saved on this business yet: the owner is asked once (a look left on this device by another business does not count).
+      if (b.role && b.role !== 'owner') { applyStyle(savedLook()); return; }
+      var tries = 0, tm = setInterval(function () {
+        tries++; if (tries > 200) { clearInterval(tm); return; }
+        var cb = Q.S.biz; if (!cb || !Q.S.loaded) return;
+        if (cb.eventStyle) { clearInterval(tm); applyStyle(cb.eventStyle); return; }
+        if (document.querySelector('.modal')) return;
+        clearInterval(tm); chooseStyle(true);
+      }, 400);
     });
     Q.extras = Q.extras || [];
     Q.extras.push(function (v) { if (Q.tools && Q.tools.profileCard) Q.tools.profileCard(v); });
