@@ -98,3 +98,7 @@ summary:focus-visible,.btn:focus-visible,a:focus-visible{outline:2px solid #d4af
 .cal-form{display:grid;gap:8px;margin-top:12px}
 .cal-form input{width:100%;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:rgba(5,7,10,.7);color:#fff;font:inherit}
 .cal-form .btn{margin-top:0}
+/* logo sits in the upper left on every page */
+.brand{display:flex;align-items:center;gap:12px;text-align:left}
+.brand .mark-small{margin:0;width:56px;flex:0 0 auto}
+.brand .tag{margin:0}
