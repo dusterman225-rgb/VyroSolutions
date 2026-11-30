@@ -89,6 +89,9 @@
       batch.set(pref.collection('invoices').doc(d.id), {
         number: i.number || '', status: i.status, billingType: i.billingType || '',
         totalCents: i.totalCents || 0, paidCents: i.paidCents || 0, dueDate: i.dueDate || '',
+        issueDate: i.issueDate || '', title: String(i.title || '').slice(0, 200), terms: String(i.terms || '').slice(0, 3000),
+        subtotalCents: i.subtotalCents || 0, discountCents: i.discountCents || 0, taxPct: i.taxPct || 0, taxCents: i.taxCents || 0,
+        lineItems: (Array.isArray(i.lineItems) ? i.lineItems : []).slice(0, 60).map(function (l) { return { description: String(l.description || '').slice(0, 300), qty: +l.qty || 0, unitCents: Math.round(+l.unitCents || 0) }; }),
         updatedAt: vyro.stamp()
       });
     });

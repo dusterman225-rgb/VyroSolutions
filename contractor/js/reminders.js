@@ -185,11 +185,10 @@
     return items;
   }
 
-  // Email / Text / Copy buttons for one message. onSent runs after any of them is tapped.
+  // Text / Copy buttons for one message. onSent runs after any of them is tapped.
   function buttons(p, onSent) {
     var box = window.document.createElement('div'); box.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px';
     function mk(tag, label, ghost) { var a = window.document.createElement(tag); a.className = 'btn' + (ghost ? ' ghost' : ''); a.textContent = label; if (tag === 'button') a.type = 'button'; box.appendChild(a); return a; }
-    if (p.to || !p.phone) { var em = mk('a', 'Email'); em.href = vcompose.href(p); em.addEventListener('click', function () { this.href = vcompose.href(p); if (onSent) onSent(); }); }
     var ph = String(p.phone || '').replace(/[^0-9+]/g, '');
     if (ph) { var sm = mk('a', 'Text', !!p.to); sm.href = 'sms:' + ph + '?&body=' + encodeURIComponent(p.body.replace(/\n\n/g, '\n')); sm.addEventListener('click', function () { if (onSent) onSent(); }); }
     var cp = mk('button', 'Copy', true);

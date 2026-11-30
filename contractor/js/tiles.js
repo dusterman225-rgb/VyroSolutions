@@ -27,8 +27,7 @@
     var ov = el('div', 'vtPop'); ov.style.setProperty('--c', i.color);
     var bx = el('div', 'bx'); ov.appendChild(bx);
     bx.appendChild(el('h3', '', res.ok ? 'Reminder sent to portal' : 'Could not reach the portal'));
-    bx.appendChild(el('p', '', res.ok ? (i.customer || 'The customer') + ' will see it in their customer portal messages. You can also email it to them.' : (i.customer || 'This customer') + ' does not have a portal for this yet. You can email the reminder instead.'));
-    if (i.msg && (i.msg.to || !i.msg.phone)) { var em = el('a', 'b', res.ok ? 'Also email it' : 'Email it'); em.href = vcompose.href(i.msg); em.addEventListener('click', function () { this.href = vcompose.href(i.msg); mark(); ov.remove(); }); bx.appendChild(em); }
+    bx.appendChild(el('p', '', res.ok ? (i.customer || 'The customer') + ' will see it in their customer portal messages.' : (i.customer || 'This customer') + ' does not have a portal for this yet. Send them a portal invite from their customer page first.'));
     var ok = el('button', 'b g', 'Close'); ok.type = 'button'; ok.addEventListener('click', function () { ov.remove(); }); bx.appendChild(ok);
     document.body.appendChild(ov);
   }
