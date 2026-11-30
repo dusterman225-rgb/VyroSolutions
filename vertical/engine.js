@@ -5,10 +5,6 @@
   'use strict';
   var C = window.VQ_APP, Q = window.Q = { S: { recs: [], biz: null, user: null, tab: 'today', filter: {}, q: '' }, extras: [], onStart: [], banners: [], tabsExtra: [], views: {}, eventSources: [], menuTop: [] };
   var S = Q.S;
-  // Vyqil Assistant and document scan live in assistant.js, next to this file.
-  // Help bubble for every engine app. The server picks the right app knowledge from VYRO_HELP_APP.
-  try { window.VYRO_HELP_APP = (window.VQ_APP && window.VQ_APP.id) || ''; window.VYRO_HELP_CHIPS = ['How do I get started?', 'How do customers pay me?', 'How does the AI Assistant work?', 'How do I contact support?']; var hc = document.createElement('script'); hc.src = '/shared/helpbot-config.js'; hc.onload = function () { var hb = document.createElement('script'); hb.src = '/shared/helpbot.js'; document.head.appendChild(hb); }; document.head.appendChild(hc); } catch (e) { /* the help bubble is optional */ }
-  try { var me = document.currentScript; if (me && me.src) { var as = document.createElement('script'); as.src = me.src.replace(/engine\.js(\?.*)?$/, 'assistant.js$1'); document.head.appendChild(as);  var bs = document.createElement('script'); bs.src = me.src.replace(/engine\.js(\?.*)?$/, 'beta.js$1'); document.head.appendChild(bs); } } catch (e) { }
 
   // ---------- small helpers ----------
   function $(id) { return document.getElementById(id); }
@@ -45,7 +41,7 @@
   function signOutNow() {
     var p = Promise.resolve();
     try { if (Q.push && Q.push.on()) p = Promise.race([Q.push.disable().catch(function () { /* ignore */ }), new Promise(function (r) { setTimeout(r, 2000); })]); } catch (x) { /* ignore */ }
-    p.then(function () { return auth.signOut(); }).catch(function () { /* still reload */ }).then(function () { setTimeout(function () { location.href = '/dashboard.html'; }, 300); });
+    p.then(function () { return auth.signOut(); }).catch(function () { /* still reload */ }).then(function () { setTimeout(function () { location.reload(); }, 300); });
   }
   function ask(msg, yes, fn) { modal(function (s, close) { s.appendChild(el('p', '', msg)); var b = el('div', 'btns'), y = el('button', 'btn danger', yes), n = el('button', 'btn ghost', 'Cancel'); y.type = n.type = 'button'; y.onclick = function () { close(); fn(); }; n.onclick = close; b.appendChild(y); b.appendChild(n); s.appendChild(b); }); }
   function download(name, text, type) { var a = el('a'); a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
@@ -140,11 +136,11 @@
         var b = await db.collection('businesses').doc(ids[i]).get(), bd = b.exists ? b.data() : null;
         if (!bd || bd.status === 'closed') continue;
         var has = bd.apps && C.id in bd.apps ? !!bd.apps[C.id] : bd.product === C.id;
-        if (has) { var m = await db.collection('businesses').doc(ids[i]).collection('members').doc(user.uid).get(); if (m.exists) found = { id: ids[i], name: bd.name, role: m.data().role, col: bd.product === C.id ? 'records' : 'records_' + C.id, profile: bd.profile || {}, phone: (bd.profile && bd.profile.phone) || bd.phone || '' }; }
+        if (has) { var m = await db.collection('businesses').doc(ids[i]).collection('members').doc(user.uid).get(); if (m.exists) found = { id: ids[i], name: bd.name, role: m.data().role, col: bd.product === C.id ? 'records' : 'records_' + C.id, profile: bd.profile || {}, eventStyle: bd.eventStyle || '', phone: (bd.profile && bd.profile.phone) || bd.phone || '' }; }
       }
       if (!found) { var inv = await pendingInvites(user); found = inv.length ? await inviteScreen(inv, user) : await createBiz(user); }
       if (!found) return;
-      S.biz = found; startApp(); loadPay(); try { var vs = document.createElement('script'); vs.src = '/shared/subscribe.js'; vs.onload = function () { try { VQSub.start({ app: (window.VQ_APP || {}).id, appName: (window.VQ_APP || {}).name, bizId: S.biz.id }); } catch (e) {} }; document.head.appendChild(vs); } catch (e) {}
+      S.biz = found; startApp(); loadPay();
     } catch (e) { root.textContent = ''; var w = el('div', 'auth'); w.appendChild(el('p', 'err', friendly(e))); var o = el('button', 'btn ghost', 'Sign out'); o.onclick = function () { auth.signOut(); }; w.appendChild(o); root.appendChild(w); }
   }
   async function pendingInvites(user) {
@@ -293,14 +289,13 @@
     shownKinds().forEach(function (k) { t.push({ id: k, l: K(k).plural, i: K(k).icon || '■' }); });
     t.push({ id: 'more', l: 'More', i: '☰' }); return t;
   };
-  function menuGroups() { var g = menuGroups0(); try { if (Q.assistantMenu) g = g.concat([{ h: 'Assistant', items: Q.assistantMenu() }]); } catch (e) { } try { if (Q.feedbackMenu) g = g.concat([{ h: 'Beta', items: Q.feedbackMenu() }]); } catch (e) { } return g; }
-  function menuGroups0() {
+  function menuGroups() {
     if (C.menu) return typeof C.menu === 'function' ? C.menu() : C.menu;
     var work = []; if (!Q.communityMenu) Q.tabsExtra.forEach(function (x) { work.push({ l: x.l, tab: x.id }); }); kinds().forEach(function (k) { work.push({ l: K(k).plural, tab: k }); });
     var g = [{ h: 'Work', items: work }]; if (Q.communityMenu) g.push({ h: 'Community', items: Q.communityMenu() }); if (Q.views.reports || C.pay) g.push({ h: 'Money', items: (Q.views.reports ? [{ l: 'Reports', tab: 'reports' }] : []).concat(Q.payMenu()) }); return g;
   }
   // ---------- close (permanently delete) the business ----------
-  var CLOSE_COLLS = ['records', 'records_landlord', 'records_realtor', 'records_services', 'records_salon', 'records_auto', 'records_photo', 'records_lessons', 'menu', 'tables', 'supply', 'reservations', 'orders', 'customers', 'leads', 'jobs', 'estimates', 'invoices', 'expenses', 'recurring', 'templates', 'settings', 'documents', 'contracts', 'events', 'notifications', 'schedule', 'products', 'vendors', 'purchases', 'shifts', 'audit', 'network'];
+  var CLOSE_COLLS = ['records', 'records_landlord', 'records_realtor', 'records_services', 'records_salon', 'records_auto', 'records_photo', 'records_lessons', 'records_events', 'records_caters', 'menu', 'tables', 'supply', 'reservations', 'orders', 'customers', 'leads', 'jobs', 'estimates', 'invoices', 'expenses', 'recurring', 'templates', 'settings', 'documents', 'contracts', 'events', 'notifications', 'schedule', 'products', 'vendors', 'purchases', 'shifts', 'audit', 'network'];
   async function wipeQ(q) { for (var g = 0; g < 200; g++) { var sn = await q.limit(400).get(); if (sn.empty) return; var b = db.batch(); sn.forEach(function (d) { b.delete(d.ref); }); await b.commit(); if (sn.size < 400) return; } }
   async function deleteBusiness() {
     var id = S.biz.id, ref = db.collection('businesses').doc(id), left = [];
@@ -396,20 +391,11 @@
   }
 
   // ---------- Today ----------
-  // The button on every past-due notice names what is past due: "View rent", "View bill", "View invoice", "View repair"...
-  function overdueNoun(label, rec, forced) {
-    if (forced) return forced; var l = String(label || ''), kd = rec && K(rec.kind), kl = kd ? String(kd.label || '').toLowerCase() : '';
-    if (/vendor payment/i.test(l)) return 'vendor payment'; if (/balance/i.test(l)) return 'balance'; if (/gallery/i.test(l)) return 'gallery'; if (/follow/i.test(l)) return 'follow-up'; if (/commission/i.test(l)) return 'commission'; if (/closing/i.test(l)) return 'closing'; if (/open house/i.test(l)) return 'open house'; if (/showing/i.test(l)) return 'showing'; if (/shoot/i.test(l)) return 'shoot'; if (/visit/i.test(l)) return 'visit'; if (/listing/i.test(l)) return 'listing'; if (/loan|inspection period/i.test(l)) return 'deal date';
-    if (/rent/i.test(l)) return 'rent'; if (/bill/i.test(l) || /bill|expense/.test(kl)) return 'bill'; if (/invoice/i.test(l)) return 'invoice';
-    if (/repair/.test(kl)) return 'repair'; if (/lease/i.test(l)) return 'lease'; if (/insur/i.test(l)) return 'insurance'; if (/inspect/i.test(l)) return 'inspection';
-    return kl || 'item';
-  }
   function evRow(e, big) {
     var r = el('div', 'row tap'), m = el('div', 'm'), b = el('b', '', e.label + ': ' + (e.title || title(e.rec)));
     m.appendChild(b); var sp = el('span', '', fmtDate(e.date) + (e.time ? ' · ' + fmtTime(e.time) : '') + ' · ' + rel(e.date)); m.appendChild(sp); r.appendChild(m);
     if (e.over) { var oc = dotColor(e.label); r.style.borderLeft = '4px solid ' + oc; b.style.color = oc; }
     if (e.act) { var a = el('button', 'btn sm', e.act.label); a.type = 'button'; a.onclick = function (ev) { ev.stopPropagation(); e.act.run(); }; r.appendChild(a); }
-    if (e.over && e.rec && e.rec.id) { var vb = el('button', 'btn sm', 'View ' + overdueNoun(e.label, e.rec, e.noun)); vb.type = 'button'; vb.style.marginLeft = '6px'; vb.onclick = function (ev) { ev.stopPropagation(); openForm(e.rec.kind, e.rec); }; r.appendChild(vb); }
     r.onclick = function () { if (e.rec && e.rec.id) openForm(e.rec.kind, e.rec); }; return r;
   }
   // First-run checklist. Steps come from C.starter, or a sensible default. Done is worked out from the data; a few steps are ticked by hand.
@@ -487,26 +473,11 @@
       var strip = el('div', 'hscroll'); v.appendChild(strip);
       order.forEach(function (key) {
         var g = groups[key], first = g.list[0], n = g.list.length, late = g.kind === 'late', col = late ? '#ff5a5a' : dotColor(g.label);
-        var card = el('div', 'tile ntile'); card.setAttribute('role', 'button'); card.tabIndex = 0; card.style.setProperty('--c', col);
+        var card = el('button', 'tile ntile'); card.type = 'button'; card.style.setProperty('--c', col);
         card.style.cssText += ';text-align:left;color:inherit;cursor:pointer;font:inherit;border:2px solid ' + col + ';box-shadow:0 0 0 1px ' + col + '33,0 0 ' + (late ? 20 : 12) + 'px ' + col + (late ? '88' : '55');
         card.appendChild(el('div', 'k', g.label)); card.appendChild(el('div', 'n', n + (late ? ' past due' : ' due soon')));
         var who = first.title || (first.rec ? title(first.rec) : ''); card.appendChild(el('div', 'd', (late ? 'Oldest ' : 'Next ') + fmtDate(first.date) + (who ? ' · ' + who : '')));
-        var openLate = function () {
-          var items = g.list.filter(function (e) { return e.rec && e.rec.id; });
-          if (items.length === 1) { openForm(items[0].rec.kind, items[0].rec); return; }
-          if (items.length > 1) { Q.modal(function (sh, close) {
-            sh.appendChild(el('h3', '', g.label + ': ' + n + ' past due'));
-            var box = el('div', 'card'); items.slice(0, 30).forEach(function (e) {
-              var row = el('div', 'row tap'), m = el('div', 'm'); m.appendChild(el('b', '', e.title || title(e.rec))); m.appendChild(el('span', '', fmtDate(e.date) + ' · ' + rel(e.date))); row.appendChild(m);
-              var vb = el('button', 'btn sm', 'View ' + overdueNoun(e.label, e.rec, e.noun)); vb.type = 'button'; vb.style.marginLeft = '6px'; row.appendChild(vb);
-              row.onclick = function () { close(); openForm(e.rec.kind, e.rec); }; box.appendChild(row); });
-            sh.appendChild(box); var x = el('button', 'btn ghost', 'Close'); x.type = 'button'; x.onclick = close; sh.appendChild(x); }); return; }
-          var d = parse(first.date); S.cal = { y: d.getFullYear(), m: d.getMonth() }; S.calSel = first.date; render();
-        };
-        if (late) {
-          var lv = el('button', 'btn sm', 'View ' + overdueNoun(g.label, first.rec, first.noun) + (n > 1 ? 's' : '')); lv.type = 'button'; lv.style.marginTop = '8px';
-          lv.onclick = function (ev) { ev.stopPropagation(); openLate(); }; card.appendChild(lv); card.onclick = openLate;
-        } else card.onclick = function () { var d = parse(first.date); S.cal = { y: d.getFullYear(), m: d.getMonth() }; S.calSel = first.date; render(); };
+        card.onclick = function () { var d = parse(first.date); S.cal = { y: d.getFullYear(), m: d.getMonth() }; S.calSel = first.date; render(); };
         strip.appendChild(card);
       });
     })();
@@ -520,10 +491,7 @@
     if (C.watch) C.watch.forEach(function (w) {
       var list = []; try { list = w.fn(S.recs, t) || []; } catch (x) { list = []; }
       if (!list.length) return; v.appendChild(el('h2', '', w.l)); var c = el('div', 'card');
-      var late = /overdue|late|past due|expired|unpaid/i.test(w.l);
-      list.slice(0, 15).forEach(function (r) { var row = el('div', 'row tap'), m = el('div', 'm'); m.appendChild(el('b', '', title(r))); if (w.sub) m.appendChild(el('span', '', w.sub(r, S.recs, t))); row.appendChild(m); row.onclick = function () { openForm(r.kind, r); };
-        if (late) { var wb = el('button', 'btn sm', 'View ' + overdueNoun(w.l, r, w.noun)); wb.type = 'button'; wb.style.marginLeft = '6px'; wb.onclick = function (ev) { ev.stopPropagation(); openForm(r.kind, r); }; row.appendChild(wb); }
-        c.appendChild(row); }); v.appendChild(c);
+      list.slice(0, 15).forEach(function (r) { var row = el('div', 'row tap'), m = el('div', 'm'); m.appendChild(el('b', '', title(r))); if (w.sub) m.appendChild(el('span', '', w.sub(r, S.recs, t))); row.appendChild(m); row.onclick = function () { openForm(r.kind, r); }; c.appendChild(row); }); v.appendChild(c);
     });
   }
 
@@ -531,43 +499,25 @@
   // ---------- portal invites (tenants / customers) ----------
   function PI() { return C.portalInvite || Q.portalInvite || null; }
   function piTodo() { var p = PI(); if (!p) return []; return byKind(p.kind).filter(function (r) { return !r.portalId && !(p.skip && p.skip(r)); }); }
-  // Someone who already has a Vyqil account is NOT sent a password email. The business gets this clear notice to send the portal link itself.
-  function existingModal(r, p) {
-    var link = p.linkOf(r), em = String((p.emailOf ? p.emailOf(r) : r.email) || '').trim(), ph = r.phone || '';
-    Q.modal(function (s, close) {
-      s.appendChild(el('h3', '', (r.name || 'This ' + p.noun) + ' already has a Vyqil account'));
-      s.appendChild(el('p', '', 'No email was sent. A set-your-password email goes only to people who are new to Vyqil. Because ' + (r.name || 'they') + ' already has an account, please send them this portal link yourself and they sign in with the password they already use. If they have never set a password, they can tap "Forgot your password?" on the sign-in page.'));
-      var box = el('div', 'card'); box.style.wordBreak = 'break-all'; box.textContent = link; s.appendChild(box);
-      var b = el('div', 'btns');
-      var a1 = el('a', 'btn', 'Email the link'); a1.href = mailLink(r, p); b.appendChild(a1);
-      if (ph) { var a2 = el('a', 'btn', 'Text the link'); a2.href = 'sms:' + String(ph).replace(/[^\d+]/g, '') + '?&body=' + encodeURIComponent('Your ' + ((S.biz && S.biz.name) || '') + ' ' + p.noun + ' portal: ' + link); b.appendChild(a2); }
-      var cp = el('button', 'btn ghost', 'Copy link'); cp.type = 'button'; cp.onclick = function () { try { navigator.clipboard.writeText(link); Q.toast('Link copied.'); } catch (x) { window.prompt('Copy this link', link); } }; b.appendChild(cp);
-      var ok = el('button', 'btn ghost', 'Done'); ok.type = 'button'; ok.onclick = close; b.appendChild(ok); s.appendChild(b);
-    });
-    if (p.afterQuiet) p.afterQuiet(r);
-  }
   function inviteOne(r) {
     var p = PI(); if (!p) return;
-    Q.ask('Create a ' + p.noun + ' portal for ' + ((p.emailOf ? p.emailOf(r) : r.email) || 'this ' + p.noun) + '? New members get an email to set a password; if they already have a Vyqil login you get their portal link to send instead.', 'Invite', function () {
+    Q.ask('Create a ' + p.noun + ' portal login for ' + ((p.emailOf ? p.emailOf(r) : r.email) || 'this ' + p.noun) + ' and email them a link to set a password?', 'Invite', function () {
       Q.toast('Inviting...'); return p.quiet(r).then(function (x) {
         if (x.skip) { Q.toast('Add ' + (r.name || 'the ' + p.noun) + '\'s email first, then try again.'); return; }
         if (x.error) { Q.toast(x.error); return; }
-        if (x.existing && p.linkOf) { existingModal(r, p); return; }
-        Q.toast(x.mailError ? 'Login ready, but the email could not be sent (' + x.mailError + '). Send them the link.' : 'Invitation emailed. They will get an email to set their password (check Spam).'); if (p.after) p.after(r);
+        Q.toast(x.mailError ? 'Login ready, but the email could not be sent (' + x.mailError + '). Send them the link.' : (x.existing ? 'They already had a login, so a password link was emailed.' : 'Invitation emailed.')); if (p.after) p.after(r);
       });
     });
   }
-  // For people who already have a Vyqil login: an email you send yourself with their portal link (no password reset).
-  function mailLink(r, p) { var em = String((p.emailOf ? p.emailOf(r) : r.email) || '').trim(), biz = (S.biz && S.biz.name) || 'us'; return 'mailto:' + encodeURIComponent(em) + '?subject=' + encodeURIComponent('Your ' + biz + ' portal') + '&body=' + encodeURIComponent('Hi ' + String(r.name || '').split(/\s+/)[0] + ',\n\nYour ' + p.noun + ' portal is ready. Sign in with your Vyqil email and password here:\n' + p.linkOf(r) + '\n\nThank you,\n' + biz); }
   function inviteAll() {
     var p = PI(); if (!p) return; var todo = piTodo(), ok = todo.filter(function (r) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String((PI().emailOf ? PI().emailOf(r) : r.email) || '').trim()); }), noMail = todo.length - ok.length;
     if (!todo.length) { Q.toast('Everyone already has a portal.'); return; }
     if (!ok.length) { Q.toast('None of your ' + p.noun + 's have an email on file. Add emails first.'); return; }
-    Q.ask('Create portals and invite ' + ok.length + ' ' + p.noun + (ok.length === 1 ? '' : 's') + ' who do not have one yet? New members are emailed a link to set a password. Anyone who already has a Vyqil login is given their portal link to send instead.' + (noMail ? ' ' + noMail + ' without an email will be skipped.' : ''), 'Invite all', async function () {
+    Q.ask('Create portal logins and email an invite to ' + ok.length + ' ' + p.noun + (ok.length === 1 ? '' : 's') + ' who do not have one yet?' + (noMail ? ' ' + noMail + ' without an email will be skipped.' : ''), 'Invite all', async function () {
       var done = 0, failed = 0, noMailSent = 0, last = '', rows = [];
       for (var i = 0; i < ok.length; i++) {
         Q.toast('Inviting ' + (i + 1) + ' of ' + ok.length + '...'); var nm = ok[i].name || (p.emailOf ? p.emailOf(ok[i]) : ok[i].email) || '';
-        try { var x = await p.quiet(ok[i]); if (x.ok) { done++; if (x.mailError) { noMailSent++; last = x.mailError; rows.push({ n: nm, bad: true, t: 'Portal made, email NOT sent: ' + x.mailError }); } else rows.push(x.existing ? { n: nm, t: 'ALREADY HAS A VYQIL ACCOUNT. No email was sent. Send them their portal link yourself:', href: p.linkOf ? mailLink(ok[i], p) : '', copy: p.linkOf ? p.linkOf(ok[i]) : '' } : { n: nm, t: 'Invite emailed' }); } else { failed++; last = x.error || ''; rows.push({ n: nm, bad: true, t: 'Failed: ' + (x.error || 'unknown') }); } }
+        try { var x = await p.quiet(ok[i]); if (x.ok) { done++; if (x.mailError) { noMailSent++; last = x.mailError; rows.push({ n: nm, bad: true, t: 'Portal made, email NOT sent: ' + x.mailError }); } else rows.push({ n: nm, t: x.existing ? 'Password link emailed (they already had a login)' : 'Invite emailed' }); } else { failed++; last = x.error || ''; rows.push({ n: nm, bad: true, t: 'Failed: ' + (x.error || 'unknown') }); } }
         catch (e) { failed++; last = Q.friendly ? Q.friendly(e) : ''; rows.push({ n: nm, bad: true, t: 'Failed: ' + last }); }
         if (i < ok.length - 1) await new Promise(function (r) { setTimeout(r, 1500); });
       }
@@ -576,14 +526,14 @@
         sh.appendChild(el('h3', '', 'Invite results'));
         sh.appendChild(el('p', 'hint', 'An email that says "emailed" was accepted by the email service. It is sent by Firebase (a noreply address) and often lands in Spam or Junk, so ask them to check there.'));
         var box = el('div', 'card'); sh.appendChild(box);
-        rows.forEach(function (r) { var d = el('div', 'row'), m = el('div', 'm'); m.appendChild(el('b', '', r.n)); var sp = el('span', '', r.t); if (r.bad) sp.style.color = '#ff8a8a'; m.appendChild(sp); d.appendChild(m); if (r.href) { var lk = el('a', 'btn sm', 'Email the link'); lk.href = r.href; lk.style.margin = '6px 6px 0 0'; lk.style.display = 'inline-block'; m.appendChild(lk); var cp = el('button', 'btn ghost sm', 'Copy link'); cp.type = 'button'; cp.style.marginTop = '6px'; cp.onclick = function () { try { navigator.clipboard.writeText(r.copy); Q.toast('Link copied.'); } catch (x) { window.prompt('Copy this link', r.copy); } }; m.appendChild(cp); } box.appendChild(d); });
+        rows.forEach(function (r) { var d = el('div', 'row'), m = el('div', 'm'); m.appendChild(el('b', '', r.n)); var sp = el('span', '', r.t); if (r.bad) sp.style.color = '#ff8a8a'; m.appendChild(sp); d.appendChild(m); box.appendChild(d); });
         if (noMail) sh.appendChild(el('p', 'hint', noMail + ' skipped because there is no email on file.'));
         var ob = el('button', 'btn', 'OK'); ob.type = 'button'; ob.onclick = close; sh.appendChild(ob);
       });
       render();
     });
   }
-  Q.portalExisting = function (r) { var p = PI(); if (p && p.linkOf) existingModal(r, p); }; Q.portalInviteAll = inviteAll; Q.portalPending = function () { return piTodo().filter(function (r) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String((PI().emailOf ? PI().emailOf(r) : r.email) || '').trim()); }).length; };
+  Q.portalInviteAll = inviteAll; Q.portalPending = function () { return piTodo().filter(function (r) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String((PI().emailOf ? PI().emailOf(r) : r.email) || '').trim()); }).length; };
   function portalBar(v, k) {
     var p = PI(); if (!p || p.kind !== k) return; var n = Q.portalPending(); if (!n) return;
     var b = el('button', 'btn wide ghost', 'Invite all ' + n + ' ' + p.noun + (n === 1 ? '' : 's') + ' to portal'); b.type = 'button'; b.onclick = inviteAll; v.appendChild(b);
@@ -592,12 +542,7 @@
   function listView(v, k) {
     var kd = K(k), all = byKind(k), q = (S.q || '').toLowerCase(), flt = S.filter[k] || '';
     var h = el('h2', '', kd.plural); h.appendChild(el('small', '', all.length + ' total')); v.appendChild(h);
-    if (kd.addMenu && kd.addMenu.length) {
-      // One "Add" dropdown (unit, tenant, repair request...) instead of a single New button.
-      var am = el('select', 'btn wide vq-add'); am.setAttribute('aria-label', 'Add'); var a0 = el('option', '', 'Add...'); a0.value = ''; am.appendChild(a0);
-      kd.addMenu.forEach(function (ak) { if (!K(ak)) return; var ao = el('option', '', K(ak).label); ao.value = ak; am.appendChild(ao); });
-      am.onchange = function () { var pick = am.value; am.value = ''; if (pick) openForm(pick); }; v.appendChild(am);
-    } else { var nb = el('button', 'btn wide', 'New ' + kd.label.toLowerCase()); nb.type = 'button'; nb.onclick = function () { openForm(k); }; v.appendChild(nb); }
+    var nb = el('button', 'btn wide', 'New ' + kd.label.toLowerCase()); nb.type = 'button'; nb.onclick = function () { openForm(k); }; v.appendChild(nb);
     portalBar(v, k);
     var s = el('input', 'search'); s.type = 'search'; s.placeholder = 'Search ' + kd.plural.toLowerCase(); s.value = S.q || ''; s.oninput = function () { S.q = s.value; var pos = s.selectionStart; listBody(); }; v.appendChild(s);
     if (kd.stage && fieldOf(k, kd.stage) && fieldOf(k, kd.stage).o) {
@@ -624,7 +569,7 @@
 
   // ---------- add / edit ----------
   function checklistFor(r) {
-    var kd = K(r.kind); if (!kd.checklist) return null; var tk = typeof kd.checklist.tpl === 'function' ? kd.checklist.tpl(r) : kd.checklist.tpl, tpl = C.checklists[tk];
+    var kd = K(r.kind); if (!kd.checklist) return null; var tpl = C.checklists[kd.checklist.tpl];
     var base = r[kd.checklist.base]; if (!isDate(base)) return { error: 'Set the ' + (fieldOf(r.kind, kd.checklist.base).l || 'date').toLowerCase() + ' first, then add the checklist.' };
     return { items: tpl.map(function (x) { var b = x.from && isDate(r[x.from]) ? r[x.from] : base; return { t: x.t, due: addDays(b, x.off || 0), done: false }; }) };
   }
@@ -632,7 +577,6 @@
     var kd = K(k), isNew = !rec, r = rec ? JSON.parse(JSON.stringify(rec)) : Object.assign({}, preset || {});
     modal(function (s, close) {
       s.appendChild(el('h3', '', (isNew ? 'New ' : '') + kd.label));
-      if (isNew && Q.scanButton && k !== 'mydate' && kd.fields.length >= 4) s.appendChild(Q.scanButton(k, close));
       var inputs = {}, dropEl = null, dropName = '';
       kd.fields.forEach(function (f, fi) {
         // Fields that share a "drop" name sit together in a drop-down. It opens by itself on a new record or when something inside is filled in.
@@ -723,19 +667,12 @@
     var card = el('div', 'card'); card.appendChild(el('div', 'hint', 'Signed in as ' + (S.user.email || '') + ' (' + roleLabel(S.biz.role) + ')')); v.appendChild(card);
     function btn(label, fn, ghost) { var b = el('button', 'btn' + (ghost === false ? '' : ' ghost'), label); b.type = 'button'; b.style.cssText = 'display:block;width:100%;margin:8px 0'; b.onclick = fn; card.appendChild(b); }
     btn('Phone alerts', function () { Q.push.panel(); });
-    if (isAdmin()) btn('How customers pay you', payMethodsModal);
     if (isAdmin()) btn('Team', teamModal);
     if (isAdmin()) btn('Rename business', function () { modal(function (s, close) { s.appendChild(el('h3', '', 'Business name')); var i = el('input'); i.value = S.biz.name; i.maxLength = 80; s.appendChild(i); var b = el('div', 'btns'), sv = el('button', 'btn', 'Save'); sv.type = 'button'; b.appendChild(sv); s.appendChild(b); sv.onclick = async function () { if (!i.value.trim()) return; try { await db.collection('businesses').doc(S.biz.id).update({ name: i.value.trim().slice(0, 80) }); S.biz.name = i.value.trim(); close(); shell(); render(); } catch (e) { toast(friendly(e)); } }; }); });
     if (isAdmin()) kinds().forEach(function (k) { btn('Download ' + K(k).plural.toLowerCase() + ' (CSV)', function () { download(C.id + '-' + k + '.csv', toCsv(k), 'text/csv'); }); });
     if (isAdmin()) btn('Download everything (backup)', function () { download(C.id + '-backup-' + today() + '.json', JSON.stringify(S.recs.map(function (r) { var o = Object.assign({}, r); delete o.createdAt; delete o.updatedAt; return o; }), null, 1), 'application/json'); });
     btn('Sign out', function () { signOutNow(); });
     var n = el('div', 'note'); n.textContent = 'This is a first version. It keeps your records and reminders for you and your team; it does not send emails, take payments or have a customer portal yet.'; v.appendChild(n);
-  }
-
-  // ---------- how customers pay you (their own existing payment methods, shown on customer portals) ----------
-  function payMethodsModal() {
-    function go() { modal(function (s, close) { var host = el('div'); s.appendChild(host); window.VQPayMethods.editor(host, S.biz.payMethods, function (list) { return db.collection('businesses').doc(S.biz.id).update({ payMethods: list, updatedAt: FV.serverTimestamp() }).then(function () { S.biz.payMethods = list; }); }); var x = el('button', 'btn ghost', 'Close'); x.type = 'button'; x.style.marginTop = '10px'; x.onclick = close; s.appendChild(x); }); }
-    if (window.VQPayMethods) return go(); var sc = document.createElement('script'); sc.src = '/shared/paymethods.js'; sc.onload = go; sc.onerror = function () { toast('Could not load. Please try again.'); }; document.head.appendChild(sc);
   }
 
   // ---------- team ----------
