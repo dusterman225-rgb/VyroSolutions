@@ -519,6 +519,16 @@ service cloud.firestore {
         allow delete: if isStaff(b);
       }
 
+      // Food truck: spots (and one _cfg doc with food cost %) and stop records. Owner and managers only.
+      match /spots/{x} {
+        allow read: if signedIn() && isMember(b) && isStaff(b);
+        allow write: if signedIn() && isMember(b) && isStaff(b);
+      }
+      match /spotVisits/{x} {
+        allow read: if signedIn() && isMember(b) && isStaff(b);
+        allow write: if signedIn() && isMember(b) && isStaff(b);
+      }
+
       // A tiny "what changed" note that lets devices keep the menu, supply and team lists instead of re-reading them.
       match /settings/ver {
         allow read: if signedIn() && (isMember(b) || isAnon());
@@ -745,6 +755,16 @@ service cloud.firestore {
           && request.resource.data.respondedBy is string
           && request.resource.data.respondedBy.size() >= 2 && request.resource.data.respondedBy.size() <= 80
           && request.resource.data.respondedAt == request.time;
+        // The customer may sign a contract shared for signature. Once only, with a small known signature record.
+        allow update: if signedIn() && isPortalCustomer(portalDoc(p).customerEmail)
+          && resource.data.get('needsSignature', false) == true
+          && resource.data.get('sig', null) == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sig', 'signedAt'])
+          && request.resource.data.sig is map
+          && request.resource.data.sig.keys().hasOnly(['name', 'email', 'drawn', 'consent', 'docHash', 'tz', 'ua', 'clientTime'])
+          && request.resource.data.sig.name is string && request.resource.data.sig.name.size() >= 2 && request.resource.data.sig.name.size() <= 120
+          && request.resource.data.sig.get('drawn', '').size() <= 40000
+          && request.resource.data.signedAt == request.time;
       }
 
       match /updates/{u} {
@@ -840,7 +860,7 @@ service cloud.firestore {
         && (!('license' in request.resource.data) || (request.resource.data.license is string && request.resource.data.license.size() <= 40))
         && (!('insured' in request.resource.data) || request.resource.data.insured is bool)
         && request.resource.data.bizId == b && request.resource.data.ownerUid == request.auth.uid
-        && request.resource.data.product in ['contractor', 'services', 'landlord', 'realtor', 'salon', 'auto', 'photo', 'lessons', 'events']
+        && request.resource.data.product in ['contractor', 'services', 'landlord', 'realtor', 'salon', 'auto', 'photo', 'lessons', 'events', 'caters']
         && request.resource.data.perk is string && request.resource.data.perk.size() <= 80
         && request.resource.data.name is string && request.resource.data.name.size() <= 80
         && request.resource.data.trades is list && request.resource.data.trades.size() <= 20
@@ -860,8 +880,8 @@ service cloud.firestore {
         && (!('email' in request.resource.data) || (request.resource.data.email is string && request.resource.data.email.size() <= 80))
         && request.resource.data.fromUid == request.auth.uid
         && request.resource.data.status == 'open'
-        && request.resource.data.fromProduct in ['contractor', 'services', 'landlord', 'realtor', 'salon', 'auto', 'photo', 'lessons', 'events']
-        && request.resource.data.target in ['contractor', 'services', 'landlord', 'realtor', 'salon', 'auto', 'photo', 'lessons', 'events']
+        && request.resource.data.fromProduct in ['contractor', 'services', 'landlord', 'realtor', 'salon', 'auto', 'photo', 'lessons', 'events', 'caters']
+        && request.resource.data.target in ['contractor', 'services', 'landlord', 'realtor', 'salon', 'auto', 'photo', 'lessons', 'events', 'caters']
         && request.resource.data.fromName is string && request.resource.data.fromName.size() <= 80
         && request.resource.data.trade is string && request.resource.data.trade.size() <= 40
         && request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 100
@@ -914,13 +934,28 @@ service cloud.firestore {
       allow create: if isOwnerLevel(request.resource.data.bizId) && validTenantPortal();
       allow update: if isOwnerLevel(resource.data.bizId) && request.resource.data.bizId == resource.data.bizId && validTenantPortal();
       allow delete: if isOwnerLevel(resource.data.bizId);
+      // A lease shared for electronic signing. The landlord writes it; the tenant may sign it once.
+      match /leases/{l} {
+        allow read: if signedIn() && (isPortalCustomer(get(/databases/$(database)/documents/tenantPortals/$(p)).data.tenantEmail) || isMember(get(/databases/$(database)/documents/tenantPortals/$(p)).data.bizId));
+        allow create, update: if isOwnerLevel(get(/databases/$(database)/documents/tenantPortals/$(p)).data.bizId)
+          && request.resource.data.body is string && request.resource.data.body.size() <= 40000;
+        allow delete: if isOwnerLevel(get(/databases/$(database)/documents/tenantPortals/$(p)).data.bizId);
+        allow update: if signedIn() && isPortalCustomer(get(/databases/$(database)/documents/tenantPortals/$(p)).data.tenantEmail)
+          && resource.data.get('needsSignature', false) == true
+          && resource.data.get('sig', null) == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sig', 'signedAt'])
+          && request.resource.data.sig is map
+          && request.resource.data.sig.keys().hasOnly(['name', 'email', 'drawn', 'consent', 'docHash', 'tz', 'ua', 'clientTime'])
+          && request.resource.data.sig.name is string && request.resource.data.sig.name.size() >= 2 && request.resource.data.sig.name.size() <= 120
+          && request.resource.data.sig.get('drawn', '').size() <= 40000
+          && request.resource.data.signedAt == request.time;
+      }
     }
     function validTenantPortal() {
-      return request.resource.data.keys().hasOnly(['bizId', 'recId', 'tenantEmail', 'tenantName', 'unit', 'rent', 'dueDay', 'lateFee', 'graceDays', 'landlordName', 'landlordPhone', 'ledger', 'invoices', 'payMethods', 'picks', 'updatedAt'])
+      return request.resource.data.keys().hasOnly(['bizId', 'recId', 'tenantEmail', 'tenantName', 'unit', 'rent', 'dueDay', 'lateFee', 'graceDays', 'landlordName', 'landlordPhone', 'ledger', 'invoices', 'payMethods', 'updatedAt'])
         && request.resource.data.tenantEmail is string && request.resource.data.tenantEmail.size() <= 120
         && request.resource.data.ledger is list && request.resource.data.ledger.size() <= 14
-        && request.resource.data.get('invoices', []) is list && request.resource.data.get('invoices', []).size() <= 8
-        && request.resource.data.get('picks', []) is list && request.resource.data.get('picks', []).size() <= 8;
+        && request.resource.data.get('invoices', []) is list && request.resource.data.get('invoices', []).size() <= 8;
     }
     match /tenantRequests/{q} {
       allow read: if signedIn() && (isPortalCustomer(resource.data.tenantEmail) || isMember(resource.data.bizId));
@@ -981,9 +1016,10 @@ service cloud.firestore {
     }
     // A customer's login to one business: who they are and a copy of their invoices.
     function validCustPortal() {
-      return request.resource.data.keys().hasOnly(['bizId', 'recId', 'custEmail', 'custName', 'bizName', 'bizPhone', 'invoices', 'payMethods', 'updatedAt'])
+      return request.resource.data.keys().hasOnly(['bizId', 'recId', 'custEmail', 'custName', 'bizName', 'bizPhone', 'invoices', 'payMethods', 'picks', 'updatedAt'])
         && request.resource.data.custEmail is string && request.resource.data.custEmail.size() <= 120
-        && request.resource.data.get('invoices', []) is list && request.resource.data.get('invoices', []).size() <= 8;
+        && request.resource.data.get('invoices', []) is list && request.resource.data.get('invoices', []).size() <= 8
+        && request.resource.data.get('picks', []) is list && request.resource.data.get('picks', []).size() <= 8;
     }
     match /custPortals/{p} {
       allow read: if signedIn() && (isPortalCustomer(resource.data.custEmail) || isMember(resource.data.bizId));
@@ -1031,6 +1067,27 @@ service cloud.firestore {
         && request.resource.data.status == 'new';
       allow read, update: if isAdmin();
       allow delete: if false;
+    }
+
+    // Beta cap: how many accounts each app has taken (cap is 250 per app; raise it by editing "cap" in the console).
+    match /betaCounts/{app} {
+      allow read: if true;
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['count', 'cap'])
+        && request.resource.data.count == 1 && request.resource.data.cap == 250
+        && existsAfter(/databases/$(database)/documents/betaSeats/$(app + '_' + request.auth.uid));
+      allow update: if signedIn() && request.resource.data.keys().hasOnly(['count', 'cap'])
+        && request.resource.data.cap == resource.data.cap
+        && request.resource.data.count == resource.data.count + 1
+        && request.resource.data.count <= resource.data.cap
+        && !exists(/databases/$(database)/documents/betaSeats/$(app + '_' + request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/betaSeats/$(app + '_' + request.auth.uid));
+    }
+    // One seat per login, so nobody can use up seats by repeating the request.
+    match /betaSeats/{seat} {
+      allow create: if signedIn() && seat == request.resource.data.app + '_' + request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['app', 'uid', 'at']);
+      allow read: if signedIn() && seat.matches('.*_' + request.auth.uid);
     }
     match /bookingBots/{u} { allow read, write: if false; }
   }
