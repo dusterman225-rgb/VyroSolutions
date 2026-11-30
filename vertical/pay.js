@@ -91,7 +91,7 @@
       if (it.portalSend && (!it.canPortal || it.canPortal(r))) btn('Send to their portal', function () { Promise.resolve(it.portalSend(r, text, link)).then(function () { Q.toast('Sent to the portal.'); close(); }, function (e) { Q.toast(Q.friendly(e)); }); });
       btn('Copy the link only', function () { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { Q.toast('Link copied.'); }, function () { window.prompt('Copy this link:', link); }); }, 'ghost');
       var ph = String(who.phone || '').replace(/[^0-9+]/g, ''); btn('Text message', function () { location.href = 'sms:' + ph + (/iPhone|iPad|iOS/.test(navigator.userAgent) ? '&' : '?') + 'body=' + encodeURIComponent(text); }, 'ghost');
-      btn('Email', function () { location.href = 'mailto:' + (who.email ? String(who.email).replace(/[^\w.@+-]/g, '') : '') + '?subject=' + encodeURIComponent('Payment link: ' + ((it.label && it.label(r)) || '')) + '&body=' + encodeURIComponent(text); }, 'ghost');
+
       btn('Show the QR code here instead', function () { close(); collect({ key: it.kind + '_' + r.id, title: 'Pay with Vyqil', label: (it.label && it.label(r)) || 'Amount due', cents: q.usdCents, onPaid: function (f, rq) { return it.onPaid(r, f, rq).then(function () { return clearReq(it, r); }); } }); }, 'ghost');
       btn('Close', close, 'ghost');
     });

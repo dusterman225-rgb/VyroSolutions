@@ -193,7 +193,7 @@
             (function (box) { V.trustFor(db(), o.bizId).then(function (t) { if (t) { var ts = el('span', '', t); ts.style.opacity = '.8'; box.insertBefore(ts, box.children[1] || null); } }); })(mm);
             if (o.priceNote) mm.appendChild(el('span', '', 'Price: ' + o.priceNote)); if (o.message) mm.appendChild(el('span', '', o.message));
             var th = V.phoneHref(o.phone); if (th) { var a = el('a', '', 'Call ' + o.phone); a.href = th; a.style.display = 'block'; mm.appendChild(a); }
-            if (o.email) { var e = el('a', '', o.email); e.href = 'mailto:' + o.email.replace(/[^\w.@+-]/g, '') + '?subject=' + encodeURIComponent('Re: ' + l.title) + '&body=' + encodeURIComponent('Hi ' + (o.bizName || 'there') + ',\r\n\r\nThank you for replying to my request: ' + l.title + '.\r\n\r\n\r\nThanks,\r\n' + (S.biz.name || '')); e.style.display = 'block'; mm.appendChild(e); }
+            if (o.email) { var e = el('span', '', o.email); e.style.display = 'block'; mm.appendChild(e); }
             r.appendChild(mm);
             var mb = mk('Messages', 'ghost sm', function () { V.openThread(db(), l.id, o.bizId, S.user.uid, true, o.bizName); }); r.appendChild(mb);
             if (l.status === 'open') { var ch = mk('Choose', 'sm', null); ch.onclick = function () { choose(l, o, ch); }; r.appendChild(ch); }
@@ -258,7 +258,7 @@
       s.appendChild(el('p', 'hint', ic.listHelp || 'Other Vyqil businesses near you can find you, and requests within your range show up here. Vyqil uses the place you set, not live tracking. Only the town and an approximate point are saved.'));
       var pl = el('input'); pl.maxLength = 120; pl.value = me.city || ''; pl.placeholder = '62701 or Springfield, IL'; field(s, 'Where do you work from? (address or ZIP) *', pl);
       var pm = el('div', 'note'); pm.textContent = me.lat != null ? 'Using ' + me.city + '.' : ''; s.appendChild(pm);
-      var b1 = btnRow(s), f = mk('Find this place', 'ghost sm', null), u = mk('Use my location', 'ghost sm', null); b1.appendChild(f); b1.appendChild(u); if (me.lat == null) f.classList.add('vneed');
+      var b1 = btnRow(s), f = mk('Find this place', 'ghost sm', null), u = mk('Use my location', 'ghost sm', null); b1.appendChild(f); b1.appendChild(u); f.classList.add('vglow'); if (me.lat == null) f.classList.add('vneed');
       function got(p) { me = p; f.classList.remove('vneed'); if (!me.city) me.city = 'Your area'; pm.className = 'note ok'; pm.textContent = 'Using ' + me.city + '.'; }
       f.onclick = function () { pm.className = 'note'; pm.textContent = 'Looking...'; V.geocode(pl.value).then(got, function (e) { pm.className = 'note err'; pm.textContent = e.message; }); };
       u.onclick = function () { pm.className = 'note'; pm.textContent = 'Getting your location...'; V.here().then(got, function (e) { pm.className = 'note err'; pm.textContent = e.message; }); };
@@ -311,7 +311,7 @@
           m.appendChild(el('span', '', l.trade + ' · ' + Math.round(V.miles(dir.lat, dir.lng, l.lat, l.lng)) + ' mi · ' + l.city + ' · ' + V.ago(l.createdAt) + (l.to ? ' · asked you' : '') + (inReplied[l.id] ? ' · you replied' : '')));
           m.appendChild(el('span', '', 'From ' + l.fromName + ' (' + (V.NAMES[l.fromProduct] || 'Vyqil') + ')')); if (l.details) m.appendChild(el('span', '', l.details)); h.appendChild(m); card.appendChild(h);
           var th = V.phoneHref(l.phone); if (th) { var a = el('a', '', 'Call ' + l.phone); a.href = th; a.style.cssText = 'display:block;margin:6px 0'; card.appendChild(a); }
-          if (l.email) { var ea = el('a', '', 'Email ' + l.email); ea.href = 'mailto:' + l.email.replace(/[^\w.@+-]/g, '') + '?subject=' + encodeURIComponent('Re: ' + l.title) + '&body=' + encodeURIComponent('Hi ' + (l.fromName || 'there') + ',\r\n\r\nI saw your request on Vyqil: ' + l.title + '.\r\n\r\n\r\nThanks,\r\n' + (S.biz.name || '')); ea.style.cssText = 'display:block;margin:6px 0'; card.appendChild(ea); }
+          if (l.email) { var ea = el('span', '', l.email); ea.style.cssText = 'display:block;margin:6px 0'; card.appendChild(ea); }
           var r = btnRow(card), rp = mk(inReplied[l.id] ? 'Update my reply' : 'Reply with my details', 'sm', function () { reply(l); }); r.appendChild(rp);
           if (inReplied[l.id]) r.appendChild(mk('Messages', 'ghost sm', function () { V.openThread(db(), l.id, S.biz.id, S.user.uid, false, l.fromName); }));
           r.appendChild(mk('Remove', 'ghost sm', function () { Q.ask('Remove this lead from your dashboard? Only you stop seeing it. The other business is not told.', 'Remove', function () { var dm = dismissedMap(); dm[l.id] = Date.now(); lsSet('vq_ldis_' + S.biz.id, dm); card.remove(); refresh(); }); }));
