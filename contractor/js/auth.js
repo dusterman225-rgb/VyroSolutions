@@ -259,8 +259,17 @@
     out.onclick = function () { finished = true; document.removeEventListener('visibilitychange', onVis); o.remove(); try { auth.signOut(); } catch (x) { /* ignore */ } };
   }
   function requireAuth(cb) {
+    var handled = false, wait = null;
     auth.onAuthStateChanged(function (u) {
-      if (!u) { location.replace(loginUrl()); } else if (/portal/.test(location.pathname)) { cb(u); } else { vqGate(u, cb); }
+      if (!u) {
+        // Right after signing in, the saved login can take a moment to be read. Give it a few seconds before sending the person back to sign in.
+        if (handled || window.vyroSigningOut) { if (window.vyroSigningOut || !auth.currentUser) location.replace(loginUrl()); return; }
+        if (!wait) wait = setTimeout(function () { wait = null; if (!handled && !auth.currentUser) location.replace(loginUrl()); }, 3000);
+        return;
+      }
+      if (wait) { clearTimeout(wait); wait = null; }
+      if (handled) return; handled = true;
+      if (/portal/.test(location.pathname)) { cb(u); } else { vqGate(u, cb); }
     });
   }
   function redirectIfSignedIn() {
