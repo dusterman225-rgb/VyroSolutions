@@ -94,7 +94,7 @@
     var isCO = /change order|subcontractor/i.test((c.title || '') + ' ' + (c.templateName || ''));
     await pref.collection('documents').doc(contractId).set({
       title: c.title || 'Contract', body: c.body, businessName: ctx.biz.name || '', sharedAt: vyro.stamp(),
-      needsApproval: isCO, needsSignature: !isCO, bodyHash: h,
+      needsApproval: false, needsSignature: true, bodyHash: h,
       returnMethods: Array.isArray(ctx.biz.returnMethods) ? ctx.biz.returnMethods : [], returnNote: ctx.biz.returnNote || ''
     });
     if (window.vutil && vutil.pushNotify) vutil.pushNotify(c.jobId, 'document');

@@ -20,7 +20,7 @@
       menu.appendChild(d);
     }
     menu.appendChild(Object.assign(el('a', 'mi', 'Dashboard'), { href: 'app.html' }));
-    group('Work', [['New job card', 'newjob.html'], ['Leads', 'leads.html'], ['Estimates', 'estimates.html'], ['Active jobs', 'jobs.html']]);
+    group('Work', [['Leads', 'leads.html'], ['Estimates', 'estimates.html'], ['Active jobs', 'jobs.html']]);
     group('Community', [['Nearby requests and Vyqil members', 'community.html'], ['Need A Vyqil Member', 'community.html#need'], ['My community listing', 'community.html#listing']]);
     group('Customers', [['New customer', 'customers.html?new=1'], ['Customers', 'customers.html'], money && ['Contracts', 'documents.html'], ['Messages', 'messages.html']]);
     group('Money', money ? [['Invoices', 'invoices.html'], ['Expenses and bills', 'expenses.html'], ['Recurring bills', 'recurring.html'], role === 'owner' && ['Finances', 'finances.html'], role === 'owner' && ['Pay with Vyqil', 'paysettings.html']] : []);
