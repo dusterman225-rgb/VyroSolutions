@@ -40,9 +40,8 @@
   <div class="paper" id="paper"></div>
 
   <div class="noprint">
-    <button class="btn" id="print" type="button">Print or save as PDF</button>
-    <a class="btn ghost" id="mail" href="#">Email to customer</a>
-    <div class="note">The email opens in your mail app with the details filled in. Save the PDF first, then attach it. Automatic sending comes later.</div>
+    <button class="btn" id="print" type="button">Download, print or save as PDF</button>
+    <div class="note">Tap the button, then choose "Save as PDF" to download this invoice. You can email the file yourself if you like. The customer already sees it in their portal once you send it.</div>
     <a class="back" id="back" href="invoices.html">Back to invoice</a>
     <div class="note err" id="err"></div>
   </div>
@@ -123,12 +122,6 @@
 
     $('print').addEventListener('click', function () { window.print(); });
 
-    var subject = 'Invoice ' + e.number + ' from ' + b.name;
-    var body = 'Hi ' + e.customerName + ',\n\nHere is invoice ' + e.number + (e.title ? ' for ' + e.title : '') +
-      '. The balance due is ' + vutil.fmt(e.totalCents - e.paidCents) + (e.dueDate ? ', due ' + e.dueDate : '') +
-      '.\n\nPlease let me know if you have any questions.\n\nThank you,\n' + b.name;
-    $('mail').href = 'mailto:' + encodeURIComponent(e.customerEmail || '').replace('%40', '@') +
-      '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body.replace(/\n/g, '\r\n'));
   });
 </script>
 </body>

@@ -10,6 +10,9 @@
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/clean.css">
 <style>
+  .check{display:flex;gap:10px;align-items:flex-start;margin:14px 0;line-height:1.4}
+  .check input{width:auto;margin-top:4px}
+  .check a{color:#7cc0ff}
   #paper{background:#fff;color:#111;border-radius:12px;padding:26px;margin-top:14px;font-family:Georgia,"Times New Roman",serif;font-size:.95rem;line-height:1.5;white-space:pre-wrap;word-break:break-word}
   @media print{
     body{background:#fff!important}
@@ -27,12 +30,7 @@
     <img class="mark-small" src="images/logo.svg" alt="">
     <div class="tag" id="tag">Your contract</div>
   </div>
-  <div class="card">
-    <h2 id="dTitle">Loading...</h2>
-    <p id="signHow">To sign: tap Print, sign and date the last page, and return it to your contractor the way they asked (often in person). Keep a signed copy for yourself.</p>
-    <button class="btn" id="bPrint" type="button" style="display:none">Print this contract</button>
-    <div class="note">Read it carefully before signing. If anything is unclear, ask your contractor, or ask a lawyer of your choice.</div>
-  </div>
+  <h2 id="dTitle" style="margin:14px 0 4px">Contract</h2>
   <div class="card" id="apCard" style="display:none">
     <h2>Approve online</h2>
     <p id="apText">Approving online simply tells the contractor you approve the change. You must still return the contract to the contractor by the means indicated by the contractor. The contractor may not start the change prior to receiving the signed document.</p>
@@ -65,6 +63,14 @@
     <div class="note">The date, time, your time zone, your device and a fingerprint of this exact contract are recorded. You can ask your contractor for a paper copy.</div>
   </div>
   <div class="card" id="signedCard" style="display:none"><h2>Signed</h2><p id="signedTxt"></p><img id="signedImg" alt="Signature" style="max-width:260px;background:#fff;border-radius:8px;display:none"></div>
+  <div class="card" id="docBtns" style="display:none">
+    <div class="btns">
+      <button class="btn" id="bView" type="button">View</button>
+      <button class="btn ghost" id="bPrt" type="button">Print</button>
+      <button class="btn ghost" id="bSave" type="button">Save</button>
+    </div>
+    <div class="note">To save, tap Save and choose "Save as PDF" in the print window.</div>
+  </div>
   <a class="back" href="portal.html">Back to your project</a>
   <div class="note err" id="err"></div>
 </div>
@@ -75,6 +81,7 @@
 <script src="../shared/firebase-config.js"></script>
 <script src="js/util.js"></script>
 <script src="../shared/esign.js"></script>
+<script src="../shared/signedcopy.js"></script>
 <script>
   firebase.initializeApp(window.VYRO_FIREBASE_CONFIG);
   var auth = firebase.auth(), db = firebase.firestore();
@@ -90,8 +97,16 @@
       var x = s.data();
       if (x.kind === 'estimate') { $('apText').textContent = 'Approving tells the contractor you accept this estimate. A contract will follow for you to review and return. You can also ask for changes or decline, with a reason.'; }
       $('dTitle').textContent = x.title || 'Contract'; $('tag').textContent = x.businessName || 'Your contract';
-      $('paper').textContent = x.body; $('paper').style.display = 'block'; $('bPrint').style.display = 'block';
-      $('bPrint').addEventListener('click', function () { window.print(); });
+      $('paper').textContent = x.body; $('paper').style.display = 'block';
+      var cur = { sg: null, at: null };
+      function openCopy(then) {
+        var go = function () { VQSigned.show({ title: x.title || 'Contract', body: x.body, sig: cur.sg || x.sig || null, signedAt: cur.at || x.signedAt || null, plain: !(cur.sg || x.sig) }); if (then) setTimeout(then, 250); };
+        if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); }
+      }
+      $('bView').addEventListener('click', function () { openCopy(); });
+      $('bPrt').addEventListener('click', function () { openCopy(function () { window.print(); }); });
+      $('bSave').addEventListener('click', function () { openCopy(function () { window.print(); }); });
+      if (!x.needsSignature || x.sig) $('docBtns').style.display = 'block';
       var ref = db.collection('portals').doc(p).collection('documents').doc(d), pref = db.collection('portals').doc(p);
       var methods = Array.isArray(x.returnMethods) && x.returnMethods.length ? x.returnMethods : [];
       var retTxt = methods.length ? 'Return the signed document by: ' + methods.join(', ') + (x.returnNote ? '. ' + x.returnNote : '.') : (x.returnNote || '');
@@ -120,10 +135,8 @@
         if (window.vutil && vutil.pushNotify) vutil.pushNotify(p, kind || 'cmessage');
       }
             function showSigned(sg, at) {
-        $('signCard').style.display = 'none'; $('signedCard').style.display = 'block'; $('signHow').textContent = 'This contract has been signed electronically. Keep a copy for yourself: tap Print and save as PDF.';
-        if (!document.getElementById('bSC')) { var b3 = document.createElement('button'); b3.id = 'bSC'; b3.type = 'button'; b3.className = 'btn'; b3.textContent = 'View, print or save your signed copy'; b3.style.marginTop = '8px';
-          b3.onclick = function () { var go = function () { VQSigned.show({ title: x.title || 'Contract', body: x.body, sig: sg, signedAt: at }); }; if (window.VQSigned) go(); else { var s = document.createElement('script'); s.src = '/shared/signedcopy.js'; s.onload = go; document.head.appendChild(s); } };
-          $('signedCard').appendChild(b3); }
+        cur.sg = sg; cur.at = at;
+        $('signCard').style.display = 'none'; $('signedCard').style.display = 'block'; $('docBtns').style.display = 'block';
         $('signedTxt').textContent = 'Signed by ' + sg.name + (at && at.toDate ? ' on ' + at.toDate().toLocaleString() : '') + '.';
         if (sg.drawn && /^data:image\/png;base64,/.test(sg.drawn)) { $('signedImg').src = sg.drawn; $('signedImg').style.display = 'block'; }
       }

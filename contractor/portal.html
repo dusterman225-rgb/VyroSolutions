@@ -147,7 +147,6 @@
     $('pSub').textContent = (p.businessName || '') + (p.estimateNumber ? ' · Estimate ' + p.estimateNumber : '');
     $('pAddr').textContent = p.address || '';
     if (clean(p.businessPhone)) { var a = h('a', 'btn ghost', 'Call ' + (p.businessName || 'us')); a.href = 'tel:' + clean(p.businessPhone); $('pLinks').appendChild(a); }
-    if (p.businessEmail) { var m = h('a', 'btn ghost', 'Email'); m.href = 'mailto:' + p.businessEmail; $('pLinks').appendChild(m); }
     $('pStatus').textContent = p.status || '-';
     $('pStart').textContent = p.startDate || 'Not set yet';
     $('pEnd').textContent = p.targetEndDate || 'Not set yet';
@@ -178,6 +177,26 @@
         left.appendChild(top);
         left.appendChild(h('small', '', (i.dueDate ? 'Due ' + i.dueDate + ' · ' : '') + 'paid ' + vutil.fmt(i.paidCents || 0)));
         row.appendChild(left); row.appendChild(h('b', disp === 'Overdue' ? 'late' : '', vutil.fmt(i.totalCents)));
+        var vb = h('button', 'btn ghost sm', 'View'); vb.type = 'button'; vb.style.marginLeft = '8px';
+        vb.addEventListener('click', function () {
+          var L = [];
+          L.push('Invoice ' + (i.number || '') + (i.issueDate ? '   Issued ' + i.issueDate : '') + (i.dueDate ? '   Due ' + i.dueDate : ''));
+          L.push('From ' + (p.businessName || 'your contractor') + (p.businessPhone ? '   ' + p.businessPhone : ''));
+          if (i.title) L.push('Project: ' + i.title);
+          L.push('');
+          (i.lineItems || []).forEach(function (l) { L.push((l.description || '') + '   ' + l.qty + ' x ' + vutil.fmt(l.unitCents) + ' = ' + vutil.fmt(Math.round(l.qty * l.unitCents))); });
+          L.push('');
+          if (i.subtotalCents) L.push('Subtotal: ' + vutil.fmt(i.subtotalCents));
+          if (i.discountCents) L.push('Discount: -' + vutil.fmt(i.discountCents));
+          if (i.taxCents) L.push('Tax (' + i.taxPct + '%): ' + vutil.fmt(i.taxCents));
+          L.push('Total: ' + vutil.fmt(i.totalCents));
+          if (i.paidCents) L.push('Paid: -' + vutil.fmt(i.paidCents));
+          L.push('Balance due: ' + vutil.fmt((i.totalCents || 0) - (i.paidCents || 0)));
+          if (i.terms) L.push('', 'Terms', i.terms);
+          var go = function () { VQSigned.show({ title: 'Invoice ' + (i.number || ''), body: L.join('\n'), plain: true }); };
+          if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); }
+        });
+        row.appendChild(vb);
         $('invList').appendChild(row);
       });
     } catch (e) { $('invNone').textContent = 'Invoices could not be loaded.'; }

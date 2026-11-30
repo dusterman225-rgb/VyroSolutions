@@ -35,6 +35,18 @@
   </div>
 
   <div class="card">
+    <h2>Invoices</h2>
+    <div id="invs"></div>
+    <div class="note" id="invNone"></div>
+  </div>
+
+  <div class="card">
+    <h2>Contracts</h2>
+    <div id="cons"></div>
+    <div class="note" id="conNone"></div>
+  </div>
+
+  <div class="card">
     <button class="btn ghost" id="bArchive" type="button" style="display:none">Archive customer</button>
     <button class="btn" id="bRestore" type="button" style="display:none">Restore to active customers</button>
     <div class="note" id="aMsg"></div>
@@ -97,11 +109,6 @@
       act.appendChild(a);
     }
     if (cleanPhone(c.phone)) link('Call', 'tel:' + cleanPhone(c.phone));
-    if (c.email) {
-      var bizN = String(ctx.biz.name || '').trim(), first = String(c.name || '').trim().split(/\s+/)[0] || 'there', bph = String(ctx.biz.phone || '').trim();
-      link('Email', 'mailto:' + encodeURIComponent(c.email).replace('%40', '@') + '?subject=' + encodeURIComponent('A message from ' + (bizN || 'us')) +
-        '&body=' + encodeURIComponent(('Hi ' + first + ',\n\n\n\n' + (bph ? 'You can also call me at ' + bph + '.\n\n' : '') + 'Thank you,\n' + bizN).replace(/\n/g, '\r\n')));
-    }
     if (c.address) link('Map', 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(c.address), true);
     link('Edit', 'customers.html?edit=' + id);
 
@@ -152,6 +159,41 @@
         $('ests').appendChild(r);
       });
     } catch (e) { $('err').textContent = vyro.friendly(e); }
+
+    // ---------- invoices (all of this customer's jobs) ----------
+    try {
+      var invs = [], seenI = {};
+      for (var ji = 0; ji < jobList.length; ji++) {
+        var iq = await ctx.bizRef.collection('invoices').where('estimateId', '==', jobList[ji].id).get();
+        iq.forEach(function (d) { if (!seenI[d.id]) { seenI[d.id] = 1; var x = d.data(); x.id = d.id; invs.push(x); } });
+      }
+      invs.sort(function (a, b) { return (b.number || '') < (a.number || '') ? -1 : 1; });
+      $('invNone').textContent = invs.length ? '' : 'No invoices for this customer yet.';
+      invs.forEach(function (i) {
+        var r = vyro.el('div', 'item'), left = vyro.el('div', 'grow');
+        var top = vyro.el('b'); top.appendChild(vyro.el('span', 'pill ' + cls(i.status || ''), i.status || '')); top.appendChild(document.createTextNode(i.number || 'Invoice'));
+        left.appendChild(top);
+        left.addEventListener('click', function () { location.href = 'invoice.html?id=' + i.id; });
+        r.appendChild(left); r.appendChild(vyro.el('b', '', vutil.fmt(i.totalCents))); $('invs').appendChild(r);
+      });
+    } catch (e) { $('invNone').textContent = 'Invoices could not be loaded.'; }
+
+    // ---------- contracts: only this customer's ----------
+    try {
+      var jobIds = {}; jobList.forEach(function (j) { jobIds[j.id] = 1; });
+      var cs = await ctx.bizRef.collection('contracts').get();
+      var cons = cs.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).filter(function (c2) { return jobIds[c2.jobId] || c2.customerId === id; });
+      cons.sort(function (a, b) { return (b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0) - (a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0); });
+      $('conNone').textContent = cons.length ? '' : 'No contracts for this customer yet.';
+      cons.forEach(function (c3) {
+        var r = vyro.el('div', 'item'), left = vyro.el('div', 'grow');
+        var top = vyro.el('b'); top.appendChild(vyro.el('span', 'pill ' + cls(c3.status || ''), c3.status || '')); top.appendChild(document.createTextNode(c3.title || 'Contract'));
+        left.appendChild(top);
+        if (c3.approvedBy) left.appendChild(vyro.el('small', '', 'Approved online by ' + c3.approvedBy));
+        left.addEventListener('click', function () { location.href = 'contract.html?id=' + c3.id; });
+        r.appendChild(left); var v = vyro.el('a', 'btn ghost sm', 'View'); v.href = 'contract.html?id=' + c3.id; v.addEventListener('click', function (ev) { ev.stopPropagation(); }); r.appendChild(v); $('cons').appendChild(r);
+      });
+    } catch (e) { $('conNone').textContent = 'Contracts could not be loaded.'; }
 
     // ---------- archive / restore ----------
     function amsg(t, k) { $('aMsg').textContent = t; $('aMsg').className = 'note ' + (k || ''); }

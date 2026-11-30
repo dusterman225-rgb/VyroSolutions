@@ -95,10 +95,10 @@
     </details>
 
     <div class="card">
-      <button class="btn" id="bSend" type="button">Send</button>
+      <button class="btn" id="bSend" type="button">Send to customer portal</button>
       <button class="btn ghost" id="bDraft" type="button" style="display:none">Back to draft</button>
       <button class="btn ghost" id="bReopen" type="button" style="display:none">Reopen as draft</button>
-      <a class="btn ghost" id="bView" href="#" style="display:none">View, print or email</a>
+      <a class="btn ghost" id="bView" href="#" style="display:none">View, print or download</a>
       <button class="link" id="save" type="submit">Save without sending</button>
       <button class="link" id="bVoid" type="button" style="display:none;color:#ff8a8a">Void invoice</button>
       <button class="link" id="bDel" type="button" style="display:none;color:#ff8a8a">Delete invoice</button>
@@ -106,18 +106,13 @@
     </div>
     <div id="askModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.78);z-index:50;align-items:center;justify-content:center;padding:16px;overflow:auto">
       <div class="card" style="max-width:420px;width:100%;margin:auto">
-        <h2>Send by email</h2>
-        <p>The invoice goes to your customer's portal. Tap <b>Open my email app</b> to send the short message that tells them to look. If the subject or message comes up empty, use <b>Share</b> or <b>Copy</b>.</p>
-        <a class="btn" id="askAgain" href="#">Open my email app</a>
-        <button class="btn ghost" id="askShare" type="button">Share to Gmail or any app</button>
-        <button class="btn ghost" id="askGmail" type="button">Open in Gmail (browser)</button>
-        <button class="btn ghost" id="askCopy" type="button">Copy the email text</button>
+        <h2>Send to customer portal</h2>
+        <p id="askLead">Your customer will see this invoice in their customer portal, where they can view it, print it and pay. It also shows on their customer page here. Want to email it yourself? Tap Download and attach the file.</p>
         <div class="note" id="askMsg"></div>
-        <div class="note" id="portalMsg"></div>
-        <h2 style="margin-top:18px">Was it sent?</h2>
-        <button class="btn" id="askYes" type="button">Yes, it was sent</button>
-        <button class="btn ghost" id="askHand" type="button">I'm handing it over myself</button>
-        <button class="btn ghost" id="askNo" type="button">No, not yet</button>
+        <div class="note" id="portalMsg">Adding it to the customer's portal...</div>
+        <button class="btn" id="askYes" type="button">Send to portal</button>
+        <a class="btn ghost" id="askDl" href="#">Download (print or save as PDF)</a>
+        <button class="btn ghost" id="askNo" type="button">Not yet</button>
       </div>
     </div>
   </form>
@@ -413,7 +408,7 @@
     if (inv && (status === 'Sent' || status === 'Partially Paid')) { $('topPay').style.display = 'block'; $('bVyro').href = 'paywithvyro.html?id=' + inv.id; }
     var canSend = !inv || status === 'Draft' || status === 'Sent' || status === 'Partially Paid';
     $('bSend').style.display = canSend ? 'block' : 'none';
-    $('bSend').textContent = (!inv || status === 'Draft') ? 'Send' : 'Resend by email';
+    $('bSend').textContent = (!inv || status === 'Draft') ? 'Send to customer portal' : 'Resend to portal';
 
     // ---------- save ----------
     async function save(newStatus, openSend) {
@@ -473,29 +468,7 @@
 
     $('form').addEventListener('submit', function (e) { e.preventDefault(); save(null); });
     vneeds.watch([['#cust', '#cname'], '#title', '#dueDate', '.line .r1 input[type=text]', '.line input[placeholder="0.00"]']);
-    function emailParts() { return vflow.message(ctx, $('cemail').value.trim()); }
     function ask(t, cls) { $('askMsg').textContent = t; $('askMsg').className = 'note ' + (cls || ''); }
-    function afterEmail(p) {
-      var warn = [];
-      if (!p.to) warn.push('This customer has no email on file. Type the address in your mail app.');
-      if (!(ctx.biz.phone || '').trim()) warn.push('Add your business phone in Business profile so customers get a Call line.');
-      ask(warn.join(' '), warn.length ? 'err' : '');
-    }
-    function openEmail() {
-      var p = emailParts(); afterEmail(p);
-      vcompose.open(p);
-    }
-    function openGmail() {
-      var p = emailParts(); afterEmail(p);
-      vcompose.gmail(p);
-    }
-    async function copyEmail() {
-      var p = emailParts();
-      try {
-        await navigator.clipboard.writeText('To: ' + p.to + '\nSubject: ' + p.subject + '\n\n' + p.body);
-        afterEmail(p); ask('Copied. Paste it into any email app.', 'ok');
-      } catch (e) { ask('Could not copy on this device.', 'err'); }
-    }
     $('bTopPay').addEventListener('click', function () {
       $('payCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
       setTimeout(function () { try { $('payAmt').focus(); $('payAmt').select(); } catch (e) { /* ignore */ } }, 450);
@@ -506,15 +479,14 @@
     });
     function askSent() {
       $('askModal').style.display = 'flex';
-      $('askHand').style.display = status === 'Draft' ? 'block' : 'none';
-      var p0 = emailParts(); afterEmail(p0); $('askAgain').href = vcompose.href(p0);
+      $('askDl').href = 'invoice-view.html?id=' + (inv.id);
       sendToPortal();
     }
     // The invoice goes to the customer's portal (they can pay or see it there); there is no accept or decline on an invoice.
     async function sendToPortal() {
       var m = $('portalMsg'), r;
       try {
-        if (status === 'Draft') { m.textContent = 'It will be added to the customer\'s portal when you answer Yes below.'; m.className = 'note'; return; }
+        if (status === 'Draft') { m.textContent = 'It will be added to the customer\'s portal when you tap Send to portal below.'; m.className = 'note'; return; }
         r = await vflow.invoiceToPortal(ctx, inv);
       } catch (e) { r = { ok: false, reason: 'error' }; }
       if (r.ok) { m.textContent = 'In the customer\'s portal.'; m.className = 'note ok'; }
@@ -524,12 +496,7 @@
     }
     function markDone() { if (status === 'Draft') save('Sent'); else location.replace('invoice.html?id=' + inv.id); }
     $('askYes').addEventListener('click', markDone);
-    $('askHand').addEventListener('click', markDone);
     $('askNo').addEventListener('click', function () { location.replace('invoice.html?id=' + inv.id); });
-    $('askAgain').addEventListener('click', function () { var p1 = emailParts(); afterEmail(p1); this.href = vcompose.href(p1); });
-    $('askGmail').addEventListener('click', openGmail);
-    $('askShare').addEventListener('click', async function () { var p = emailParts(); afterEmail(p); if (!(await vcompose.share(p))) ask('Sharing is not available here. Use Copy instead.', 'err'); });
-    $('askCopy').addEventListener('click', copyEmail);
     $('bDraft').addEventListener('click', function () { save('Draft'); });
     $('bReopen').addEventListener('click', function () { save('Draft'); });
     $('bVoid').addEventListener('click', function () { if (confirm('Void this invoice?')) save('Voided'); });
