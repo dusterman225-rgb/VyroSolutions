@@ -160,7 +160,7 @@ window.VQ_APP = {
     { l: 'Invite to tenant portal', show: function (r) { return !r.portalId; }, run: function (r) { invite(r); } },
     { l: 'Update tenant portal now', show: function (r) { return !!r.portalId; }, run: function (r) { syncOne(r, true).then(function () { Q.toast('Tenant portal updated.'); }, function (e) { Q.toast(Q.friendly(e)); }); } },
     { l: 'Copy tenant portal link', show: function (r) { return !!r.portalId; }, run: function (r) { VQ_LL.portal.copyLink(r); } },
-    { l: 'Email the tenant portal link', show: function (r) { return !!r.portalId; }, run: function (r) { VQ_LL.portal.emailLink(r); } },
+
     { l: 'Text the tenant portal link', show: function (r) { return !!r.portalId; }, run: function (r) { VQ_LL.portal.textLink(r); } }
   ];
   K.repair.actions.push({ l: 'Mark done and record cost', show: function (r) { return r.status !== 'Done'; }, run: function (r) {
@@ -858,7 +858,7 @@ window.VQ_APP = {
   }
   function emailLink(t) {
     var e = String(t.email || '').trim(); if (!goodEmail(e)) { Q.toast('Add ' + first(t) + '\'s email first.'); return; }
-    location.href = 'mailto:' + e + '?subject=' + enc(biz() + ': your tenant portal') + '&body=' + enc(linkMessage(t).replace(/\n/g, '\r\n'));
+    copyLink(t);
   }
   function smsTo(t, body) {
     var p = digits(t.phone); if (p.length < 7) { Q.toast('Add ' + first(t) + '\'s phone number first.'); return; }
@@ -868,8 +868,8 @@ window.VQ_APP = {
   function linkModal(t) {
     Q.modal(function (s, close) {
       s.appendChild(el('h3', '', 'Tenant portal link for ' + (t.name || 'the tenant'))); var i = el('input'); i.value = url(t); i.readOnly = true; s.appendChild(i);
-      var b = el('div', 'btns'), c = el('button', 'btn', 'Copy link'), em = el('button', 'btn ghost', 'Email the link'), tx = el('button', 'btn ghost', 'Text the link'), x = el('button', 'btn ghost', 'Close');
-      [c, em, tx, x].forEach(function (n) { n.type = 'button'; b.appendChild(n); }); c.onclick = function () { copyLink(t); }; em.onclick = function () { emailLink(t); }; tx.onclick = function () { textLink(t); }; x.onclick = close; s.appendChild(b);
+      var b = el('div', 'btns'), c = el('button', 'btn', 'Copy link'), tx = el('button', 'btn ghost', 'Text the link'), x = el('button', 'btn ghost', 'Close');
+      [c, tx, x].forEach(function (n) { n.type = 'button'; b.appendChild(n); }); c.onclick = function () { copyLink(t); }; tx.onclick = function () { textLink(t); }; x.onclick = close; s.appendChild(b);
     });
   }
 
