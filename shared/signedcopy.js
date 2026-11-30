@@ -27,6 +27,7 @@
     var p = el('div', 'paper'); p.appendChild(el('h1', '', o.title || 'Signed document'));
     if (o.parties) p.appendChild(el('div', 'sm', o.parties));
     p.appendChild(el('pre', '', o.body || ''));
+    if (!o.plain) {
     p.appendChild(el('h2', '', 'Electronic signature'));
     if (sg.drawn && /^data:image\/png;base64,/.test(sg.drawn)) { var im = el('img', 'sigimg'); im.alt = 'Signature'; im.src = sg.drawn; p.appendChild(im); }
     p.appendChild(el('div', '', sg.name ? 'Signed by ' + sg.name : 'No signature on file'));
@@ -38,6 +39,7 @@
     if (o.match === true) row('Text check', 'The text shown here matches what was signed.', 'ok'); else if (o.match === false) row('Text check', 'WARNING: the text differs from what was signed.', 'bad');
     p.appendChild(t);
     p.appendChild(el('div', 'sm', 'Signed electronically through Vyqil. The signer agreed to the Vyqil Electronic Signature Disclosure (see /esign.html) and to use electronic records and signatures. The fingerprint is calculated from the exact signed text, so any later change can be detected.'));
+    }
     root.appendChild(p); document.body.appendChild(root); document.body.style.overflow = 'hidden'; root.scrollTop = 0;
   }
   window.VQSigned = { show: show };
