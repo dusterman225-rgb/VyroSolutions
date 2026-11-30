@@ -47,7 +47,6 @@
   <div class="card">
     <h2>Send to the customer</h2>
     <button class="btn" id="bShare" type="button">Share in customer's portal</button>
-    <button class="btn ghost" id="bEmail" type="button" style="display:none">Email customer the portal link</button>
     <button class="btn ghost" id="bUnshare" type="button" style="display:none">Stop sharing</button>
     <button class="btn ghost" id="bPrint" type="button">Preview and print</button>
     <details class="more"><summary>How signing works</summary><div class="in"><div class="note">The customer opens it in their portal, prints and signs it, and returns it to you. Vyqil does not collect signatures online. Keep the signed original and give them a copy.</div></div></details>
@@ -102,7 +101,6 @@
       $('cStatus').textContent = c.status;
       $('body').value = c.body;
       $('bShare').textContent = c.status === 'Draft' ? 'Share in customer\'s portal' : 'Update the shared copy';
-      $('bEmail').style.display = c.status !== 'Draft' ? 'block' : 'none';
       $('bUnshare').style.display = c.status === 'Shared' ? 'block' : 'none';
       if (c.signedOn) $('signedOn').value = c.signedOn;
       var n = vcontract.blanks($('body').value);
@@ -195,7 +193,7 @@
         await vcontract.share(ctx, id, c);
         await cref.update({ status: 'Shared', sharedAt: vyro.stamp(), updatedAt: vyro.stamp() });
         c.status = 'Shared'; paint();
-        hmsg('Shared. The customer can open it from their portal. Tap "Email customer the portal link" to let them know.');
+        hmsg('Shared. The customer can open it from their portal.');
       } catch (e) { hmsg(vyro.friendly(e), 'err'); }
       this.disabled = false;
     });
@@ -204,12 +202,6 @@
       if (!confirm('Remove this contract from the customer\'s portal?')) return;
       try { await vcontract.unshare(id, c.jobId); await cref.update({ status: 'Draft', updatedAt: vyro.stamp() }); c.status = 'Draft'; paint(); hmsg('No longer shared.'); }
       catch (e) { hmsg(vyro.friendly(e), 'err'); }
-    });
-
-    $('bEmail').addEventListener('click', function () {
-      var em = (job.customerEmail || '').trim();
-      var m = vflow.message(ctx, em), subject = m.subject, body = m.body;
-      vcompose.open({ to: em, subject: subject, body: body });
     });
 
     $('bPrint').addEventListener('click', function () {

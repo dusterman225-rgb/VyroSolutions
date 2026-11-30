@@ -24,6 +24,8 @@
     <div><small>Overdue</small><b id="sOver">-</b></div>
   </div>
 
+  <div class="tabs" id="groups"></div>
+  <div id="jobPickBox" style="display:none;margin:8px 0"><select id="jobPick" style="width:100%"></select></div>
   <div class="tabs" id="tabs"></div>
   <div class="card" style="margin-top:0">
     <input class="search" id="q" type="search" placeholder="Search description, vendor, category or job" autocomplete="off">
@@ -49,14 +51,39 @@
   function disp(x) { return x.status === 'Unpaid' && x.dueDate && x.dueDate < today ? 'Overdue' : x.status; }
 
   vyro.start(async function (ctx) {
-    var all = [], filter = 'All';
+    var all = [], filter = 'All', group = 'All', jobs = {}, jobPick = '';
+    var GROUPS = ['All', 'Job Expenses', 'Archived Jobs', 'Business Expenses'];
+    function isDone(j) { return j && (j.status === 'Completed' || j.status === 'Cancelled'); }
+    // Which group an expense belongs to: no job = Business, a finished job = Archived, otherwise a current job.
+    function grp(x) { if (!x.jobId) return 'Business Expenses'; return isDone(jobs[x.jobId]) ? 'Archived Jobs' : 'Job Expenses'; }
+    function drawGroups() {
+      var g = $('groups'); g.textContent = '';
+      GROUPS.forEach(function (t) {
+        var n = all.filter(function (x) { return t === 'All' || grp(x) === t; }).length;
+        var b = vyro.el('button', 'tab' + (group === t ? ' on' : ''), t + ' ' + n); b.type = 'button';
+        b.addEventListener('click', function () { group = t; jobPick = ''; render(); });
+        g.appendChild(b);
+      });
+      var box = $('jobPickBox'), pk = $('jobPick');
+      if (group === 'Job Expenses' || group === 'Archived Jobs') {
+        pk.textContent = ''; var o0 = vyro.el('option', '', group === 'Job Expenses' ? 'All current jobs' : 'All archived jobs'); o0.value = ''; pk.appendChild(o0);
+        Object.keys(jobs).filter(function (k) { return (group === 'Archived Jobs') === !!isDone(jobs[k]); }).forEach(function (k) {
+          var j = jobs[k], o = vyro.el('option', '', (j.customerName || '') + (j.title ? ' \u00b7 ' + j.title : '')); o.value = k; pk.appendChild(o);
+        });
+        pk.value = jobPick; box.style.display = 'block';
+      } else box.style.display = 'none';
+    }
+    $('jobPick').addEventListener('change', function () { jobPick = this.value; render(); });
     function inTab(x, t) {
+      if (group !== 'All' && grp(x) !== group) return false;
+      if (jobPick && x.jobId !== jobPick) return false;
       if (t === 'All') return true;
       if (t === 'Unpaid') return x.status === 'Unpaid';
       return disp(x) === t;
     }
 
     function render() {
+      drawGroups();
       var tabs = $('tabs'); tabs.textContent = '';
       TABS.forEach(function (t) {
         var n = all.filter(function (x) { return inTab(x, t); }).length;
@@ -88,7 +115,7 @@
         var left = vyro.el('div', 'grow');
         var top = vyro.el('b'); top.appendChild(vyro.el('span', 'pill ' + d, d)); top.appendChild(document.createTextNode(x.description));
         left.appendChild(top);
-        left.appendChild(vyro.el('small', '', [x.vendor, x.category, x.date, x.jobLabel || 'Overhead'].filter(Boolean).join(' \u00b7 ')));
+        left.appendChild(vyro.el('small', '', [x.vendor, x.category, x.date, x.jobLabel || 'Business'].filter(Boolean).join(' \u00b7 ')));
         left.addEventListener('click', function () { location.href = 'expense.html?id=' + x.id; });
         row.appendChild(left);
         row.appendChild(vyro.el('b', d === 'Overdue' ? 'late' : '', vutil.fmt(x.amountCents)));
@@ -97,6 +124,7 @@
     }
 
     try {
+      try { (await ctx.bizRef.collection('jobs').get()).forEach(function (d) { jobs[d.id] = d.data(); }); } catch (e) { /* groups fall back to current jobs */ }
       var snap = await ctx.bizRef.collection('expenses').orderBy('date', 'desc').get();
       all = snap.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
       render();

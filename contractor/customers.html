@@ -245,6 +245,37 @@
       var snap = await col.orderBy('nameLower').get();
       all = snap.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
       render(); checkPortals();
+      if (await repairOrphans()) {
+        var s2 = await col.orderBy('nameLower').get();
+        all = s2.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+        render(); checkPortals();
+      }
+    }
+    // A job (and its portal) can exist for a person who was never saved as a customer. Add them here so they always show up.
+    var repairRan = false;
+    async function repairOrphans() {
+      if (repairRan) return false; repairRan = true;
+      var changed = false;
+      try {
+        var js = await ctx.bizRef.collection('jobs').get(), byId = {}, byEmail = {}, byName = {};
+        all.forEach(function (c) { byId[c.id] = c; if (c.email) byEmail[String(c.email).trim().toLowerCase()] = c; if (c.name) byName[String(c.name).trim().toLowerCase()] = c; });
+        for (var i = 0; i < js.docs.length; i++) {
+          var j = js.docs[i].data(); if (j.status === 'Cancelled') continue;
+          if (j.customerId && byId[j.customerId]) continue;
+          var em = String(j.customerEmail || '').trim().toLowerCase(), nm = String(j.customerName || '').trim();
+          if (!em && !nm) continue;
+          var hit = (em && byEmail[em]) || (nm && byName[nm.toLowerCase()]);
+          if (!hit) {
+            var ref = col.doc();
+            hit = { name: nm || em, nameLower: (nm || em).toLowerCase(), phone: j.customerPhone || '', email: j.customerEmail || '', address: j.address || '', state: j.state || '', language: 'en', notes: '', archived: false, fromJobId: js.docs[i].id, createdAt: vyro.stamp(), createdBy: ctx.user.uid, updatedAt: vyro.stamp() };
+            await ref.set(hit); hit.id = ref.id; byId[ref.id] = hit; if (em) byEmail[em] = hit; if (nm) byName[nm.toLowerCase()] = hit;
+          }
+          if (hit.archived) { try { await col.doc(hit.id).update({ archived: false, archivedAt: null }); } catch (e) { /* optional */ } }
+          try { await js.docs[i].ref.update({ customerId: hit.id }); } catch (e) { /* optional */ }
+          changed = true;
+        }
+      } catch (e) { /* repair is best-effort */ }
+      return changed;
     }
 
     vportal.portalUrl(ctx, '').then(function (u) {

@@ -14,12 +14,6 @@
   .check input{width:auto;margin-top:4px}
   .check a{color:#7cc0ff}
   #paper{background:#fff;color:#111;border-radius:12px;padding:26px;margin-top:14px;font-family:Georgia,"Times New Roman",serif;font-size:.95rem;line-height:1.5;white-space:pre-wrap;word-break:break-word}
-  @media print{
-    body{background:#fff!important}
-    body *{visibility:hidden}
-    #paper,#paper *{visibility:visible}
-    #paper{position:absolute;left:0;top:0;width:100%;border-radius:0;padding:0;font-size:11.5pt}
-  }
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
@@ -27,7 +21,7 @@
 <body>
 <div class="wrap">
   <div class="brand">
-    <img class="mark-small" src="images/logo.svg" alt="">
+    <a href="portal.html" aria-label="Back to your dashboard"><img class="mark-small" src="images/logo.svg" alt="Dashboard"></a>
     <div class="tag" id="tag">Your contract</div>
   </div>
   <h2 id="dTitle" style="margin:14px 0 4px">Contract</h2>
@@ -104,8 +98,8 @@
         if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); }
       }
       $('bView').addEventListener('click', function () { openCopy(); });
-      $('bPrt').addEventListener('click', function () { openCopy(function () { window.print(); }); });
-      $('bSave').addEventListener('click', function () { openCopy(function () { window.print(); }); });
+      $('bPrt').addEventListener('click', function () { openCopy(function () { VQSigned.print(); }); });
+      $('bSave').addEventListener('click', function () { openCopy(function () { VQSigned.print(); }); });
       if (!x.needsSignature || x.sig) $('docBtns').style.display = 'block';
       var ref = db.collection('portals').doc(p).collection('documents').doc(d), pref = db.collection('portals').doc(p);
       var methods = Array.isArray(x.returnMethods) && x.returnMethods.length ? x.returnMethods : [];

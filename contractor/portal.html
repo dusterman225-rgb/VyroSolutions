@@ -11,7 +11,8 @@
 <link rel="stylesheet" href="css/clean.css">
 <style>
   .pcard{border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:14px;margin:10px 0;cursor:pointer;background:rgba(255,255,255,.03)}
-  .pcard.attn{outline:3px solid #4ba3ff;outline-offset:2px;box-shadow:0 0 18px rgba(75,163,255,.45)}
+  .pcard.attn,.neon{outline:2px solid #00e5ff;outline-offset:2px;border-radius:10px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}
+  .brand img{cursor:pointer}
   .pcard b{display:block;font-size:1.05rem}
   .pcard small{display:block;opacity:.8;margin-top:2px}
   .flag{display:inline-block;margin:8px 6px 0 0;padding:3px 10px;border-radius:999px;font-size:.75rem;font-weight:700;background:#4ba3ff;color:#031018}
@@ -23,7 +24,7 @@
 <body>
 <div class="wrap">
   <div class="brand">
-    <img class="mark-small" src="images/logo.svg" alt="">
+    <a href="portal.html" aria-label="Back to your dashboard"><img class="mark-small" src="images/logo.svg" alt="Dashboard"></a>
     <div class="tag" id="tag">Your project</div>
   </div>
 
@@ -162,7 +163,9 @@
     }
 
     var ref = db.collection('portals').doc(id);
+    var seenBefore = 0; try { seenBefore = Number(localStorage.getItem('vyroPortalSeen_' + id)) || 0; } catch (e) { seenBefore = 0; }
     try { localStorage.setItem('vyroPortalSeen_' + id, String(Date.now())); } catch (e) { /* optional */ }
+    function isNew(o) { var t = Math.max(ms(o.updatedAt), ms(o.createdAt), ms(o.sentAt), ms(o.sharedAt)); return seenBefore > 0 && t > seenBefore; }
     try {
       var is = await ref.collection('invoices').get();
       var invs = is.docs.map(function (d) { return d.data(); });
@@ -172,13 +175,13 @@
       invs.forEach(function (i) {
         var disp = i.status;
         if ((i.status === 'Sent' || i.status === 'Partially Paid') && i.dueDate && i.dueDate < today) disp = 'Overdue';
-        var row = h('div', 'item'), left = h('div', 'grow');
+        var row = h('div', 'item' + (isNew(i) && i.status !== 'Paid' ? ' neon' : '')), left = h('div', 'grow');
         var top = h('b'); top.appendChild(h('span', 'pill ' + cls(disp), disp)); top.appendChild(document.createTextNode(i.number || ''));
         left.appendChild(top);
         left.appendChild(h('small', '', (i.dueDate ? 'Due ' + i.dueDate + ' · ' : '') + 'paid ' + vutil.fmt(i.paidCents || 0)));
         row.appendChild(left); row.appendChild(h('b', disp === 'Overdue' ? 'late' : '', vutil.fmt(i.totalCents)));
         var vb = h('button', 'btn ghost sm', 'View'); vb.type = 'button'; vb.style.marginLeft = '8px';
-        vb.addEventListener('click', function () {
+        function openInv(after) {
           var L = [];
           L.push('Invoice ' + (i.number || '') + (i.issueDate ? '   Issued ' + i.issueDate : '') + (i.dueDate ? '   Due ' + i.dueDate : ''));
           L.push('From ' + (p.businessName || 'your contractor') + (p.businessPhone ? '   ' + p.businessPhone : ''));
@@ -193,10 +196,13 @@
           if (i.paidCents) L.push('Paid: -' + vutil.fmt(i.paidCents));
           L.push('Balance due: ' + vutil.fmt((i.totalCents || 0) - (i.paidCents || 0)));
           if (i.terms) L.push('', 'Terms', i.terms);
-          var go = function () { VQSigned.show({ title: 'Invoice ' + (i.number || ''), body: L.join('\n'), plain: true }); };
+          var go = function () { VQSigned.show({ title: 'Invoice ' + (i.number || ''), body: L.join('\n'), plain: true }); if (after) setTimeout(after, 250); };
           if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); }
-        });
-        row.appendChild(vb);
+        }
+        vb.addEventListener('click', function () { openInv(); });
+        var pb = h('button', 'btn ghost sm', 'Print / Save PDF'); pb.type = 'button'; pb.style.marginLeft = '8px';
+        pb.addEventListener('click', function () { openInv(function () { VQSigned.print(); }); });
+        row.appendChild(vb); row.appendChild(pb);
         $('invList').appendChild(row);
       });
     } catch (e) { $('invNone').textContent = 'Invoices could not be loaded.'; }
@@ -208,12 +214,13 @@
         ds.forEach(function (d) {
           var x = d.data(), row = h('div', 'item'), left = h('div', 'grow');
           left.appendChild(h('b', '', x.title || 'Document'));
+          if (isNew(x)) row.classList.add('neon');
           var st = 'Tap to read and print';
           if (x.needsApproval) {
             if (x.approvedAt) st = 'Approved by you';
             else if (x.response === 'declined') st = 'You declined this';
             else if (x.response === 'revise') st = 'You asked for changes. Waiting for your contractor.';
-            else { st = 'Needs your review: tap to approve, revise or decline'; row.style.outline = '2px solid #4ba3ff'; row.style.borderRadius = '10px'; }
+            else { st = 'Needs your review: tap to approve, revise or decline'; row.classList.add('neon'); }
           }
           left.appendChild(h('small', '', st));
           left.addEventListener('click', function () { location.href = 'portal-doc.html?p=' + encodeURIComponent(id) + '&d=' + encodeURIComponent(d.id); });
@@ -233,7 +240,7 @@
         ms.forEach(function (d) {
           var m = d.data(), mine = m.from === 'customer';
           var when = m.createdAt && m.createdAt.toDate ? m.createdAt.toDate().toLocaleString() : 'sending...';
-          var row = h('div', 'item'), left = h('div', 'grow');
+          var row = h('div', 'item' + (!mine && isNew(m) ? ' neon' : '')), left = h('div', 'grow');
           if (mine) row.style.background = 'rgba(255,255,255,.04)';
           left.appendChild(h('small', '', (mine ? 'You' : (p.businessName || 'Contractor')) + ' \u00b7 ' + when));
           var t = h('div', '', m.text); t.style.whiteSpace = 'pre-wrap'; left.appendChild(t);

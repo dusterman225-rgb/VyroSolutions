@@ -19,6 +19,7 @@
   </div>
 
   <div class="card" style="margin-top:0">
+    <label class="field" style="margin:0"><span>Subcontractors</span><select id="subPick"></select></label>
     <div id="list"></div>
     <div class="note" id="empty"></div>
   </div>
@@ -77,8 +78,12 @@
     }
     function draw() {
       var box = $('list'); box.textContent = '';
-      $('empty').textContent = rows.length ? '' : 'No subcontractors yet.';
-      rows.forEach(function (r) {
+      $('empty').textContent = rows.length ? '' : 'No subcontractors yet. Add one below.';
+      var pk = $('subPick'), keep = pk.value; pk.textContent = '';
+      var o0 = vyro.el('option', '', rows.length ? 'Choose a subcontractor (' + rows.length + ')...' : 'No subcontractors yet'); o0.value = ''; pk.appendChild(o0);
+      rows.forEach(function (r) { var o = vyro.el('option', '', r.name + (r.trade ? ' \u00b7 ' + r.trade : '')); o.value = r.id; pk.appendChild(o); });
+      if (keep && rows.some(function (r) { return r.id === keep; })) pk.value = keep;
+      rows.filter(function (r) { return r.id === pk.value; }).forEach(function (r) {
         var row = vyro.el('div', 'item'), left = vyro.el('div', 'grow');
         left.appendChild(vyro.el('b', '', r.name + (r.trade ? ' \u00b7 ' + r.trade : '')));
         left.appendChild(vyro.el('small', '', 'Licence ' + (r.licenseNo || '-') + ': ' + (status(r.licenseExpires) || 'no date')));
@@ -102,6 +107,7 @@
       $('formSec').open = true; window.scrollTo(0, document.body.scrollHeight);
     }
     $('cancel').addEventListener('click', function () { edit(null); });
+    $('subPick').addEventListener('change', draw);
 
     // ---- use a subcontractor on a job: bill + change order ----
     var jobsList = [];
@@ -154,7 +160,10 @@
         $('msg').textContent = 'Saved.'; $('msg').className = 'note ok'; edit(null); load();
       } catch (e) { $('msg').textContent = vyro.friendly(e); $('msg').className = 'note err'; }
     });
-    load();
+    load().then(function () {
+      var qs = new URLSearchParams(location.search), jid = qs.get('job');
+      if (jid) { if (rows.length) openUse(null).then(function () { if (jid) $('useJob').value = jid; }); else { $('formSec').open = true; $('formTitle').scrollIntoView(); $('msg').textContent = 'Add the contractor here first, then use them on the job.'; } }
+    });
   });
 </script>
 </body>

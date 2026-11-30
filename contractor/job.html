@@ -193,6 +193,7 @@
     })();
     $('viewEst').href = 'estimate.html?id=' + (job.estimateId || id);
     $('newInv').href = 'invoice.html?estimate=' + (job.estimateId || id);
+    (function () { var a = document.createElement('a'); a.className = 'btn ghost'; a.textContent = 'Add Contractor'; a.href = 'subs.html?job=' + encodeURIComponent(id); $('jLinks').appendChild(a); })();
     $('newCost').href = 'expense.html?job=' + id + '&back=job';
 
     $('status').value = job.status;

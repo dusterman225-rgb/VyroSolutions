@@ -136,6 +136,7 @@
     <div class="note" id="payMsg"></div>
   </div>
 
+  <a class="btn ghost" id="coLink" href="#" style="display:none">Create a change order</a>
   <a class="back" href="invoices.html">Back to invoices</a>
   <div class="note err" id="err"></div>
 </div>
@@ -328,6 +329,7 @@
       var s = await col.doc(id).get();
       if (!s.exists) { $('err').textContent = 'Invoice not found.'; return; }
       inv = s.data(); inv.id = id; estId = inv.estimateId || '';
+      if (estId) { $('coLink').href = 'documents.html?job=' + encodeURIComponent(estId) + '&co=1'; $('coLink').style.display = 'block'; }
       fill(inv);
     } else {
       $('issueDate').value = today; $('dueDate').value = addDays(14); $('terms').value = DEFAULT_TERMS;

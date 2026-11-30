@@ -199,6 +199,7 @@
       jobs.forEach(function (j) { var o = document.createElement('option'); o.value = j.id; o.textContent = (j.customerName || '') + ' - ' + (j.title || j.estimateNumber || 'Job'); $('nJob').appendChild(o); });
       templates.forEach(function (t) { var o = document.createElement('option'); o.value = t.id; o.textContent = t.name; $('nTpl').appendChild(o); });
       if (preJob) $('nJob').value = preJob;
+      if (new URLSearchParams(location.search).get('co')) { var co = templates.filter(function (t) { return /change order/i.test(t.name); })[0]; if (co) $('nTpl').value = co.id; }
       $('nMsg').textContent = jobs.length ? '' : 'You need a job first (a job is created when an estimate is approved).';
       show('newView');
     }
