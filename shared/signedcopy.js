@@ -18,11 +18,32 @@
       '@media print{body>*:not(#vqsc){display:none!important}#vqsc{position:static;background:#fff;padding:0;overflow:visible}#vqsc .bar{display:none}#vqsc .paper{box-shadow:none;max-width:none;padding:0}}';
     document.head.appendChild(s);
   }
+  var PCSS = 'body{margin:0;padding:18px;font:14px/1.5 Georgia,"Times New Roman",serif;color:#111;background:#fff}h1{font:700 20px system-ui,Arial,sans-serif;margin:0 0 4px}h2{font:700 15px system-ui,Arial,sans-serif;margin:22px 0 8px;border-top:2px solid #111;padding-top:12px}pre{white-space:pre-wrap;word-wrap:break-word;font:14px/1.55 Georgia,"Times New Roman",serif;margin:12px 0}.sigimg{max-width:300px;max-height:130px;border-bottom:1px solid #111;display:block;margin:6px 0}table{width:100%;border-collapse:collapse;font:12px system-ui,Arial,sans-serif}td{padding:5px 6px;border-bottom:1px solid #ddd;vertical-align:top;word-break:break-all}td:first-child{width:36%;color:#555;word-break:normal}.ok{color:#0a6b2c;font-weight:700}.bad{color:#b00020;font-weight:700}.sm{font:12px system-ui,Arial,sans-serif;color:#555}';
+  /* Prints the paper from its own clean page (iframe), so the host page's print styles can never blank it. */
+  function printPaper() {
+    var paper = document.querySelector('#vqsc .paper'); if (!paper) return;
+    var html = '<!doctype html><html><head><meta charset="utf-8"><title>' + (paper.querySelector('h1') ? paper.querySelector('h1').textContent.replace(/[<>&]/g, '') : 'Document') + '</title><style>' + PCSS + '</style></head><body>' + paper.innerHTML + '</body></html>';
+    var f = document.createElement('iframe'); f.setAttribute('aria-hidden', 'true');
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
+    document.body.appendChild(f);
+    var d = f.contentWindow.document; d.open(); d.write(html); d.close();
+    var done = false;
+    function go() {
+      if (done) return; done = true;
+      try { f.contentWindow.focus(); f.contentWindow.print(); }
+      catch (e) { var w = window.open('', '_blank'); if (w) { w.document.open(); w.document.write(html); w.document.close(); setTimeout(function () { try { w.print(); } catch (x) {} }, 400); } }
+      setTimeout(function () { try { f.remove(); } catch (e) {} }, 60000);
+    }
+    var imgs = d.images, n = imgs.length, left = n;
+    if (!n) { setTimeout(go, 150); return; }
+    for (var i = 0; i < n; i++) { if (imgs[i].complete) left--; else imgs[i].onload = imgs[i].onerror = function () { if (--left <= 0) go(); }; }
+    if (left <= 0) setTimeout(go, 150); else setTimeout(go, 2500);
+  }
   function show(o) {
     o = o || {}; css(); var old = document.getElementById('vqsc'); if (old) old.remove();
     var sg = o.sig || {}, root = el('div'); root.id = 'vqsc';
     var bar = el('div', 'bar'), pb = el('button', '', 'Print or save as PDF'), cb = el('button', 'g', 'Close'); pb.type = cb.type = 'button';
-    pb.onclick = function () { window.print(); }; cb.onclick = function () { root.remove(); document.body.style.overflow = ''; };
+    pb.onclick = function () { printPaper(); }; cb.onclick = function () { root.remove(); document.body.style.overflow = ''; };
     bar.appendChild(pb); bar.appendChild(cb); root.appendChild(bar);
     var p = el('div', 'paper'); p.appendChild(el('h1', '', o.title || 'Signed document'));
     if (o.parties) p.appendChild(el('div', 'sm', o.parties));
@@ -42,5 +63,5 @@
     }
     root.appendChild(p); document.body.appendChild(root); document.body.style.overflow = 'hidden'; root.scrollTop = 0;
   }
-  window.VQSigned = { show: show };
+  window.VQSigned = { show: show, print: printPaper };
 })();
