@@ -15,7 +15,7 @@
       '#vqsc .sigimg{max-width:300px;max-height:130px;border-bottom:1px solid #111;display:block;margin:6px 0}' +
       '#vqsc table{width:100%;border-collapse:collapse;font-size:13px}#vqsc td{padding:5px 6px;border-bottom:1px solid #ddd;vertical-align:top;word-break:break-all}#vqsc td:first-child{width:36%;color:#555;word-break:normal}' +
       '#vqsc .ok{color:#0a6b2c;font-weight:700}#vqsc .bad{color:#b00020;font-weight:700}#vqsc .sm{font-size:12px;color:#555}' +
-      '@media print{body>*:not(#vqsc){display:none!important}#vqsc{position:static;background:#fff;padding:0;overflow:visible}#vqsc .bar{display:none}#vqsc .paper{box-shadow:none;max-width:none;padding:0}}';
+      '@media print{html,body{height:auto!important;overflow:visible!important;background:#fff!important}body>*:not(#vqsc){display:none!important}#vqsc{position:static!important;inset:auto!important;background:#fff;padding:0;overflow:visible}#vqsc .bar{display:none}#vqsc .paper{box-shadow:none;max-width:none;padding:0}}';
     document.head.appendChild(s);
   }
   var PCSS = 'body{margin:0;padding:18px;font:14px/1.5 Georgia,"Times New Roman",serif;color:#111;background:#fff}h1{font:700 20px system-ui,Arial,sans-serif;margin:0 0 4px}h2{font:700 15px system-ui,Arial,sans-serif;margin:22px 0 8px;border-top:2px solid #111;padding-top:12px}pre{white-space:pre-wrap;word-wrap:break-word;font:14px/1.55 Georgia,"Times New Roman",serif;margin:12px 0}.sigimg{max-width:300px;max-height:130px;border-bottom:1px solid #111;display:block;margin:6px 0}table{width:100%;border-collapse:collapse;font:12px system-ui,Arial,sans-serif}td{padding:5px 6px;border-bottom:1px solid #ddd;vertical-align:top;word-break:break-all}td:first-child{width:36%;color:#555;word-break:normal}.ok{color:#0a6b2c;font-weight:700}.bad{color:#b00020;font-weight:700}.sm{font:12px system-ui,Arial,sans-serif;color:#555}';
@@ -39,12 +39,19 @@
     for (var i = 0; i < n; i++) { if (imgs[i].complete) left--; else imgs[i].onload = imgs[i].onerror = function () { if (--left <= 0) go(); }; }
     if (left <= 0) setTimeout(go, 150); else setTimeout(go, 2500);
   }
+  /* Fallback: the same paper as its own page in a new tab, where the browser's own Print / Share > Save as PDF always works. */
+  function openTab() {
+    var paper = document.querySelector('#vqsc .paper'); if (!paper) return;
+    var html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + (paper.querySelector('h1') ? paper.querySelector('h1').textContent.replace(/[<>&]/g, '') : 'Document') + '</title><style>' + PCSS + '</style></head><body>' + paper.innerHTML + '</body></html>';
+    try { var u = URL.createObjectURL(new Blob([html], { type: 'text/html' })); var w = window.open(u, '_blank'); if (!w) location.href = u; } catch (e) { /* ignore */ }
+  }
   function show(o) {
     o = o || {}; css(); var old = document.getElementById('vqsc'); if (old) old.remove();
     var sg = o.sig || {}, root = el('div'); root.id = 'vqsc';
     var bar = el('div', 'bar'), pb = el('button', '', 'Print or save as PDF'), cb = el('button', 'g', 'Close'); pb.type = cb.type = 'button';
-    pb.onclick = function () { printPaper(); }; cb.onclick = function () { root.remove(); document.body.style.overflow = ''; };
-    bar.appendChild(pb); bar.appendChild(cb); root.appendChild(bar);
+    pb.onclick = function () { document.body.style.overflow = ''; window.print(); };
+    var nb = el('button', 'g', 'Open in new tab'); nb.type = 'button'; nb.onclick = function () { openTab(); }; cb.onclick = function () { root.remove(); document.body.style.overflow = ''; };
+    bar.appendChild(pb); bar.appendChild(nb); bar.appendChild(cb); root.appendChild(bar);
     var p = el('div', 'paper'); p.appendChild(el('h1', '', o.title || 'Signed document'));
     if (o.parties) p.appendChild(el('div', 'sm', o.parties));
     p.appendChild(el('pre', '', o.body || ''));
@@ -63,5 +70,5 @@
     }
     root.appendChild(p); document.body.appendChild(root); document.body.style.overflow = 'hidden'; root.scrollTop = 0;
   }
-  window.VQSigned = { show: show, print: printPaper };
+  window.VQSigned = { show: show, print: function () { document.body.style.overflow = ''; window.print(); } };
 })();
