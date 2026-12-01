@@ -75,7 +75,7 @@
       if (!r || !r.ok) return { ok: false, reason: (r && r.reason) || 'failed', message: r && r.message };
       await vyro.db.collection('portals').doc(e.id).collection('documents').doc(e.id).set({
         kind: 'estimate', estimateId: e.id, title: 'Estimate ' + (e.number || '') + (e.title ? ' - ' + e.title : ''), body: estimateText(ctx, e),
-        businessName: ctx.biz.name || '', sharedAt: vyro.stamp(), needsApproval: true,
+        businessName: ctx.biz.name || '', sharedAt: vyro.stamp(), needsApproval: true, validUntil: e.validUntil || '',
         returnMethods: Array.isArray(ctx.biz.returnMethods) ? ctx.biz.returnMethods : [], returnNote: ctx.biz.returnNote || ''
       });
       await ctx.bizRef.collection('estimates').doc(e.id).update({ portalShared: true, portalSharedAt: vyro.stamp() });
