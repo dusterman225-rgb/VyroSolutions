@@ -1,6 +1,7 @@
 /* Signed copy viewer: shows a signed document with the signature and the signing record, and prints or saves as PDF.
    VQSigned.show({ title, body, sig, signedAt, match, parties }) */
 (function () {
+  var BASE = (function () { try { var c = document.currentScript; return c && c.src ? c.src.replace(/[^\/]*$/, '') : ''; } catch (e) { return ''; } })() || (location.origin + '/shared/');
   function el(t, c, x) { var n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; }
   function when(v) { try { var d = v && v.toDate ? v.toDate() : (v instanceof Date ? v : (v ? new Date(v) : null)); return d ? d.toLocaleString() : ''; } catch (e) { return ''; } }
   function css() {
@@ -39,6 +40,63 @@
     for (var i = 0; i < n; i++) { if (imgs[i].complete) left--; else imgs[i].onload = imgs[i].onerror = function () { if (--left <= 0) go(); }; }
     if (left <= 0) setTimeout(go, 150); else setTimeout(go, 2500);
   }
+  /* Builds a real PDF file (no browser print needed), so it works the same on every phone. */
+  function ascii(t) { return String(t == null ? '' : t).replace(/\r/g, '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...').replace(/\t/g, '    ').replace(/[^\x20-\x7e\n\xa0-\xff]/g, '?'); }
+  function loadPdfLib(cb, bad) {
+    if (window.PDFLib) return cb();
+    var sc = document.createElement('script'); sc.src = BASE + 'pdf-lib.min.js'; sc.onload = cb; sc.onerror = bad; document.head.appendChild(sc);
+  }
+  async function buildPdf(o) {
+    var L = window.PDFLib, doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
+    var W = 612, H = 792, M = 54, CW = W - 2 * M, page = doc.addPage([W, H]), y = H - M;
+    function need(h) { if (y - h < M) { page = doc.addPage([W, H]); y = H - M; } }
+    function wrap(text, font, size, width) {
+      var out = [];
+      ascii(text).split('\n').forEach(function (para) {
+        if (!para.trim()) { out.push(''); return; }
+        var line = '';
+        para.split(' ').forEach(function (w) {
+          while (font.widthOfTextAtSize(w, size) > width) { var k = w.length; while (k > 1 && font.widthOfTextAtSize(w.slice(0, k), size) > width) k--; if (line) { out.push(line); line = ''; } out.push(w.slice(0, k)); w = w.slice(k); }
+          var t = line ? line + ' ' + w : w;
+          if (font.widthOfTextAtSize(t, size) > width && line) { out.push(line); line = w; } else line = t;
+        });
+        out.push(line);
+      });
+      return out;
+    }
+    function text(t, font, size, gap, x, width) {
+      wrap(t, font, size, width || CW).forEach(function (ln) { need(size + gap); y -= size; if (ln) page.drawText(ln, { x: x || M, y: y, size: size, font: font, color: L.rgb(0.07, 0.07, 0.07) }); y -= gap; });
+    }
+    text(o.title || 'Document', B, 17, 5);
+    if (o.parties) { text(o.parties, F, 9.5, 3); }
+    y -= 8; text(o.body || '', F, 10.5, 3.5);
+    if (!o.plain) {
+      var sg = o.sig || {};
+      need(40); y -= 10; page.drawLine({ start: { x: M, y: y }, end: { x: W - M, y: y }, thickness: 1.5, color: L.rgb(0.07, 0.07, 0.07) }); y -= 6;
+      text('Electronic signature', B, 12, 6);
+      if (sg.drawn && /^data:image\/png;base64,/.test(sg.drawn)) {
+        try { var img = await doc.embedPng(sg.drawn), d = img.scale(1), sc = Math.min(200 / d.width, 80 / d.height, 1), w = d.width * sc, h = d.height * sc; need(h + 8); page.drawImage(img, { x: M, y: y - h, width: w, height: h }); y -= h + 4; page.drawLine({ start: { x: M, y: y }, end: { x: M + 210, y: y }, thickness: .8, color: L.rgb(0.07, 0.07, 0.07) }); y -= 6; } catch (e) { /* signature picture is optional */ }
+      }
+      text(sg.name ? 'Signed by ' + sg.name : 'No signature on file', F, 10.5, 6);
+      var rows = [['Signed (server time)', when(o.signedAt)], ['Signer email', sg.email], ['Time zone', sg.tz], ['Signer device', sg.ua], ['Time on signer device', sg.clientTime], ['Disclosure agreed to', sg.consent ? 'Vyqil Electronic Signature Disclosure (' + sg.consent + ')' : ''], ['Document fingerprint (SHA-256)', sg.docHash]];
+      if (o.match === true) rows.push(['Text check', 'The text shown here matches what was signed.']); else if (o.match === false) rows.push(['Text check', 'WARNING: the text differs from what was signed.']);
+      rows.forEach(function (r) { if (!r[1]) return; var a = wrap(r[0], F, 8.5, 150), b = wrap(r[1], F, 8.5, CW - 160), n = Math.max(a.length, b.length); need(n * 11.5 + 4); var y0 = y; a.forEach(function (ln, i) { page.drawText(ln, { x: M, y: y0 - 8.5 - i * 11.5, size: 8.5, font: F, color: L.rgb(.35, .35, .35) }); }); b.forEach(function (ln, i) { page.drawText(ln, { x: M + 160, y: y0 - 8.5 - i * 11.5, size: 8.5, font: F, color: L.rgb(.07, .07, .07) }); }); y = y0 - n * 11.5 - 4; });
+      y -= 6; text('Signed electronically through Vyqil. The signer agreed to the Vyqil Electronic Signature Disclosure (see /esign.html) and to use electronic records and signatures. The fingerprint is calculated from the exact signed text, so any later change can be detected.', F, 8.5, 3);
+    }
+    return doc.save();
+  }
+  function downloadPdf(o, btn) {
+    var label = btn ? btn.textContent : ''; if (btn) { btn.disabled = true; btn.textContent = 'Making PDF...'; }
+    function done() { if (btn) { btn.disabled = false; btn.textContent = label; } }
+    loadPdfLib(function () {
+      buildPdf(o).then(function (bytes) {
+        var blob = new Blob([bytes], { type: 'application/pdf' }), name = (ascii(o.title || 'document').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'document') + '.pdf';
+        var u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click();
+        setTimeout(function () { try { a.remove(); } catch (e) { /* ignore */ } }, 1500); setTimeout(function () { try { URL.revokeObjectURL(u); } catch (e) { /* ignore */ } }, 60000);
+        done();
+      }, function (e) { done(); alert('Could not make the PDF. Use Open in new tab instead.'); });
+    }, function () { done(); alert('Could not load the PDF tool. Check your connection and try again.'); });
+  }
   /* Fallback: the same paper as its own page in a new tab, where the browser's own Print / Share > Save as PDF always works. */
   function openTab() {
     var paper = document.querySelector('#vqsc .paper'); if (!paper) return;
@@ -48,10 +106,11 @@
   function show(o) {
     o = o || {}; css(); var old = document.getElementById('vqsc'); if (old) old.remove();
     var sg = o.sig || {}, root = el('div'); root.id = 'vqsc';
-    var bar = el('div', 'bar'), pb = el('button', '', 'Print or save as PDF'), cb = el('button', 'g', 'Close'); pb.type = cb.type = 'button';
+    var bar = el('div', 'bar'), db = el('button', '', 'Download PDF'), pb = el('button', 'g', 'Print'), cb = el('button', 'g', 'Close'); pb.type = cb.type = db.type = 'button';
+    db.onclick = function () { downloadPdf(o, db); };
     pb.onclick = function () { document.body.style.overflow = ''; window.print(); };
     var nb = el('button', 'g', 'Open in new tab'); nb.type = 'button'; nb.onclick = function () { openTab(); }; cb.onclick = function () { root.remove(); document.body.style.overflow = ''; };
-    bar.appendChild(pb); bar.appendChild(nb); bar.appendChild(cb); root.appendChild(bar);
+    bar.appendChild(db); bar.appendChild(pb); bar.appendChild(nb); bar.appendChild(cb); root.appendChild(bar);
     var p = el('div', 'paper'); p.appendChild(el('h1', '', o.title || 'Signed document'));
     if (o.parties) p.appendChild(el('div', 'sm', o.parties));
     p.appendChild(el('pre', '', o.body || ''));
@@ -70,5 +129,5 @@
     }
     root.appendChild(p); document.body.appendChild(root); document.body.style.overflow = 'hidden'; root.scrollTop = 0;
   }
-  window.VQSigned = { show: show, print: function () { document.body.style.overflow = ''; window.print(); } };
+  window.VQSigned = { show: show, print: function () { document.body.style.overflow = ''; window.print(); }, pdf: downloadPdf };
 })();
