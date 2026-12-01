@@ -61,10 +61,9 @@
   <div class="card" id="docBtns" style="display:none">
     <div class="btns">
       <button class="btn" id="bView" type="button">View</button>
-      <button class="btn ghost" id="bPrt" type="button">Print</button>
-      <button class="btn ghost" id="bSave" type="button">Save</button>
+      <button class="btn ghost" id="bPdf" type="button">Download PDF</button>
     </div>
-    <div class="note">Tap Print or Save, then tap "Print or save as PDF" at the top left and choose "Save as PDF".</div>
+    <div class="note">Tap Download PDF to save it to your phone. You can print it from there.</div>
   </div>
   <a class="back" href="portal.html">Back to your project</a>
   <div class="note err" id="err"></div>
@@ -99,8 +98,11 @@
         if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); }
       }
       $('bView').addEventListener('click', function () { openCopy(); });
-      $('bPrt').addEventListener('click', function () { openCopy(); });
-      $('bSave').addEventListener('click', function () { openCopy(); });
+      $('bPdf').addEventListener('click', function () {
+        var o = { title: x.title || 'Contract', body: x.body, sig: cur.sg || x.sig || null, signedAt: cur.at || x.signedAt || null, plain: !(cur.sg || x.sig) }, b = this;
+        var go = function () { VQSigned.pdf(o, b); };
+        if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); }
+      });
       try { var sm = JSON.parse(localStorage.getItem('vyroSeenItems_' + p) || '{}') || {}; sm['d_' + d] = 1; localStorage.setItem('vyroSeenItems_' + p, JSON.stringify(sm)); } catch (e) { /* optional */ }
       if (!x.needsSignature || x.sig) $('docBtns').style.display = 'block';
       var ref = db.collection('portals').doc(p).collection('documents').doc(d), pref = db.collection('portals').doc(p);

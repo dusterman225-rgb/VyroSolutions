@@ -7,6 +7,9 @@
 <title>Customer - Vyro Business</title>
 <link rel="icon" href="images/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/clean.css">
+<style>.urgent{border:2px solid #ff4d4f!important;border-radius:12px;box-shadow:0 0 10px rgba(255,77,79,.45);margin:8px 0}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -31,7 +34,7 @@
     <h2>Estimates</h2>
     <div id="ests"></div>
     <div class="note" id="none"></div>
-    <a class="btn" id="newEst" href="#">New estimate</a>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn" id="newEst" href="#">New estimate</a><a class="btn" id="newInv" href="#">New invoice</a></div>
   </div>
 
   <div class="card">
@@ -113,7 +116,20 @@
     link('Edit', 'customers.html?edit=' + id);
 
     $('newEst').href = 'estimate.html?customer=' + id;
+    $('newInv').href = 'invoice.html?customer=' + id;
 
+  // Lists fold into a dropdown. Anything due within 7 days (or overdue) stays outside it with a red border.
+  function soonDue(ds) { if (!ds) return false; var d = new Date(String(ds).slice(0, 10) + 'T00:00:00'); if (isNaN(d)) return false; var t = new Date(); t.setHours(0, 0, 0, 0); return (d - t) / 86400000 <= 7; }
+  function fold(box, label, rows) {
+    box.textContent = '';
+    var rest = [];
+    rows.forEach(function (r) { if (r.urgent) { r.el.classList.add('urgent'); box.appendChild(r.el); } else rest.push(r.el); });
+    if (!rest.length) return;
+    var dt = document.createElement('details'); dt.className = 'sec';
+    var sm = document.createElement('summary'); sm.appendChild(document.createTextNode(label)); var sl = document.createElement('small'); sl.textContent = rest.length + (rest.length === 1 ? ' item' : ' items'); sm.appendChild(sl); dt.appendChild(sm);
+    var inn = document.createElement('div'); inn.className = 'in'; rest.forEach(function (n) { inn.appendChild(n); }); dt.appendChild(inn); box.appendChild(dt);
+  }
+    var estRows = [], invRows = [], conRows = [];
     // ---------- jobs ----------
     var jobList = [];
     try {
@@ -156,8 +172,9 @@
         left.addEventListener('click', function () { location.href = 'estimate.html?id=' + e.id; });
         r.appendChild(left);
         r.appendChild(vyro.el('b', '', vutil.fmt(e.totalCents)));
-        $('ests').appendChild(r);
+        estRows.push({ el: r, urgent: soonDue(e.validUntil) && ['Approved', 'Declined', 'Rejected', 'Expired'].indexOf(e.status) < 0 });
       });
+      fold($('ests'), 'Estimates', estRows);
     } catch (e) { $('err').textContent = vyro.friendly(e); }
 
     // ---------- invoices (all of this customer's jobs) ----------
@@ -174,8 +191,9 @@
         var top = vyro.el('b'); top.appendChild(vyro.el('span', 'pill ' + cls(i.status || ''), i.status || '')); top.appendChild(document.createTextNode(i.number || 'Invoice'));
         left.appendChild(top);
         left.addEventListener('click', function () { location.href = 'invoice.html?id=' + i.id; });
-        r.appendChild(left); r.appendChild(vyro.el('b', '', vutil.fmt(i.totalCents))); $('invs').appendChild(r);
+        r.appendChild(left); r.appendChild(vyro.el('b', '', vutil.fmt(i.totalCents))); invRows.push({ el: r, urgent: soonDue(i.dueDate) && ['Paid', 'Voided', 'Draft'].indexOf(i.status) < 0 });
       });
+      fold($('invs'), 'Invoices', invRows);
     } catch (e) { $('invNone').textContent = 'Invoices could not be loaded.'; }
 
     // ---------- contracts: only this customer's ----------
@@ -191,8 +209,9 @@
         left.appendChild(top);
         if (c3.approvedBy) left.appendChild(vyro.el('small', '', 'Approved online by ' + c3.approvedBy));
         left.addEventListener('click', function () { location.href = 'contract.html?id=' + c3.id; });
-        r.appendChild(left); var v = vyro.el('a', 'btn ghost sm', 'View'); v.href = 'contract.html?id=' + c3.id; v.addEventListener('click', function (ev) { ev.stopPropagation(); }); r.appendChild(v); $('cons').appendChild(r);
+        r.appendChild(left); var v = vyro.el('a', 'btn ghost sm', 'View'); v.href = 'contract.html?id=' + c3.id; v.addEventListener('click', function (ev) { ev.stopPropagation(); }); r.appendChild(v); conRows.push({ el: r, urgent: soonDue(c3.deadline || c3.dueDate) && ['Signed', 'Declined', 'Draft'].indexOf(c3.status) < 0 });
       });
+      fold($('cons'), 'Contracts', conRows);
     } catch (e) { $('conNone').textContent = 'Contracts could not be loaded.'; }
 
     // ---------- archive / restore ----------

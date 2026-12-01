@@ -13,6 +13,8 @@
   .pcard{border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:14px;margin:10px 0;cursor:pointer;background:rgba(255,255,255,.03)}
   .pcard.attn,.neon{outline:2px solid #00e5ff;outline-offset:2px;border-radius:10px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}
   .brand img{cursor:pointer}
+  .urgent{border:2px solid #ff4d4f!important;border-radius:12px;box-shadow:0 0 10px rgba(255,77,79,.45);margin:8px 0}
+
   .item .btn.sm{min-height:32px;padding:4px 12px;font-size:.8rem;width:auto}
   .pcard b{display:block;font-size:1.05rem}
   .pcard small{display:block;opacity:.8;margin-top:2px}
@@ -169,6 +171,18 @@
   function seenGet(pid) { try { return JSON.parse(localStorage.getItem('vyroSeenItems_' + pid) || '{}') || {}; } catch (e) { return {}; } }
   function seenMark(pid, key) { try { var m = seenGet(pid); m[key] = 1; localStorage.setItem('vyroSeenItems_' + pid, JSON.stringify(m)); } catch (e) { /* optional */ } }
     var seenMap = seenGet(id);
+  // Lists fold into a dropdown. Anything due within 7 days (or overdue) stays outside it with a red border.
+  function soonDue(ds) { if (!ds) return false; var d = new Date(String(ds).slice(0, 10) + 'T00:00:00'); if (isNaN(d)) return false; var t = new Date(); t.setHours(0, 0, 0, 0); return (d - t) / 86400000 <= 7; }
+  function fold(box, label, rows) {
+    box.textContent = '';
+    var rest = [];
+    rows.forEach(function (r) { if (r.urgent) { r.el.classList.add('urgent'); box.appendChild(r.el); } else rest.push(r.el); });
+    if (!rest.length) return;
+    var dt = document.createElement('details'); dt.className = 'sec';
+    var sm = document.createElement('summary'); sm.appendChild(document.createTextNode(label)); var sl = document.createElement('small'); sl.textContent = rest.length + (rest.length === 1 ? ' item' : ' items'); sm.appendChild(sl); dt.appendChild(sm);
+    var inn = document.createElement('div'); inn.className = 'in'; rest.forEach(function (n) { inn.appendChild(n); }); dt.appendChild(inn); box.appendChild(dt);
+  }
+    var invRows = [], estRows = [], conRows = [];
     function isNew(o, key) { return !seenMap[key]; }
     try {
       var is = await ref.collection('invoices').get();
@@ -185,8 +199,7 @@
         left.appendChild(h('small', '', (i.dueDate ? 'Due ' + i.dueDate + ' · ' : '') + 'paid ' + vutil.fmt(i.paidCents || 0)));
         row.appendChild(left); row.appendChild(h('b', disp === 'Overdue' ? 'late' : '', vutil.fmt(i.totalCents)));
         var vb = h('button', 'btn ghost sm', 'View'); vb.type = 'button'; vb.style.marginLeft = '8px';
-        function openInv(after) {
-          seenMark(id, 'i_' + i.id); row.classList.remove('neon');
+        function invText() {
           var L = [];
           L.push('Invoice ' + (i.number || '') + (i.issueDate ? '   Issued ' + i.issueDate : '') + (i.dueDate ? '   Due ' + i.dueDate : ''));
           L.push('From ' + (p.businessName || 'your contractor') + (p.businessPhone ? '   ' + p.businessPhone : ''));
@@ -201,15 +214,20 @@
           if (i.paidCents) L.push('Paid: -' + vutil.fmt(i.paidCents));
           L.push('Balance due: ' + vutil.fmt((i.totalCents || 0) - (i.paidCents || 0)));
           if (i.terms) L.push('', 'Terms', i.terms);
-          var go = function () { VQSigned.show({ title: 'Invoice ' + (i.number || ''), body: L.join('\n'), plain: true }); if (after) setTimeout(after, 250); };
+          return L.join('\n');
+        }
+        function openInv(after) {
+          seenMark(id, 'i_' + i.id); row.classList.remove('neon');
+          var go = function () { VQSigned.show({ title: 'Invoice ' + (i.number || ''), body: invText(), plain: true }); if (after) setTimeout(after, 250); };
           if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); }
         }
         vb.addEventListener('click', function () { openInv(); });
-        var pb = h('button', 'btn ghost sm', 'Print / Save PDF'); pb.type = 'button'; pb.style.marginLeft = '8px';
-        pb.addEventListener('click', function () { openInv(); });
+        var pb = h('button', 'btn ghost sm', 'Download PDF'); pb.type = 'button'; pb.style.marginLeft = '8px';
+        pb.addEventListener('click', function () { var o = { title: 'Invoice ' + (i.number || ''), body: invText(), plain: true }; var go = function () { VQSigned.pdf(o, pb); }; if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); } });
         row.appendChild(vb); row.appendChild(pb);
-        $('invList').appendChild(row);
+        invRows.push({ el: row, urgent: soonDue(i.dueDate) && ['Paid', 'Voided'].indexOf(i.status) < 0 });
       });
+      fold($('invList'), 'Invoices', invRows);
     } catch (e) { $('invNone').textContent = 'Invoices could not be loaded.'; }
     try {
       var ds = await ref.collection('documents').get();
@@ -229,12 +247,17 @@
           }
           left.appendChild(h('small', '', st));
           left.addEventListener('click', function () { seenMark(id, 'd_' + d.id); location.href = 'portal-doc.html?p=' + encodeURIComponent(id) + '&d=' + encodeURIComponent(d.id); });
-          row.appendChild(left); $('dList').appendChild(row);
+          row.appendChild(left);
+          var open = x.needsApproval ? !(x.approvedAt || x.response === 'declined') : (x.needsSignature && !x.sig);
+          (x.kind === 'estimate' ? estRows : conRows).push({ el: row, urgent: open && soonDue(x.validUntil || x.deadline) });
           if (!retShown && ((Array.isArray(x.returnMethods) && x.returnMethods.length) || x.returnNote)) {
             retShown = true;
             $('dReturn').textContent = 'Return signed documents to your contractor by: ' + ((x.returnMethods || []).join(', ') || 'the way your contractor tells you') + (x.returnNote ? '. ' + x.returnNote : '.');
           }
         });
+        var dl = $('dList'); dl.textContent = '';
+        var g1 = document.createElement('div'), g2 = document.createElement('div'); dl.appendChild(g1); dl.appendChild(g2);
+        fold(g1, 'Estimates', estRows); fold(g2, 'Contracts', conRows);
       }
     } catch (e) { /* documents are optional */ }
     async function loadMessages() {
