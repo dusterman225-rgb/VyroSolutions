@@ -102,3 +102,5 @@ summary:focus-visible,.btn:focus-visible,a:focus-visible{outline:2px solid #d4af
 .brand{display:flex;align-items:center;gap:12px;text-align:left}
 .brand .mark-small{margin:0;width:56px;flex:0 0 auto}
 .brand .tag{margin:0}
+
+.brand .tag.stack{text-align:center;line-height:1.35;display:inline-block}
