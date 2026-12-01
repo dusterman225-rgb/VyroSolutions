@@ -307,18 +307,22 @@
       sched.forEach(function (m, idx) {
         sum += Number(m.pct) || 0;
         var done = invsAll.filter(function (i) { return i.milestone === m.label && i.status !== 'Voided'; })[0];
-        var row = vyro.el('div', 'item'); row.style.flexWrap = 'wrap'; row.style.gap = '6px';
-        var l = document.createElement('input'); l.value = m.label; l.maxLength = 40; l.style.flex = '2 1 120px';
+        var row = vyro.el('div', 'card'); row.style.cssText = 'margin:10px 0;padding:12px';
+        var l = document.createElement('input'); l.value = m.label; l.maxLength = 40;
         l.addEventListener('input', function () { m.label = l.value; });
-        var p = document.createElement('input'); p.type = 'number'; p.min = 1; p.max = 100; p.value = m.pct; p.style.flex = '1 1 70px';
+        var p = document.createElement('input'); p.type = 'number'; p.min = 1; p.max = 100; p.value = m.pct; p.inputMode = 'numeric';
         p.addEventListener('change', function () { m.pct = Math.max(0, Math.min(100, Math.round(Number(p.value) || 0))); renderSched(); });
-        row.appendChild(l); row.appendChild(p); row.appendChild(vyro.el('small', '', '% · ' + vutil.fmt(Math.round((job.contractCents || 0) * (Number(m.pct) || 0) / 100))));
+        var fl = vyro.el('label', 'field'), fp = vyro.el('label', 'field');
+        fl.appendChild(vyro.el('span', '', 'Payment name')); fl.appendChild(l);
+        fp.appendChild(vyro.el('span', '', 'Percent of contract (%)')); fp.appendChild(p);
+        row.appendChild(fl); row.appendChild(fp);
+        var amt = vyro.el('div', 'row'); amt.appendChild(vyro.el('span', '', 'Amount')); amt.appendChild(vyro.el('b', '', vutil.fmt(Math.round((job.contractCents || 0) * (Number(m.pct) || 0) / 100)))); row.appendChild(amt);
         if (done) { var a = vyro.el('a', 'pill Paid', 'Invoiced ' + (done.number || '')); a.href = 'invoice.html?id=' + done.id; row.appendChild(a); }
         else {
-          var b = vyro.el('a', 'btn', 'Create invoice');
+          var b = vyro.el('a', 'btn sm', 'Create invoice');
           b.href = 'invoice.html?estimate=' + encodeURIComponent(job.estimateId || id) + '&pct=' + (Number(m.pct) || 0) + '&label=' + encodeURIComponent(m.label);
           row.appendChild(b);
-          var x = vyro.el('button', 'btn ghost', 'Remove'); x.type = 'button';
+          var x = vyro.el('button', 'btn ghost sm', 'Remove'); x.type = 'button';
           x.addEventListener('click', function () { sched.splice(idx, 1); renderSched(); });
           row.appendChild(x);
         }

@@ -13,6 +13,7 @@
   .pcard{border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:14px;margin:10px 0;cursor:pointer;background:rgba(255,255,255,.03)}
   .pcard.attn,.neon{outline:2px solid #00e5ff;outline-offset:2px;border-radius:10px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}
   .brand img{cursor:pointer}
+  .item .btn.sm{min-height:32px;padding:4px 12px;font-size:.8rem;width:auto}
   .pcard b{display:block;font-size:1.05rem}
   .pcard small{display:block;opacity:.8;margin-top:2px}
   .flag{display:inline-block;margin:8px 6px 0 0;padding:3px 10px;border-radius:999px;font-size:.75rem;font-weight:700;background:#4ba3ff;color:#031018}
@@ -165,23 +166,27 @@
     var ref = db.collection('portals').doc(id);
     var seenBefore = 0; try { seenBefore = Number(localStorage.getItem('vyroPortalSeen_' + id)) || 0; } catch (e) { seenBefore = 0; }
     try { localStorage.setItem('vyroPortalSeen_' + id, String(Date.now())); } catch (e) { /* optional */ }
-    function isNew(o) { var t = Math.max(ms(o.updatedAt), ms(o.createdAt), ms(o.sentAt), ms(o.sharedAt)); return seenBefore > 0 && t > seenBefore; }
+  function seenGet(pid) { try { return JSON.parse(localStorage.getItem('vyroSeenItems_' + pid) || '{}') || {}; } catch (e) { return {}; } }
+  function seenMark(pid, key) { try { var m = seenGet(pid); m[key] = 1; localStorage.setItem('vyroSeenItems_' + pid, JSON.stringify(m)); } catch (e) { /* optional */ } }
+    var seenMap = seenGet(id);
+    function isNew(o, key) { return !seenMap[key]; }
     try {
       var is = await ref.collection('invoices').get();
-      var invs = is.docs.map(function (d) { return d.data(); });
+      var invs = is.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
       invs.sort(function (a, b) { return (a.number || '') < (b.number || '') ? -1 : 1; });
       $('invNone').textContent = invs.length ? '' : 'No invoices yet.';
       var today = vutil.todayStr();
       invs.forEach(function (i) {
         var disp = i.status;
         if ((i.status === 'Sent' || i.status === 'Partially Paid') && i.dueDate && i.dueDate < today) disp = 'Overdue';
-        var row = h('div', 'item' + (isNew(i) && i.status !== 'Paid' ? ' neon' : '')), left = h('div', 'grow');
+        var row = h('div', 'item' + (isNew(i, 'i_' + i.id) && i.status !== 'Paid' ? ' neon' : '')), left = h('div', 'grow');
         var top = h('b'); top.appendChild(h('span', 'pill ' + cls(disp), disp)); top.appendChild(document.createTextNode(i.number || ''));
         left.appendChild(top);
         left.appendChild(h('small', '', (i.dueDate ? 'Due ' + i.dueDate + ' · ' : '') + 'paid ' + vutil.fmt(i.paidCents || 0)));
         row.appendChild(left); row.appendChild(h('b', disp === 'Overdue' ? 'late' : '', vutil.fmt(i.totalCents)));
         var vb = h('button', 'btn ghost sm', 'View'); vb.type = 'button'; vb.style.marginLeft = '8px';
         function openInv(after) {
+          seenMark(id, 'i_' + i.id); row.classList.remove('neon');
           var L = [];
           L.push('Invoice ' + (i.number || '') + (i.issueDate ? '   Issued ' + i.issueDate : '') + (i.dueDate ? '   Due ' + i.dueDate : ''));
           L.push('From ' + (p.businessName || 'your contractor') + (p.businessPhone ? '   ' + p.businessPhone : ''));
@@ -201,7 +206,7 @@
         }
         vb.addEventListener('click', function () { openInv(); });
         var pb = h('button', 'btn ghost sm', 'Print / Save PDF'); pb.type = 'button'; pb.style.marginLeft = '8px';
-        pb.addEventListener('click', function () { openInv(function () { VQSigned.print(); }); });
+        pb.addEventListener('click', function () { openInv(); });
         row.appendChild(vb); row.appendChild(pb);
         $('invList').appendChild(row);
       });
@@ -214,7 +219,7 @@
         ds.forEach(function (d) {
           var x = d.data(), row = h('div', 'item'), left = h('div', 'grow');
           left.appendChild(h('b', '', x.title || 'Document'));
-          if (isNew(x)) row.classList.add('neon');
+          if (isNew(x, 'd_' + d.id)) row.classList.add('neon');
           var st = 'Tap to read and print';
           if (x.needsApproval) {
             if (x.approvedAt) st = 'Approved by you';
@@ -223,7 +228,7 @@
             else { st = 'Needs your review: tap to approve, revise or decline'; row.classList.add('neon'); }
           }
           left.appendChild(h('small', '', st));
-          left.addEventListener('click', function () { location.href = 'portal-doc.html?p=' + encodeURIComponent(id) + '&d=' + encodeURIComponent(d.id); });
+          left.addEventListener('click', function () { seenMark(id, 'd_' + d.id); location.href = 'portal-doc.html?p=' + encodeURIComponent(id) + '&d=' + encodeURIComponent(d.id); });
           row.appendChild(left); $('dList').appendChild(row);
           if (!retShown && ((Array.isArray(x.returnMethods) && x.returnMethods.length) || x.returnNote)) {
             retShown = true;
@@ -240,11 +245,11 @@
         ms.forEach(function (d) {
           var m = d.data(), mine = m.from === 'customer';
           var when = m.createdAt && m.createdAt.toDate ? m.createdAt.toDate().toLocaleString() : 'sending...';
-          var row = h('div', 'item' + (!mine && isNew(m) ? ' neon' : '')), left = h('div', 'grow');
+          var row = h('div', 'item' + (!mine && isNew(m, 'm_' + d.id) ? ' neon' : '')), left = h('div', 'grow');
           if (mine) row.style.background = 'rgba(255,255,255,.04)';
           left.appendChild(h('small', '', (mine ? 'You' : (p.businessName || 'Contractor')) + ' \u00b7 ' + when));
           var t = h('div', '', m.text); t.style.whiteSpace = 'pre-wrap'; left.appendChild(t);
-          row.appendChild(left); $('mList').appendChild(row);
+          row.appendChild(left); $('mList').appendChild(row); if (!mine) seenMark(id, 'm_' + d.id);
         });
       } catch (e) { $('mNone').textContent = 'Messages could not be loaded.'; }
     }

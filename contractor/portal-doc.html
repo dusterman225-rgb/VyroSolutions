@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/clean.css">
 <style>
+  #docBtns .btns{display:flex;gap:8px}#docBtns .btns .btn{min-height:34px;padding:6px 16px;font-size:.85rem;width:auto;flex:0 0 auto;margin:0}
   .check{display:flex;gap:10px;align-items:flex-start;margin:14px 0;line-height:1.4}
   .check input{width:auto;margin-top:4px}
   .check a{color:#7cc0ff}
@@ -63,7 +64,7 @@
       <button class="btn ghost" id="bPrt" type="button">Print</button>
       <button class="btn ghost" id="bSave" type="button">Save</button>
     </div>
-    <div class="note">To save, tap Save and choose "Save as PDF" in the print window.</div>
+    <div class="note">Tap Print or Save, then tap "Print or save as PDF" at the top left and choose "Save as PDF".</div>
   </div>
   <a class="back" href="portal.html">Back to your project</a>
   <div class="note err" id="err"></div>
@@ -98,8 +99,9 @@
         if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); }
       }
       $('bView').addEventListener('click', function () { openCopy(); });
-      $('bPrt').addEventListener('click', function () { openCopy(function () { VQSigned.print(); }); });
-      $('bSave').addEventListener('click', function () { openCopy(function () { VQSigned.print(); }); });
+      $('bPrt').addEventListener('click', function () { openCopy(); });
+      $('bSave').addEventListener('click', function () { openCopy(); });
+      try { var sm = JSON.parse(localStorage.getItem('vyroSeenItems_' + p) || '{}') || {}; sm['d_' + d] = 1; localStorage.setItem('vyroSeenItems_' + p, JSON.stringify(sm)); } catch (e) { /* optional */ }
       if (!x.needsSignature || x.sig) $('docBtns').style.display = 'block';
       var ref = db.collection('portals').doc(p).collection('documents').doc(d), pref = db.collection('portals').doc(p);
       var methods = Array.isArray(x.returnMethods) && x.returnMethods.length ? x.returnMethods : [];
