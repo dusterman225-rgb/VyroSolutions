@@ -10,9 +10,25 @@
   try { window.VYRO_HELP_APP = 'customer'; window.VYRO_HELP_CHIPS = ['How do I request an appointment?', 'How do I pay?', 'I forgot my password', 'How do I contact support?']; var hc = document.createElement('script'); hc.src = '/shared/helpbot-config.js'; hc.onload = function () { var hb = document.createElement('script'); hb.src = '/shared/helpbot.js'; document.head.appendChild(hb); { var hs = document.createElement('style'); hs.textContent = '#hbBtn{right:10px!important;bottom:10px!important;padding:7px 13px!important;font-size:.8rem!important;box-shadow:0 2px 8px rgba(0,0,0,.35)!important}#hbBox{bottom:52px!important}'; document.head.appendChild(hs); } }; document.head.appendChild(hc); } catch (e) { /* optional */ }
   var qs = new URLSearchParams(location.search), PUSH = String(window.VYQIL_PUSH_URL || 'https://vyqil-push.dusterman225.workers.dev').replace(/\/$/, '');
   function friendly(e) { var m = { 'auth/invalid-credential': 'That email and password do not match.', 'auth/wrong-password': 'That email and password do not match.', 'auth/user-not-found': 'That email and password do not match.', 'auth/too-many-requests': 'Too many tries. Wait a few minutes and try again.', 'permission-denied': 'That was not allowed. Please sign in again.', unavailable: 'No connection. Try again.' }; return m[e && (e.code || '')] || (e && e.message) || 'Something went wrong. Try again.'; }
+  // ---- new-item outline, dropdowns, red 7-day border and the Download PDF button (same as the Contractor portal) ----
+  (function () { var st = document.createElement('style'); st.textContent = '.vqneon{outline:2px solid #00e5ff;outline-offset:2px;border-radius:10px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}.vqurgent{border:2px solid #ff4d4f!important;border-radius:12px;box-shadow:0 0 10px rgba(255,77,79,.45);margin:8px 0}details.vqfold{margin:10px 0;border:1px solid var(--line,#27405c);border-radius:12px;padding:0 10px}details.vqfold>summary{cursor:pointer;font-weight:700;padding:12px 0;list-style:none;display:flex;justify-content:space-between;color:#fff}details.vqfold>summary small{color:#9fb0c4;font-weight:400}'; document.head.appendChild(st); })();
+  function seenKey(pid) { return 'vqSeenItems_' + pid; }
+  function seenGet(pid) { try { return JSON.parse(localStorage.getItem(seenKey(pid)) || '{}') || {}; } catch (e) { return {}; } }
+  function seenMark(pid, k) { try { var m = seenGet(pid); m[k] = 1; localStorage.setItem(seenKey(pid), JSON.stringify(m)); } catch (e) { /* optional */ } }
+  function soonDue(ds) { if (!ds) return false; var d = new Date(String(ds).slice(0, 10) + 'T00:00:00'); if (isNaN(d)) d = new Date(ds); if (isNaN(d)) return false; var t = new Date(); t.setHours(0, 0, 0, 0); return (d - t) / 86400000 <= 7; }
+  function foldList(parent, label, rows) {
+    var rest = [];
+    rows.forEach(function (r) { if (r.urgent) { r.el.classList.add('vqurgent'); parent.appendChild(r.el); } else rest.push(r.el); });
+    if (!rest.length) return;
+    var dt = el('details', 'vqfold'), sm = el('summary', '', label); sm.appendChild(el('small', '', rest.length + (rest.length === 1 ? ' item' : ' items'))); dt.appendChild(sm);
+    rest.forEach(function (n) { dt.appendChild(n); }); if (rest.some(function (n) { return n.classList.contains('vqneon'); })) dt.classList.add('vqneon');
+    parent.appendChild(dt);
+  }
+  function loadSC(fn) { if (window.VQSigned) return fn(); var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = fn; document.head.appendChild(sc); }
+  function refreshNeon() { document.querySelectorAll('details.vqfold.vqneon').forEach(function (d) { if (!d.querySelector('.vqneon')) d.classList.remove('vqneon'); }); }
   function shell(title, sub) {
-    root.textContent = ''; var w = el('div', 'wrap'); var lg = el('img', 'auth logo wide'); lg.src = 'images/logo.png'; lg.alt = ''; lg.style.cssText = 'display:block;margin:0 auto 10px;width:min(70vw,260px);height:auto;mix-blend-mode:screen'; w.appendChild(lg);
-    var h = el('h1', '', title); h.style.cssText = 'font-size:1.15rem;text-align:center;letter-spacing:.08em;text-transform:uppercase;color:#fff;margin:6px 0'; w.appendChild(h); if (sub) { var s = el('p', 'hint', sub); s.style.textAlign = 'center'; w.appendChild(s); } root.appendChild(w); return w;
+    root.textContent = ''; var w = el('div', 'wrap'); var lg = el('img', 'auth logo wide'); lg.src = 'images/logo.png'; lg.alt = ''; lg.style.cssText = 'display:block;margin:0 0 10px;width:min(46vw,200px);height:auto;mix-blend-mode:screen'; w.appendChild(lg);
+    var h = el('h1', '', title); h.style.cssText = 'font-size:1.15rem;text-align:left;letter-spacing:.08em;text-transform:uppercase;color:#fff;margin:6px 0'; w.appendChild(h); if (sub) { var s = el('p', 'hint', sub); s.style.textAlign = 'left'; w.appendChild(s); } root.appendChild(w); return w;
   }
   function field(parent, label, input, note) { parent.appendChild(el('label', 'f', label)); parent.appendChild(input); if (note) parent.appendChild(el('div', 'note', note)); return input; }
   function api(path, body, tok) { var h = { 'Content-Type': 'application/json' }; if (tok) h.Authorization = 'Bearer ' + tok; return fetch(PUSH + path, { method: 'POST', headers: h, body: JSON.stringify(body) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j._status = r.status; return j; }); }); }
@@ -133,6 +149,7 @@
       var hh = el('h2', '', 'Your appointments'); c.appendChild(hh); if (!live.length) c.appendChild(el('div', 'hint', 'None coming up.'));
       live.forEach(function (r) {
         var s = status(r, pg); s.style.margin = '8px 0'; var row = el('div', 'btns');
+        var akey = 'a_' + r.id + '_' + r.status; if (r.status !== 'pending' && !seenGet(p.id)[akey]) { s.classList.add('vqneon'); s.addEventListener('click', function () { seenMark(p.id, akey); s.classList.remove('vqneon'); }); }
         if (r.status === 'countered' && r.counter) {
           s.appendChild(el('div', '', 'Suggested time: ' + B.fmtRange(tz, r.counter.s, r.counter.e))).style.margin = '6px 0';
           var y = el('button', 'btn sm', 'Accept this time'); y.type = 'button'; y.onclick = function () { y.disabled = true; db.collection('apptRequests').doc(r.id).update({ status: 'accepted', start: r.counter.s, end: r.counter.e, updatedAt: FV.serverTimestamp() }).then(function () { notify('aupd', r.id); }, function (e) { alert(friendly(e)); y.disabled = false; }); }; row.appendChild(y);
@@ -153,7 +170,18 @@
         });
       }
       if ((p.payMethods || []).length) payBox(c, p.payMethods);
-      if ((p.invoices || []).length) { c.appendChild(el('h2', '', 'Invoices')); p.invoices.forEach(function (n) { var rr = el('div', 'row'), m = el('div', 'm'); m.appendChild(el('b', '', (n.n ? '#' + n.n + ' · ' : '') + (n.t || 'Invoice'))); m.appendChild(el('span', '', n.d ? 'Due ' + n.d : '')); rr.appendChild(m); rr.appendChild(el('span', 'amt', money(n.a))); rr.appendChild(el('span', 'pill ' + (n.s === 'Paid' ? 'ok' : 'warn'), n.s || '')); c.appendChild(rr); }); }
+      if ((p.invoices || []).length) {
+        c.appendChild(el('h2', '', 'Invoices')); var seen = seenGet(p.id), invHold = el('div'), invRows = []; c.appendChild(invHold);
+        p.invoices.forEach(function (n) {
+          var key = 'i_' + (n.n || n.t || '') + '_' + (n.a || 0), isNew = !seen[key] && n.s !== 'Paid';
+          var rr = el('div', 'row' + (isNew ? ' vqneon' : '')), m = el('div', 'm'); m.appendChild(el('b', '', (n.n ? '#' + n.n + ' \u00b7 ' : '') + (n.t || 'Invoice'))); m.appendChild(el('span', '', n.d ? 'Due ' + n.d : '')); rr.appendChild(m); rr.appendChild(el('span', 'amt', money(n.a))); rr.appendChild(el('span', 'pill ' + (n.s === 'Paid' ? 'ok' : 'warn'), n.s || ''));
+          var inv = function () { return { title: 'Invoice ' + (n.n || ''), body: [p.bizName || '', '', 'Invoice ' + (n.n || '') + (n.t ? ' - ' + n.t : ''), n.d ? 'Due: ' + n.d : '', 'Amount: ' + money(n.a), 'Status: ' + (n.s || '')].filter(function (x, i) { return x !== '' || i < 2; }).join('\n'), plain: true }; };
+          rr.style.cursor = 'pointer';
+          rr.addEventListener('click', function () { seenMark(p.id, key); rr.classList.remove('vqneon'); refreshNeon(); loadSC(function () { VQSigned.show(inv()); }); });
+          invRows.push({ el: rr, urgent: n.s !== 'Paid' && soonDue(n.d) });
+        });
+        foldList(invHold, 'Invoices', invRows);
+      }
       return c;
     }
     function requestForm(parent, p, pg, u) {

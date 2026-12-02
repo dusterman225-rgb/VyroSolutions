@@ -224,9 +224,9 @@
     function showText(t, text, phone) {
       modal(function (s, close) {
         s.appendChild(el('h3', '', t)); var ta = el('textarea'); ta.value = text; ta.rows = 11; ta.maxLength = 20000; s.appendChild(ta);
-        var b = el('div', 'btns'), c = el('button', 'btn', navigator.share ? 'Share' : 'Copy'), pr = el('button', 'btn ghost', 'Print'), x = el('button', 'btn ghost', 'Close'); c.type = pr.type = x.type = 'button';
+        var b = el('div', 'btns'), c = el('button', 'btn', navigator.share ? 'Share' : 'Copy'), pr = el('button', 'btn ghost', 'Download PDF'), x = el('button', 'btn ghost', 'Close'); c.type = pr.type = x.type = 'button';
         c.onclick = function () { copyText(ta.value, t); }; x.onclick = close;
-        pr.onclick = function () { var w = window.open('', '_blank'); if (!w) { toast('Allow pop-ups to print.'); return; } var d = w.document; d.title = t; var pre = d.createElement('pre'); pre.style.cssText = 'font:14px/1.5 Arial,sans-serif;white-space:pre-wrap;margin:24px'; pre.textContent = ta.value; d.body.appendChild(pre); w.focus(); setTimeout(function () { w.print(); }, 300); };
+        pr.onclick = function () { var go = function () { VQSigned.pdf({ title: t, body: ta.value, plain: true }, pr); }; if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); } };
         if (phone) { var sm = el('button', 'btn', 'Text it'); sm.type = 'button'; sm.onclick = function () { location.href = smsUrl(phone, ta.value); }; b.appendChild(sm); }
         b.appendChild(c); b.appendChild(pr); b.appendChild(x); s.appendChild(b);
       });
