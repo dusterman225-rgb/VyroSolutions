@@ -15,8 +15,7 @@
       '#vqsc pre{white-space:pre-wrap;word-wrap:break-word;font:14px/1.55 Georgia,"Times New Roman",serif;margin:12px 0}' +
       '#vqsc .sigimg{max-width:300px;max-height:130px;border-bottom:1px solid #111;display:block;margin:6px 0}' +
       '#vqsc table{width:100%;border-collapse:collapse;font-size:13px}#vqsc td{padding:5px 6px;border-bottom:1px solid #ddd;vertical-align:top;word-break:break-all}#vqsc td:first-child{width:36%;color:#555;word-break:normal}' +
-      '#vqsc .ok{color:#0a6b2c;font-weight:700}#vqsc .bad{color:#b00020;font-weight:700}#vqsc .sm{font-size:12px;color:#555}' +
-      '@media print{html,body{height:auto!important;overflow:visible!important;background:#fff!important}body>*:not(#vqsc){display:none!important}#vqsc{position:static!important;inset:auto!important;background:#fff;padding:0;overflow:visible}#vqsc .bar{display:none}#vqsc .paper{box-shadow:none;max-width:none;padding:0}}';
+      '#vqsc .ok{color:#0a6b2c;font-weight:700}#vqsc .bad{color:#b00020;font-weight:700}#vqsc .sm{font-size:12px;color:#555}';
     document.head.appendChild(s);
   }
   var PCSS = 'body{margin:0;padding:18px;font:14px/1.5 Georgia,"Times New Roman",serif;color:#111;background:#fff}h1{font:700 20px system-ui,Arial,sans-serif;margin:0 0 4px}h2{font:700 15px system-ui,Arial,sans-serif;margin:22px 0 8px;border-top:2px solid #111;padding-top:12px}pre{white-space:pre-wrap;word-wrap:break-word;font:14px/1.55 Georgia,"Times New Roman",serif;margin:12px 0}.sigimg{max-width:300px;max-height:130px;border-bottom:1px solid #111;display:block;margin:6px 0}table{width:100%;border-collapse:collapse;font:12px system-ui,Arial,sans-serif}td{padding:5px 6px;border-bottom:1px solid #ddd;vertical-align:top;word-break:break-all}td:first-child{width:36%;color:#555;word-break:normal}.ok{color:#0a6b2c;font-weight:700}.bad{color:#b00020;font-weight:700}.sm{font:12px system-ui,Arial,sans-serif;color:#555}';
@@ -100,7 +99,32 @@
     var x = document.createElement('button'); x.type = 'button'; x.textContent = 'Close'; x.style.cssText = 'background:transparent;color:#fff;border:1px solid #888;padding:9px 14px;border-radius:8px'; x.onclick = function () { b.remove(); }; b.appendChild(x);
     document.body.appendChild(b);
   }
+  /* Phones: the system print window ("Save as PDF") is the one save that works in every phone browser and app view.
+     The paper is placed in the normal page flow (not a fixed overlay) so every page prints. */
+  var MOBILE = /Android|iP(hone|ad|od)|Mobile/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function printFlow(o) {
+    if (!document.getElementById('vqprintCss')) {
+      var st = document.createElement('style'); st.id = 'vqprintCss';
+      st.textContent = 'html.vqpm body>*:not(#vqprint){display:none!important}html.vqpm,html.vqpm body{background:#fff!important;height:auto!important;overflow:visible!important}' +
+        '#vqprint{display:block;background:#fff;color:#111;padding:14px 16px;font:15px/1.5 system-ui,Arial,sans-serif}#vqprint .paper{max-width:820px;margin:0 auto}' +
+        '#vqprint .nb{max-width:820px;margin:0 auto 12px;display:flex;gap:8px;flex-wrap:wrap}#vqprint .nb button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #1f6fb8;background:#1f6fb8;color:#fff;font-weight:700;font-size:15px}#vqprint .nb button.g{background:#fff;color:#1f6fb8}' +
+        '#vqprint h1{font-size:20px;margin:0 0 4px}#vqprint h2{font-size:15px;margin:22px 0 8px;border-top:2px solid #111;padding-top:12px}#vqprint pre{white-space:pre-wrap;word-wrap:break-word;font:14px/1.55 Georgia,"Times New Roman",serif;margin:12px 0}' +
+        '#vqprint .sigimg{max-width:300px;max-height:130px;border-bottom:1px solid #111;display:block;margin:6px 0}#vqprint table{width:100%;border-collapse:collapse;font-size:13px}#vqprint td{padding:5px 6px;border-bottom:1px solid #ddd;vertical-align:top;word-break:break-all}#vqprint td:first-child{width:36%;color:#555;word-break:normal}' +
+        '#vqprint .ok{color:#0a6b2c;font-weight:700}#vqprint .bad{color:#b00020;font-weight:700}#vqprint .sm{font-size:12px;color:#555}@media print{#vqprint .nb{display:none}#vqprint{padding:0}}';
+      document.head.appendChild(st);
+    }
+    var old = document.getElementById('vqprint'); if (old) old.remove();
+    var root = el('div'); root.id = 'vqprint';
+    var nb = el('div', 'nb'), pr = el('button', '', 'Download PDF'), bk = el('button', 'g', 'Back'); pr.type = bk.type = 'button';
+    function again() { try { window.print(); } catch (e) { /* ignore */ } }
+    pr.onclick = again; bk.onclick = function () { root.remove(); document.documentElement.classList.remove('vqpm'); var v2 = document.getElementById('vqsc'); if (v2) v2.style.display = ''; };
+    nb.appendChild(pr); nb.appendChild(bk); root.appendChild(nb); root.appendChild(buildPaper(o));
+    var v = document.getElementById('vqsc'); if (v) v.style.display = 'none';
+    document.body.style.overflow = ''; document.body.appendChild(root); document.documentElement.classList.add('vqpm'); window.scrollTo(0, 0);
+    setTimeout(again, 350);
+  }
   function downloadPdf(o, btn) {
+    if (MOBILE) { printFlow(o); return; }
     var label = btn ? btn.textContent : ''; if (btn) { btn.disabled = true; btn.textContent = 'Making PDF...'; }
     function done() { if (btn) { btn.disabled = false; btn.textContent = label; } }
     function fail(m) { done(); notice(m); }
@@ -127,13 +151,8 @@
     var html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + (paper.querySelector('h1') ? paper.querySelector('h1').textContent.replace(/[<>&]/g, '') : 'Document') + '</title><style>' + PCSS + '</style></head><body>' + paper.innerHTML + '</body></html>';
     try { var u = URL.createObjectURL(new Blob([html], { type: 'text/html' })); var w = window.open(u, '_blank'); if (!w) location.href = u; } catch (e) { /* ignore */ }
   }
-  function show(o) {
-    o = o || {}; css(); var old = document.getElementById('vqsc'); if (old) old.remove();
-    var sg = o.sig || {}, root = el('div'); root.id = 'vqsc';
-    var bar = el('div', 'bar'), db = el('button', '', 'Download PDF'), cb = el('button', 'g', 'Close'); cb.type = db.type = 'button';
-    db.onclick = function () { downloadPdf(o, db); }; cb.onclick = function () { root.remove(); document.body.style.overflow = ''; };
-    bar.appendChild(db); bar.appendChild(cb); root.appendChild(bar);
-    var p = el('div', 'paper'); p.appendChild(el('h1', '', o.title || 'Signed document'));
+  function buildPaper(o) {
+    var sg = o.sig || {}, p = el('div', 'paper'); p.appendChild(el('h1', '', o.title || 'Signed document'));
     if (o.parties) p.appendChild(el('div', 'sm', o.parties));
     p.appendChild(el('pre', '', o.body || ''));
     if (!o.plain) {
@@ -149,6 +168,15 @@
     p.appendChild(t);
     p.appendChild(el('div', 'sm', 'Signed electronically through Vyqil. The signer agreed to the Vyqil Electronic Signature Disclosure (see /esign.html) and to use electronic records and signatures. The fingerprint is calculated from the exact signed text, so any later change can be detected.'));
     }
+    return p;
+  }
+  function show(o) {
+    o = o || {}; css(); var old = document.getElementById('vqsc'); if (old) old.remove();
+    var root = el('div'); root.id = 'vqsc';
+    var bar = el('div', 'bar'), db = el('button', '', 'Download PDF'), cb = el('button', 'g', 'Close'); cb.type = db.type = 'button';
+    db.onclick = function () { downloadPdf(o, db); }; cb.onclick = function () { root.remove(); document.body.style.overflow = ''; };
+    bar.appendChild(db); bar.appendChild(cb); root.appendChild(bar);
+    var p = buildPaper(o);
     root.appendChild(p); document.body.appendChild(root); document.body.style.overflow = 'hidden'; root.scrollTop = 0;
   }
   window.VQSigned = { show: show, print: function () { document.body.style.overflow = ''; window.print(); }, pdf: downloadPdf, attach: attach };
