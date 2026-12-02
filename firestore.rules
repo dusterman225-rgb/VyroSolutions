@@ -14,6 +14,10 @@ service cloud.firestore {
     // A Vyqil team member: has a document admins/<their user id>, created by hand in the Firebase console.
     function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
     function isOwnerLevel(b) { return signedIn() && isMember(b) && roleOf(b) in ['owner', 'gm']; }
+    // A real business user: signed in, has a users/{uid} record whose active business lists them as owner or manager.
+    // This checks the members record (which a person cannot write for themselves), so a portal customer or a stranger cannot pass it.
+    function myBizId() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('bizId', ''); }
+    function isBizUser() { return signedIn() && !isAnon() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && myBizId() is string && myBizId() != '' && isOwnerLevel(myBizId()); }
     // Owner always. A supervisor only if the owner has not switched that permission off for them.
     function perm(b, p) {
       return isOwnerLevel(b) || (signedIn() && isMember(b) && roleOf(b) == 'supervisor'
@@ -854,7 +858,7 @@ service cloud.firestore {
       allow get: if signedIn() && exists(/databases/$(database)/documents/businesses/$(b));
     }
     match /directory/{b} {
-      allow read: if signedIn() && !isAnon();
+      allow read: if isBizUser() || isAdmin();
       allow create, update: if signedIn() && !isAnon() && isOwnerLevel(b)
         && request.resource.data.keys().hasOnly(['bizId', 'ownerUid', 'product', 'name', 'trades', 'radius', 'lat', 'lng', 'cell', 'city', 'listed', 'phone', 'perk', 'license', 'insured', 'updatedAt'])
         && (!('license' in request.resource.data) || (request.resource.data.license is string && request.resource.data.license.size() <= 40))
@@ -874,7 +878,7 @@ service cloud.firestore {
       allow delete: if signedIn() && (isOwnerLevel(b) || isAdmin());
     }
     match /communityLeads/{l} {
-      allow read: if signedIn() && !isAnon();
+      allow read: if isBizUser() || isAdmin();
       allow create: if signedIn() && !isAnon() && isOwnerLevel(request.resource.data.fromBiz)
         && request.resource.data.keys().hasOnly(['fromBiz', 'fromUid', 'fromProduct', 'target', 'fromName', 'trade', 'title', 'details', 'urgent', 'city', 'lat', 'lng', 'cell', 'to', 'toName', 'radius', 'status', 'phone', 'email', 'recId', 'createdAt'])
         && (!('email' in request.resource.data) || (request.resource.data.email is string && request.resource.data.email.size() <= 80))
