@@ -86,25 +86,33 @@
     return doc.save();
   }
   var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // A bar at the bottom of the screen. The link in it is its own tap, which every phone accepts as a download.
+  function notice(msg, file, name, blob) {
+    var old = document.getElementById('vqpdfbar'); if (old) old.remove();
+    var b = document.createElement('div'); b.id = 'vqpdfbar';
+    b.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:#0b1f33;color:#fff;border-top:2px solid #00e5ff;padding:12px 14px;font:15px/1.4 system-ui,Arial,sans-serif;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
+    var t = document.createElement('span'); t.textContent = msg; t.style.flex = '1 1 160px'; b.appendChild(t);
+    if (file) {
+      var a = document.createElement('a'); a.href = file; a.download = name; a.textContent = 'Save ' + name; a.style.cssText = 'background:#00e5ff;color:#001018;padding:9px 14px;border-radius:8px;font-weight:700;text-decoration:none';
+      b.appendChild(a);
+      try { if (blob && navigator.canShare && navigator.share) { var f = new File([blob], name, { type: 'application/pdf' }); if (navigator.canShare({ files: [f] })) { var sh = document.createElement('button'); sh.type = 'button'; sh.textContent = 'Share'; sh.style.cssText = 'background:transparent;color:#fff;border:1px solid #fff;padding:9px 14px;border-radius:8px'; sh.onclick = function () { navigator.share({ files: [f], title: name }).catch(function () { /* cancelled */ }); }; b.appendChild(sh); } } } catch (e) { /* optional */ }
+    }
+    var x = document.createElement('button'); x.type = 'button'; x.textContent = 'Close'; x.style.cssText = 'background:transparent;color:#fff;border:1px solid #888;padding:9px 14px;border-radius:8px'; x.onclick = function () { b.remove(); }; b.appendChild(x);
+    document.body.appendChild(b);
+  }
   function downloadPdf(o, btn) {
     var label = btn ? btn.textContent : ''; if (btn) { btn.disabled = true; btn.textContent = 'Making PDF...'; }
-    // iPhones only allow a new page to open during the tap itself, so open it now and fill it in when the PDF is ready.
-    var win = null; if (IOS) { try { win = window.open('', '_blank'); if (win) win.document.write('<p style="font:16px system-ui;padding:24px">Making your PDF...</p>'); } catch (e) { win = null; } }
     function done() { if (btn) { btn.disabled = false; btn.textContent = label; } }
-    function fail(m) { try { if (win) win.close(); } catch (e) { /* ignore */ } done(); alert(m); }
+    function fail(m) { done(); notice(m); }
     loadPdfLib(function () {
       buildPdf(o).then(function (bytes) {
         var blob = new Blob([bytes], { type: 'application/pdf' }), name = (ascii(o.title || 'document').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'document') + '.pdf';
         var u = URL.createObjectURL(blob);
-        if (win) { win.location.href = u; }
-        else {
-          var a = document.createElement('a'); a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click();
-          setTimeout(function () { try { a.remove(); } catch (e) { /* ignore */ } }, 1500);
-        }
-        setTimeout(function () { try { URL.revokeObjectURL(u); } catch (e) { /* ignore */ } }, 300000);
+        if (!IOS) { try { var a = document.createElement('a'); a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(function () { try { a.remove(); } catch (e) { /* ignore */ } }, 1500); } catch (e) { /* the bar below still works */ } }
+        notice(IOS ? 'Your PDF is ready. Tap Save to keep it on your phone.' : 'Your PDF was downloaded. Not there? Tap Save.', u, name, blob);
         done();
       }, function (e) { fail('Could not make the PDF: ' + (e && e.message ? e.message : e)); });
-    }, function () { fail('Could not load the PDF tool (shared/pdf-lib.min.js). Check your connection and try again.'); });
+    }, function () { fail('Could not load the PDF tool. Make sure shared/pdf-lib.min.js is uploaded, then try again.'); });
   }
   /* One identical Download PDF button everywhere: pass any button (or null to get a new one) and a function that returns { title, body, sig, signedAt, plain }. */
   function attach(btn, getOpts) {
