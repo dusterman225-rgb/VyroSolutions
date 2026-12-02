@@ -1,0 +1,58 @@
+/* VQPhys - "must submit a physically signed copy" option + notices, shared by every Vyqil owner app.
+   VQPhys.ui(el, state, onChange)   draws the checkbox + 3 delivery boxes inside el. state = {physicalRequired, physicalMethods:[]}
+   VQPhys.fields(state, biz, title) -> fields to store on the document (incl. the generated customer message)
+   VQPhys.message(methods, biz, title) -> plain text telling the customer how to deliver the signed copy
+   VQPhys.notices(el, o)            owner notices: "Contract e-signed" and "Contract physically signed"
+   VQPhys.customerHTML(doc)         customer-side notice box (html string) */
+(function () {
+  var KEYS = [['email', 'Send via email'], ['mail', 'Send via postal service'], ['hand', 'Physically deliver to contractor']];
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function css() {
+    if (document.getElementById('vqphcss')) return;
+    var s = document.createElement('style'); s.id = 'vqphcss';
+    s.textContent = '.vqph{border:1px solid rgba(120,140,170,.35);border-radius:12px;padding:12px;margin:12px 0}.vqph label.ck{display:flex;gap:10px;align-items:flex-start;margin:6px 0;font-size:.95rem;cursor:pointer}.vqph input[type=checkbox]{width:20px;height:20px;flex:none;margin-top:1px}.vqph .sub{margin:4px 0 0 28px}.vqph .hint{font-size:.8rem;opacity:.75;margin:6px 0 0 0}'
+      + '.vqnote{display:flex;gap:10px;align-items:center;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:.92rem;border:1px solid rgba(120,140,170,.4)}.vqnote.on{border-color:#2ecc71;background:rgba(46,204,113,.12)}.vqnote.off{opacity:.8}.vqnote b{display:block}.vqnote small{display:block;opacity:.8}'
+      + '.vqphc{border:1px solid #00b3ff;border-radius:12px;padding:12px;margin:12px 0;font-size:.93rem;line-height:1.45}.vqphc b{display:block;margin-bottom:4px}.vqphc ul{margin:6px 0 0 18px;padding:0}';
+    document.head.appendChild(s);
+  }
+  function message(methods, biz, title) {
+    methods = methods || []; biz = biz || {};
+    var who = biz.name || 'your contractor', L = ['A physically signed copy of ' + (title ? '"' + title + '"' : 'this document') + ' is required. Please deliver it to ' + who + ' one of these ways:'];
+    if (methods.indexOf('email') > -1) L.push('Email: send a scan or clear photo of the signed copy to ' + (biz.email || 'the email address your contractor gave you') + '.');
+    if (methods.indexOf('mail') > -1) L.push('Postal mail: mail the signed copy to ' + (biz.address ? String(biz.address).replace(/\s*\n\s*/g, ', ') : 'the address your contractor gave you') + '.');
+    if (methods.indexOf('hand') > -1) L.push('In person: deliver the signed copy to ' + who + (biz.phone ? ' (call ' + biz.phone + ' to arrange it)' : '') + '.');
+    return L.join('\n');
+  }
+  function fields(st, biz, title) {
+    st = st || {}; var req = !!st.physicalRequired, m = req ? (st.physicalMethods || []).slice() : [];
+    if (req && !m.length) m = ['email'];
+    return { physicalRequired: req, physicalMethods: m, physicalMessage: req ? message(m, biz, title) : '' };
+  }
+  function ui(el, st, onChange) {
+    css(); st = st || {};
+    var m = st.physicalMethods || [], h = '<div class="vqph"><label class="ck"><input type="checkbox" id="vqphReq"' + (st.physicalRequired ? ' checked' : '') + '><span><b>Must submit physically signed copy</b></span></label><div class="sub" id="vqphSub" style="display:' + (st.physicalRequired ? 'block' : 'none') + '">';
+    KEYS.forEach(function (k) { h += '<label class="ck"><input type="checkbox" data-m="' + k[0] + '"' + (m.indexOf(k[0]) > -1 ? ' checked' : '') + '><span>' + k[1] + '</span></label>'; });
+    h += '<p class="hint">The customer gets a message with the document telling them how to deliver it. Email shows your business email; postal service shows your business address.</p></div></div>';
+    el.innerHTML = h;
+    function read() { var o = { physicalRequired: el.querySelector('#vqphReq').checked, physicalMethods: [] }; Array.prototype.forEach.call(el.querySelectorAll('[data-m]'), function (c) { if (c.checked) o.physicalMethods.push(c.getAttribute('data-m')); }); return o; }
+    el.querySelector('#vqphReq').addEventListener('change', function () { el.querySelector('#vqphSub').style.display = this.checked ? 'block' : 'none'; if (this.checked && !read().physicalMethods.length) { el.querySelector('[data-m=email]').checked = true; } if (onChange) onChange(read()); });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-m]'), function (c) { c.addEventListener('change', function () { if (onChange) onChange(read()); }); });
+    return { get: read };
+  }
+  // o: {esigned, esignedBy, esignedAt, physical, physicalAt}
+  function notices(el, o) {
+    css(); o = o || {};
+    function row(on, t, sub) { return '<div class="vqnote ' + (on ? 'on' : 'off') + '"><span style="font-size:1.3rem">' + (on ? '✅' : '○') + '</span><span><b>' + esc(t) + '</b><small>' + esc(sub) + '</small></span></div>'; }
+    el.innerHTML = row(!!o.esigned, 'Contract e-signed', o.esigned ? 'Signed electronically' + (o.esignedBy ? ' by ' + o.esignedBy : '') + (o.esignedAt ? ' on ' + o.esignedAt : '') + '.' : 'Not e-signed yet.')
+      + row(!!o.physical, 'Contract physically signed', o.physical ? 'Physically signed copy received' + (o.physicalAt ? ' on ' + o.physicalAt : '') + '.' : (o.required ? 'Physically signed copy required, not received yet.' : 'No physically signed copy received.'));
+  }
+  function customerHTML(d) {
+    d = d || {}; if (!d.physicalRequired) return '';
+    css();
+    if (d.physicalReceivedAt || d.physicalReceivedOn) return '<div class="vqnote on"><span style="font-size:1.3rem">✅</span><span><b>Physically signed copy received</b><small>' + esc(d.physicalReceivedOn || '') + '</small></span></div>';
+    var lines = String(d.physicalMessage || '').split('\n'), h = '<div class="vqphc"><b>Physically signed copy required</b>' + esc(lines[0] || '');
+    if (lines.length > 1) h += '<ul>' + lines.slice(1).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
+    return h + '</div>';
+  }
+  window.VQPhys = { ui: ui, fields: fields, message: message, notices: notices, customerHTML: customerHTML };
+})();
