@@ -199,6 +199,11 @@ window.VQ_APP = {
       s.appendChild(el('h3', '', 'Lease agreement'));
       s.appendChild(el('p', 'hint', 'This is a starting outline, not legal advice. Fill in every [BRACKET], add what your state requires, and have an attorney check it. Then share it. ' + (t.name || 'The tenant') + ' reads and signs it in their portal.'));
       var ta = el('textarea'); ta.style.cssText = 'width:100%;min-height:300px'; ta.maxLength = 40000; ta.value = leaseText(t); s.appendChild(ta);
+      var pbx = el('div'); s.appendChild(pbx); var PU = { ui: VQPhys.ui(pbx, {}) };
+      var ntc = el('div'); s.appendChild(ntc); var NS = { esigned: false, physical: false };
+      function paintN() { VQPhys.notices(ntc, NS); } paintN();
+      var mk = el('button', 'btn ghost', 'Mark physically signed copy received'); mk.type = 'button'; mk.style.display = 'none';
+      mk.onclick = function () { var d = new Date(), ds = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); mk.disabled = true; ref.update({ physicalReceivedOn: ds, physicalReceivedAt: Q.FV.serverTimestamp() }).then(function () { NS.physical = true; NS.physicalAt = ds; paintN(); mk.style.display = 'none'; Q.toast('Recorded.'); }, function (e) { mk.disabled = false; Q.toast(Q.friendly(e)); }); };
       var st = el('p', 'hint'); s.appendChild(st);
       var sh = el('button', 'btn', 'Share for signing'); sh.type = 'button';
       function blanks() { return (ta.value.match(/\[[A-Z][^\]]*\]/g) || []).length; }
@@ -207,13 +212,16 @@ window.VQ_APP = {
         var n = blanks(); if (n && !confirm(n + ' [BRACKET] item' + (n === 1 ? ' is' : 's are') + ' still unfinished. Share anyway?')) return;
         if (ref._signed && !confirm('This lease is already signed. Sharing again replaces it and removes the signature. Continue?')) return;
         sh.disabled = true; st.textContent = 'Sharing...';
-        hashTxt(ta.value).then(function (h) { return ref.set({ title: 'Lease agreement', body: ta.value, bodyHash: h, needsSignature: true, landlordName: bizName(), sharedAt: Q.FV.serverTimestamp() }); })
+        hashTxt(ta.value).then(function (h) { return ref.set(Object.assign(VQPhys.fields(PU.ui.get(), { name: bizName(), email: prof().email, address: prof().address, phone: prof().phone }, 'Lease agreement'), { title: 'Lease agreement', body: ta.value, bodyHash: h, needsSignature: true, signBy: (function () { var d = new Date(); d.setDate(d.getDate() + 5); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })(), landlordName: bizName(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() })); })
           .then(function () { ref._signed = false; st.textContent = 'Shared. Tell the tenant to open their portal and sign.'; sh.disabled = false; }, function (e) { st.textContent = 'Could not share: ' + Q.friendly(e); sh.disabled = false; });
       };
-      s.appendChild(sh);
+      s.appendChild(sh); s.appendChild(mk);
       var dn = el('button', 'btn ghost', 'Close'); dn.type = 'button'; dn.onclick = close; dn.style.marginLeft = '8px'; s.appendChild(dn);
       ref.get().then(function (d) {
         if (!d.exists) return; var x = d.data(); ta.value = x.body || ta.value;
+        PU.ui = VQPhys.ui(pbx, { physicalRequired: !!x.physicalRequired, physicalMethods: x.physicalMethods || [] });
+        NS = { esigned: !!x.sig, esignedBy: x.sig && x.sig.name, esignedAt: x.signedAt && x.signedAt.toDate ? x.signedAt.toDate().toLocaleDateString() : '', physical: !!x.physicalReceivedOn, physicalAt: x.physicalReceivedOn, required: !!x.physicalRequired }; paintN();
+        if (x.physicalRequired && !x.physicalReceivedOn) mk.style.display = 'inline-block';
         if (x.sig) {
           ref._signed = true; hashTxt(x.body || '').then(function (h) {
             var when = x.signedAt && x.signedAt.toDate ? x.signedAt.toDate().toLocaleString() : '';
@@ -340,9 +348,9 @@ window.VQ_APP = {
   function showText(t, text, tenant) {
     Q.modal(function (s, close) {
       s.appendChild(el('h3', '', t)); var ta = el('textarea'); ta.value = text; ta.rows = 12; ta.maxLength = 20000; s.appendChild(ta);
-      var b = el('div', 'btns'), c = el('button', 'btn', navigator.share ? 'Share' : 'Copy'), pr = el('button', 'btn ghost', 'Print'), x = el('button', 'btn ghost', 'Close'); c.type = pr.type = x.type = 'button';
+      var b = el('div', 'btns'), c = el('button', 'btn', navigator.share ? 'Share' : 'Copy'), pr = el('button', 'btn ghost', 'Download PDF'), x = el('button', 'btn ghost', 'Close'); c.type = pr.type = x.type = 'button';
       c.onclick = function () { copyText(ta.value, t); }; x.onclick = close;
-      pr.onclick = function () { var w = window.open('', '_blank'); if (!w) { Q.toast('Allow pop-ups to print.'); return; } var d = w.document; d.title = t; var pre = d.createElement('pre'); pre.style.cssText = 'font:14px/1.5 Arial,sans-serif;white-space:pre-wrap;margin:24px'; pre.textContent = ta.value; d.body.appendChild(pre); w.focus(); setTimeout(function () { w.print(); }, 300); };
+      pr.onclick = function () { var go = function () { VQSigned.pdf({ title: t, body: ta.value, plain: true }, pr); }; if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); } };
       if (tenant && window.VQ_LL && VQ_LL.portal) VQ_LL.portal.addButton(b, tenant, t, function () { return ta.value; }, close);
       b.appendChild(c); b.appendChild(pr); b.appendChild(x); s.appendChild(b);
     });
