@@ -95,6 +95,7 @@
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
 <script src="../shared/firebase-config.js"></script>
 <script src="../shared/signedcopy.js"></script>
+<script src="../shared/physical.js"></script>
 <script src="js/util.js"></script>
 <script>
   firebase.initializeApp(window.VYRO_FIREBASE_CONFIG);
@@ -205,6 +206,7 @@
           var L = [];
           L.push('Invoice ' + (i.number || '') + (i.issueDate ? '   Issued ' + i.issueDate : '') + (i.dueDate ? '   Due ' + i.dueDate : ''));
           L.push('From ' + (p.businessName || 'your contractor') + (p.businessPhone ? '   ' + p.businessPhone : ''));
+          if (i.physicalRequired && i.physicalMessage) { L.push(''); L.push(i.physicalMessage); L.push(''); }
           if (i.title) L.push('Project: ' + i.title);
           L.push('');
           (i.lineItems || []).forEach(function (l) { L.push((l.description || '') + '   ' + l.qty + ' x ' + vutil.fmt(l.unitCents) + ' = ' + vutil.fmt(Math.round(l.qty * l.unitCents))); });
@@ -240,7 +242,7 @@
           left.appendChild(h('b', '', x.title || 'Document'));
           if (isNew(x, 'd_' + d.id)) row.classList.add('neon');
           var st = 'Tap to read';
-          if (x.needsSignature && !x.sig) { st = 'Needs your signature: tap to read and sign'; row.classList.add('neon'); }
+          if (x.needsSignature && !x.sig) { st = 'Needs your signature' + (x.signBy ? ' by ' + new Date(x.signBy + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : '') + (x.signBy && new Date(x.signBy + 'T23:59:59') < new Date() ? ' (past due)' : '') + ': tap to read and sign'; row.classList.add('neon'); }
           else if (x.sig) st = 'Signed by you';
           if (x.needsApproval) {
             if (x.approvedAt) st = 'Approved by you';
@@ -248,11 +250,12 @@
             else if (x.response === 'revise') st = 'You asked for changes. Waiting for your contractor.';
             else { st = 'Needs your review: tap to approve, revise or decline'; row.classList.add('neon'); }
           }
+          if (x.physicalRequired && !x.physicalReceivedOn) st += ' · Physically signed copy required';
           left.appendChild(h('small', '', st));
           left.addEventListener('click', function () { seenMark(id, 'd_' + d.id); location.href = 'portal-doc.html?p=' + encodeURIComponent(id) + '&d=' + encodeURIComponent(d.id); });
           row.appendChild(left);
           var open = x.needsApproval ? !(x.approvedAt || x.response === 'declined') : (x.needsSignature && !x.sig);
-          (x.kind === 'estimate' ? estRows : conRows).push({ el: row, urgent: open && soonDue(x.validUntil || x.deadline) });
+          (x.kind === 'estimate' ? estRows : conRows).push({ el: row, urgent: x.kind === 'estimate' ? (open && soonDue(x.validUntil || x.deadline)) : !!(x.needsSignature && !x.sig) });
           if (!retShown && ((Array.isArray(x.returnMethods) && x.returnMethods.length) || x.returnNote)) {
             retShown = true;
             $('dReturn').textContent = 'Return signed documents to your contractor by: ' + ((x.returnMethods || []).join(', ') || 'the way your contractor tells you') + (x.returnNote ? '. ' + x.returnNote : '.');

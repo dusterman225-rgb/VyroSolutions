@@ -46,17 +46,20 @@
 
   <div class="card">
     <h2>Send to the customer</h2>
+    <label class="field"><span>Customer must sign by (a red border shows in their portal until they sign)</span><input type="date" id="signBy"></label>
+    <div id="physBox"></div>
     <button class="btn" id="bShare" type="button">Share in customer's portal</button>
     <button class="btn ghost" id="bUnshare" type="button" style="display:none">Stop sharing</button>
     <button id="bPrint" type="button">Download PDF</button>
-    <details class="more"><summary>How signing works</summary><div class="in"><div class="note">The customer opens it in their portal, prints and signs it, and returns it to you. Vyqil does not collect signatures online. Keep the signed original and give them a copy.</div></div></details>
+    <details class="more"><summary>How signing works</summary><div class="in"><div class="note">The customer opens it in their portal and signs it there with an electronic signature. You see it as Signed on this page. Keep the signed original and give them a copy.</div></div></details>
     <div class="note" id="shMsg"></div>
   </div>
 
   <div class="card">
     <h2>Signed copy</h2>
-    <label class="field"><span>Date you received the signed contract</span><input id="signedOn" type="date"></label>
-    <button class="btn ghost" id="bSigned" type="button">Mark signed copy received</button>
+    <div id="ntc"></div>
+    <label class="field"><span>Date you received the physically signed contract</span><input id="signedOn" type="date"></label>
+    <button class="btn ghost" id="bSigned" type="button">Mark physically signed copy received</button>
     <div class="note" id="sgMsg"></div>
   </div>
 
@@ -69,6 +72,7 @@
   <div id="paper"></div>
 </div>
 
+<script src="../shared/physical.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
@@ -96,11 +100,13 @@
     var job = {};
     try { var js = await ctx.bizRef.collection('jobs').doc(c.jobId).get(); if (js.exists) job = js.data(); } catch (e) { /* job may be deleted */ }
 
+    function plusDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
     function paint() {
       $('cTitle').textContent = c.title || 'Contract';
       $('cSub').textContent = c.customerName || '';
       $('cStatus').textContent = c.status;
       $('body').value = c.body;
+      $('signBy').value = c.signBy || plusDays(5);
       $('bShare').textContent = c.status === 'Draft' ? 'Share in customer\'s portal' : 'Update the shared copy';
       $('bUnshare').style.display = c.status === 'Shared' ? 'block' : 'none';
       if (c.signedOn) $('signedOn').value = c.signedOn;
@@ -108,6 +114,9 @@
       $('cWarn').textContent = n ? n + ' [bracketed] item' + (n === 1 ? ' is' : 's are') + ' still to complete or delete.' : '';
       $('cWarn').className = n ? 'note late' : 'note';
     }
+    var esg = null, physUi = VQPhys.ui($('physBox'), { physicalRequired: !!c.physicalRequired, physicalMethods: c.physicalMethods || [] });
+    function paintNotices() { VQPhys.notices($('ntc'), { esigned: !!esg, esignedBy: esg && esg.by, esignedAt: esg && esg.at, physical: !!c.physicalReceivedOn, physicalAt: c.physicalReceivedOn, required: !!c.physicalRequired }); }
+    paintNotices();
     paint();
     // Has the customer approved this online from their portal?
     try {
@@ -134,6 +143,7 @@
         var match = false; try { match = (await vcontract.hash(pd.body)) === pd.sig.docHash; } catch (e) { /* ignore */ }
         var when = pd.signedAt && pd.signedAt.toDate ? pd.signedAt.toDate() : new Date();
         if (c.status !== 'Signed') { var ds = when.getFullYear() + '-' + ('0' + (when.getMonth() + 1)).slice(-2) + '-' + ('0' + when.getDate()).slice(-2); try { await cref.update({ status: 'Signed', signedOn: ds, signedBy: pd.sig.name, updatedAt: vyro.stamp() }); c.status = 'Signed'; c.signedOn = ds; paint(); } catch (e) { /* ignore */ } }
+        esg = { by: pd.sig.name, at: when.toLocaleDateString() }; paintNotices();
         $('sgMsg').textContent = 'Signed electronically by ' + pd.sig.name + ' on ' + when.toLocaleString() + (match ? '. The signed text matches this contract.' : '. Note: the contract text was changed after signing.');
         $('sgMsg').className = match ? 'note ok' : 'note late';
         if (!document.getElementById('bSignedCopy')) { var scb = document.createElement('button'); scb.id = 'bSignedCopy'; scb.type = 'button'; scb.className = 'btn'; scb.textContent = 'View signed copy'; scb.style.marginTop = '8px';
@@ -191,8 +201,10 @@
           var r = await vportal.ensureForCustomer(ctx, job.customerId, em, job.customerName);
           if (!r || !r.ok) { hmsg((r && r.message) || 'Could not create the portal.', 'err'); this.disabled = false; return; }
         }
+        c.signBy = $('signBy').value || plusDays(5);
+        Object.assign(c, VQPhys.fields(physUi.get(), { name: ctx.biz.name, email: ctx.biz.email, address: ctx.biz.address, phone: ctx.biz.phone }, c.title));
         await vcontract.share(ctx, id, c);
-        await cref.update({ status: 'Shared', sharedAt: vyro.stamp(), updatedAt: vyro.stamp() });
+        await cref.update({ status: 'Shared', signBy: c.signBy, physicalRequired: c.physicalRequired, physicalMethods: c.physicalMethods, physicalMessage: c.physicalMessage, sharedAt: vyro.stamp(), updatedAt: vyro.stamp() });
         c.status = 'Shared'; paint();
         hmsg('Shared. The customer can open it from their portal.');
       } catch (e) { hmsg(vyro.friendly(e), 'err'); }
@@ -211,8 +223,10 @@
       var d = $('signedOn').value;
       if (!d) { $('sgMsg').textContent = 'Pick the date first.'; $('sgMsg').className = 'note err'; return; }
       try {
-        await cref.update({ status: 'Signed', signedOn: d, autoInvoice: true, updatedAt: vyro.stamp() }); c.status = 'Signed'; c.signedOn = d; c.autoInvoice = true; paint();
-        var fr = null; try { fr = await vflow.afterSigned(ctx, id); } catch (fe) { fr = null; }
+        var was = c.status === 'Signed';
+        await cref.update({ status: 'Signed', signedOn: c.signedOn || d, physicalReceivedOn: d, autoInvoice: true, updatedAt: vyro.stamp() }); c.status = 'Signed'; c.signedOn = c.signedOn || d; c.physicalReceivedOn = d; c.autoInvoice = true; paint(); paintNotices();
+        try { await vyro.db.collection('portals').doc(c.jobId).collection('documents').doc(id).update({ physicalReceivedOn: d, physicalReceivedAt: vyro.stamp() }); } catch (pe) { /* portal copy optional */ }
+        var fr = null; if (!was) { try { fr = await vflow.afterSigned(ctx, id); } catch (fe) { fr = null; } }
         $('sgMsg').textContent = fr && fr.invoice ? 'Marked signed. The dates are recorded and draft invoice ' + fr.invoice.number + ' was created (see Invoices).' : 'Marked signed. The date is recorded.'; $('sgMsg').className = 'note';
       }
       catch (e) { $('sgMsg').textContent = vyro.friendly(e); $('sgMsg').className = 'note err'; }

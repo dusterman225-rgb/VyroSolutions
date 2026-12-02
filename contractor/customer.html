@@ -203,13 +203,19 @@
       var cons = cs.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).filter(function (c2) { return jobIds[c2.jobId] || c2.customerId === id; });
       cons.sort(function (a, b) { return (b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0) - (a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0); });
       $('conNone').textContent = cons.length ? '' : 'No contracts for this customer yet.';
+      // A contract the customer already e-signed counts as signed here even if you have not opened it yet.
+      await Promise.all(cons.filter(function (c4) { return c4.status === 'Shared' && c4.jobId; }).map(async function (c4) {
+        try { var pd = await vyro.db.collection('portals').doc(c4.jobId).collection('documents').doc(c4.id).get(); if (pd.exists && pd.data().sig) { c4.status = 'Signed'; c4.signedOn = c4.signedOn || 'e-signed'; } } catch (e) { /* portal may be gone */ }
+      }));
       cons.forEach(function (c3) {
         var r = vyro.el('div', 'item'), left = vyro.el('div', 'grow');
         var top = vyro.el('b'); top.appendChild(vyro.el('span', 'pill ' + cls(c3.status || ''), c3.status || '')); top.appendChild(document.createTextNode(c3.title || 'Contract'));
         left.appendChild(top);
+        var es = c3.signedOn === 'e-signed' || !!c3.signedBy || (c3.status === 'Signed' && !c3.physicalReceivedOn && c3.signedOn !== undefined && !c3.signedOn);
+        left.appendChild(vyro.el('small', '', (es ? '\u2705 Contract e-signed' : '\u25CB Not e-signed') + '  \u00b7  ' + (c3.physicalReceivedOn ? '\u2705 Contract physically signed' : (c3.physicalRequired ? '\u25CB Physically signed copy required' : '\u25CB Not physically signed'))));
         if (c3.approvedBy) left.appendChild(vyro.el('small', '', 'Approved online by ' + c3.approvedBy));
         left.addEventListener('click', function () { location.href = 'contract.html?id=' + c3.id; });
-        r.appendChild(left); var v = vyro.el('a', 'btn ghost sm', 'View'); v.href = 'contract.html?id=' + c3.id; v.addEventListener('click', function (ev) { ev.stopPropagation(); }); r.appendChild(v); conRows.push({ el: r, urgent: soonDue(c3.deadline || c3.dueDate) && ['Signed', 'Declined', 'Draft'].indexOf(c3.status) < 0 });
+        r.appendChild(left); var v = vyro.el('a', 'btn ghost sm', 'View'); v.href = 'contract.html?id=' + c3.id; v.addEventListener('click', function (ev) { ev.stopPropagation(); }); r.appendChild(v); conRows.push({ el: r, urgent: c3.status === 'Shared' && !c3.signedOn });
       });
       fold($('cons'), 'Contracts', conRows);
     } catch (e) { $('conNone').textContent = 'Contracts could not be loaded.'; }

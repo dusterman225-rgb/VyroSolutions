@@ -95,6 +95,7 @@
     </details>
 
     <div class="card">
+      <div id="physBox"></div>
       <button class="btn" id="bSend" type="button">Send to customer portal</button>
       <button class="btn ghost" id="bDraft" type="button" style="display:none">Back to draft</button>
       <button class="btn ghost" id="bReopen" type="button" style="display:none">Reopen as draft</button>
@@ -151,6 +152,7 @@
 <script src="js/needs.js"></script>
 <script>window.VYRO_STAFF_ONLY = true;</script>
 <script src="js/auth.js"></script>
+<script src="../shared/physical.js"></script>
 <script>
   var TYPES = ['Labor', 'Materials', 'Other'];
   var DEFAULT_TERMS = 'Payment is due by the due date shown. Thank you for your business.';
@@ -171,6 +173,7 @@
     var estId = params.get('estimate') || '';
     var col = ctx.bizRef.collection('invoices');
     var canManage = ctx.role === 'owner' || ctx.role === 'supervisor';
+    var physSt = {}, physUi = null; function physRender() { physUi = VQPhys.ui(document.getElementById('physBox'), physSt); }
     var inv = null, srcEst = null, linkedTotal = 0, customers = {};
     var today = vutil.todayStr();
 
@@ -322,6 +325,7 @@
       $('discount').value = i.discountCents ? (i.discountCents / 100).toFixed(2) : '';
       $('taxPct').value = i.taxPct || '';
       $('terms').value = i.terms || ''; $('internalNotes').value = i.internalNotes || '';
+      physSt = { physicalRequired: !!i.physicalRequired, physicalMethods: i.physicalMethods || [] }; physRender();
       syncCustomerUi();
     }
 
@@ -413,6 +417,7 @@
     $('bSend').textContent = (!inv || status === 'Draft') ? 'Send to customer portal' : 'Resend to portal';
 
     // ---------- save ----------
+    physRender();
     async function save(newStatus, openSend) {
       var name = $('cname').value.trim();
       if (!name) { say('Choose a customer, or type a name.', 'err'); return; }
@@ -433,6 +438,7 @@
         terms: $('terms').value.trim(), internalNotes: $('internalNotes').value.trim(),
         status: st, updatedAt: vyro.stamp()
       };
+      Object.assign(data, VQPhys.fields(physUi.get(), { name: ctx.biz.name, email: ctx.biz.email, address: ctx.biz.address, phone: ctx.biz.phone }, 'Invoice ' + ((inv && inv.number) || '')));
       if (newStatus === 'Sent' && status !== 'Sent') data.sentAt = vyro.stamp();
       if (newStatus === 'Voided') { data.voidedAt = vyro.stamp(); vyro.audit(ctx, 'invoice voided', (inv && inv.number) || ''); }
 
