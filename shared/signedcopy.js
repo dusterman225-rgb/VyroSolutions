@@ -85,17 +85,33 @@
     }
     return doc.save();
   }
+  var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   function downloadPdf(o, btn) {
     var label = btn ? btn.textContent : ''; if (btn) { btn.disabled = true; btn.textContent = 'Making PDF...'; }
+    // iPhones only allow a new page to open during the tap itself, so open it now and fill it in when the PDF is ready.
+    var win = null; if (IOS) { try { win = window.open('', '_blank'); if (win) win.document.write('<p style="font:16px system-ui;padding:24px">Making your PDF...</p>'); } catch (e) { win = null; } }
     function done() { if (btn) { btn.disabled = false; btn.textContent = label; } }
+    function fail(m) { try { if (win) win.close(); } catch (e) { /* ignore */ } done(); alert(m); }
     loadPdfLib(function () {
       buildPdf(o).then(function (bytes) {
         var blob = new Blob([bytes], { type: 'application/pdf' }), name = (ascii(o.title || 'document').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'document') + '.pdf';
-        var u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click();
-        setTimeout(function () { try { a.remove(); } catch (e) { /* ignore */ } }, 1500); setTimeout(function () { try { URL.revokeObjectURL(u); } catch (e) { /* ignore */ } }, 60000);
+        var u = URL.createObjectURL(blob);
+        if (win) { win.location.href = u; }
+        else {
+          var a = document.createElement('a'); a.href = u; a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click();
+          setTimeout(function () { try { a.remove(); } catch (e) { /* ignore */ } }, 1500);
+        }
+        setTimeout(function () { try { URL.revokeObjectURL(u); } catch (e) { /* ignore */ } }, 300000);
         done();
-      }, function (e) { done(); alert('Could not make the PDF. Use Open in new tab instead.'); });
-    }, function () { done(); alert('Could not load the PDF tool. Check your connection and try again.'); });
+      }, function (e) { fail('Could not make the PDF: ' + (e && e.message ? e.message : e)); });
+    }, function () { fail('Could not load the PDF tool (shared/pdf-lib.min.js). Check your connection and try again.'); });
+  }
+  /* One identical Download PDF button everywhere: pass any button (or null to get a new one) and a function that returns { title, body, sig, signedAt, plain }. */
+  function attach(btn, getOpts) {
+    if (!document.getElementById('vqpdfcss')) { var st = document.createElement('style'); st.id = 'vqpdfcss'; st.textContent = '.vq-pdf{min-height:34px!important;padding:6px 16px!important;font-size:.85rem!important;width:auto!important;display:inline-block;margin:4px 8px 4px 0}'; document.head.appendChild(st); }
+    btn = btn || document.createElement('button'); btn.type = 'button'; btn.className = 'btn ghost sm vq-pdf'; btn.textContent = 'Download PDF';
+    btn.onclick = function () { downloadPdf(getOpts(), btn); };
+    return btn;
   }
   /* Fallback: the same paper as its own page in a new tab, where the browser's own Print / Share > Save as PDF always works. */
   function openTab() {
@@ -106,11 +122,9 @@
   function show(o) {
     o = o || {}; css(); var old = document.getElementById('vqsc'); if (old) old.remove();
     var sg = o.sig || {}, root = el('div'); root.id = 'vqsc';
-    var bar = el('div', 'bar'), db = el('button', '', 'Download PDF'), pb = el('button', 'g', 'Print'), cb = el('button', 'g', 'Close'); pb.type = cb.type = db.type = 'button';
-    db.onclick = function () { downloadPdf(o, db); };
-    pb.onclick = function () { document.body.style.overflow = ''; window.print(); };
-    var nb = el('button', 'g', 'Open in new tab'); nb.type = 'button'; nb.onclick = function () { openTab(); }; cb.onclick = function () { root.remove(); document.body.style.overflow = ''; };
-    bar.appendChild(db); bar.appendChild(pb); bar.appendChild(nb); bar.appendChild(cb); root.appendChild(bar);
+    var bar = el('div', 'bar'), db = el('button', '', 'Download PDF'), cb = el('button', 'g', 'Close'); cb.type = db.type = 'button';
+    db.onclick = function () { downloadPdf(o, db); }; cb.onclick = function () { root.remove(); document.body.style.overflow = ''; };
+    bar.appendChild(db); bar.appendChild(cb); root.appendChild(bar);
     var p = el('div', 'paper'); p.appendChild(el('h1', '', o.title || 'Signed document'));
     if (o.parties) p.appendChild(el('div', 'sm', o.parties));
     p.appendChild(el('pre', '', o.body || ''));
@@ -129,5 +143,5 @@
     }
     root.appendChild(p); document.body.appendChild(root); document.body.style.overflow = 'hidden'; root.scrollTop = 0;
   }
-  window.VQSigned = { show: show, print: function () { document.body.style.overflow = ''; window.print(); }, pdf: downloadPdf };
+  window.VQSigned = { show: show, print: function () { document.body.style.overflow = ''; window.print(); }, pdf: downloadPdf, attach: attach };
 })();
