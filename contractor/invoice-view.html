@@ -40,7 +40,7 @@
   <div class="paper" id="paper"></div>
 
   <div class="noprint">
-    <button class="btn" id="print" type="button">Download, print or save as PDF</button>
+    <button id="print" type="button">Download PDF</button>
     <div class="note">Tap the button, then choose "Save as PDF" to download this invoice. You can email the file yourself if you like. The customer already sees it in their portal once you send it.</div>
     <a class="back" id="back" href="invoices.html">Back to invoice</a>
     <div class="note err" id="err"></div>
@@ -54,6 +54,7 @@
 <script src="js/util.js"></script>
 <script src="js/compose.js"></script>
 <script>window.VYRO_STAFF_ONLY = true;</script>
+<script src="../shared/signedcopy.js"></script>
 <script src="js/auth.js"></script>
 <script>
   var $ = function (id) { return document.getElementById(id); };
@@ -120,7 +121,7 @@
 
     if (e.terms) { p.appendChild(h('h3', '', 'Terms')); p.appendChild(h('div', 'muted', e.terms)); }
 
-    $('print').addEventListener('click', function () { window.print(); });
+    VQSigned.attach($('print'), function () { return { title: 'Invoice ' + (e.number || ''), body: p.innerText, plain: true }; });
 
   });
 </script>

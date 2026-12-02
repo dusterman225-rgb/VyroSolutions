@@ -48,7 +48,7 @@
     <h2>Send to the customer</h2>
     <button class="btn" id="bShare" type="button">Share in customer's portal</button>
     <button class="btn ghost" id="bUnshare" type="button" style="display:none">Stop sharing</button>
-    <button class="btn ghost" id="bPrint" type="button">Preview and print</button>
+    <button id="bPrint" type="button">Download PDF</button>
     <details class="more"><summary>How signing works</summary><div class="in"><div class="note">The customer opens it in their portal, prints and signs it, and returns it to you. Vyqil does not collect signatures online. Keep the signed original and give them a copy.</div></div></details>
     <div class="note" id="shMsg"></div>
   </div>
@@ -76,6 +76,7 @@
 <script src="js/util.js"></script>
 <script src="js/compose.js"></script>
 <script src="js/flow.js"></script>
+<script src="../shared/signedcopy.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/states.js"></script>
 <script>window.vstates = window.vstates || { fill: function () {}, fromAddress: function () { return ''; }, name: function (c) { return c || ''; }, code: function (c) { return c || ''; } };</script>
@@ -204,10 +205,7 @@
       catch (e) { hmsg(vyro.friendly(e), 'err'); }
     });
 
-    $('bPrint').addEventListener('click', function () {
-      $('paper').textContent = $('body').value; $('paper').style.display = 'block';
-      $('paper').scrollIntoView(); setTimeout(function () { window.print(); }, 250);
-    });
+    VQSigned.attach($('bPrint'), function () { return { title: c.title || 'Contract', body: $('body').value, sig: c.sig || null, signedAt: c.signedAt || null, plain: !c.sig }; });
 
     $('bSigned').addEventListener('click', async function () {
       var d = $('signedOn').value;

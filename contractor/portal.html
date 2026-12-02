@@ -94,6 +94,7 @@
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
 <script src="../shared/firebase-config.js"></script>
+<script src="../shared/signedcopy.js"></script>
 <script src="js/util.js"></script>
 <script>
   firebase.initializeApp(window.VYRO_FIREBASE_CONFIG);
@@ -181,6 +182,7 @@
     var dt = document.createElement('details'); dt.className = 'sec';
     var sm = document.createElement('summary'); sm.appendChild(document.createTextNode(label)); var sl = document.createElement('small'); sl.textContent = rest.length + (rest.length === 1 ? ' item' : ' items'); sm.appendChild(sl); dt.appendChild(sm);
     var inn = document.createElement('div'); inn.className = 'in'; rest.forEach(function (n) { inn.appendChild(n); }); dt.appendChild(inn); box.appendChild(dt);
+    if (rest.some(function (n) { return n.classList.contains('neon'); })) dt.classList.add('neon');
   }
     var invRows = [], estRows = [], conRows = [];
     function isNew(o, key) { return !seenMap[key]; }
@@ -217,13 +219,12 @@
           return L.join('\n');
         }
         function openInv(after) {
-          seenMark(id, 'i_' + i.id); row.classList.remove('neon');
+          seenMark(id, 'i_' + i.id); row.classList.remove('neon'); document.querySelectorAll('details.sec.neon').forEach(function (dt) { if (!dt.querySelector('.item.neon')) dt.classList.remove('neon'); });
           var go = function () { VQSigned.show({ title: 'Invoice ' + (i.number || ''), body: invText(), plain: true }); if (after) setTimeout(after, 250); };
           if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); }
         }
         vb.addEventListener('click', function () { openInv(); });
-        var pb = h('button', 'btn ghost sm', 'Download PDF'); pb.type = 'button'; pb.style.marginLeft = '8px';
-        pb.addEventListener('click', function () { var o = { title: 'Invoice ' + (i.number || ''), body: invText(), plain: true }; var go = function () { VQSigned.pdf(o, pb); }; if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); } });
+        var pb = VQSigned.attach(null, function () { return { title: 'Invoice ' + (i.number || ''), body: invText(), plain: true }; });
         row.appendChild(vb); row.appendChild(pb);
         invRows.push({ el: row, urgent: soonDue(i.dueDate) && ['Paid', 'Voided'].indexOf(i.status) < 0 });
       });
@@ -238,7 +239,9 @@
           var x = d.data(), row = h('div', 'item'), left = h('div', 'grow');
           left.appendChild(h('b', '', x.title || 'Document'));
           if (isNew(x, 'd_' + d.id)) row.classList.add('neon');
-          var st = 'Tap to read and print';
+          var st = 'Tap to read';
+          if (x.needsSignature && !x.sig) { st = 'Needs your signature: tap to read and sign'; row.classList.add('neon'); }
+          else if (x.sig) st = 'Signed by you';
           if (x.needsApproval) {
             if (x.approvedAt) st = 'Approved by you';
             else if (x.response === 'declined') st = 'You declined this';

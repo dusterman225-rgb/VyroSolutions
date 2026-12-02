@@ -40,7 +40,7 @@
   <div class="paper" id="paper" style="display:none"></div>
 
   <div class="noprint" id="actions" style="display:none">
-    <button class="btn" id="print" type="button">Print or save as PDF</button>
+    <button id="print" type="button">Download PDF</button>
     <button class="btn ghost" id="copy" type="button">Copy as text</button>
     <button class="btn ghost" id="csv" type="button">Download spreadsheet (CSV)</button>
     <div class="note" id="dMsg"></div>
@@ -54,6 +54,7 @@
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
 <script src="../shared/firebase-config.js"></script>
 <script src="js/util.js"></script>
+<script src="../shared/signedcopy.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/finance.js"></script>
 <script>
@@ -135,7 +136,7 @@
     var note = h('div', 'small', 'This is a bookkeeping summary prepared from records entered in Vyqil, on a cash basis. It is not tax advice and it is not a filed return. Schedule C line references are suggestions for sole proprietors and single-member LLCs only, so other business types report differently. Review everything with a qualified tax professional before filing.');
     note.style.marginTop = '24px'; p.appendChild(note);
 
-    $('print').addEventListener('click', function () { window.print(); });
+    VQSigned.attach($('print'), function () { return { title: 'Finances report', body: $('paper').innerText, plain: true }; });
     $('csv').addEventListener('click', function () { vfin.download('vyro-ledger-' + m.range.key + '.csv', vfin.csv(m)); });
     $('copy').addEventListener('click', async function () {
       try { await vfin.copy(vfin.textSummary(b, m)); $('dMsg').textContent = 'Copied. Paste it into an email or document.'; $('dMsg').className = 'note ok'; }
