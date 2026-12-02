@@ -349,7 +349,7 @@
             $('cname').value = srcEst.customerName || ''; $('cemail').value = srcEst.customerEmail || '';
             $('cphone').value = srcEst.customerPhone || ''; $('caddr').value = srcEst.address || '';
             $('title').value = srcEst.title || '';
-            $('btype').value = linkedTotal > 0 ? 'balance' : (srcEst.depositPct ? 'deposit' : 'full');
+            $('btype').value = linkedTotal > 0 ? 'balance' : ((srcEst.depositPct && !params.get('full')) ? 'deposit' : 'full');
             var mPct = parseInt(params.get('pct'), 10), mLabel = (params.get('label') || '').slice(0, 40);
             if (mPct > 0 && mPct <= 100 && mLabel) {
               milestone = mLabel;

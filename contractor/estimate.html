@@ -84,6 +84,7 @@
       <button class="btn ghost" id="bReopen" type="button" style="display:none">Reopen as draft</button>
       <a class="btn ghost" id="bView" href="#" style="display:none">View, print or download</a>
       <a class="btn ghost" id="bInvoice" href="#" style="display:none">Open job</a>
+      <a class="btn" id="bMkInv" href="#" style="display:none">Create Invoice From Estimate</a>
       <button class="link" id="save" type="submit">Save without sending</button>
       <button class="link" id="bVoid" type="button" style="display:none;color:#ff8a8a">Void estimate</button>
       <button class="link" id="bDel" type="button" style="display:none;color:#ff8a8a">Delete estimate</button>
@@ -363,7 +364,7 @@
     }
     if (est) {
       $('bView').style.display = 'block'; $('bView').href = 'estimate-view.html?id=' + est.id;
-      if (status !== 'Voided') $('bVoid').style.display = 'block';
+      if (status !== 'Voided') { $('bVoid').style.display = 'block'; $('bMkInv').style.display = 'block'; $('bMkInv').href = 'invoice.html?estimate=' + encodeURIComponent(est.id) + '&full=1'; }
       if (canDelete) $('bDel').style.display = 'block';
     }
     if (status === 'Approved') { $('bInvoice').style.display = 'block'; $('bInvoice').href = 'job.html?id=' + est.id; }
