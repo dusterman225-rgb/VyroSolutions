@@ -1,0 +1,127 @@
+/* Contracts, quotes and signed invoices for the engine apps (Realtor, Photo, Events, Services).
+   Same idea as Vyqil Contractor: the owner shares a document to the customer's portal, the customer e-signs (or approves) it there,
+   and the owner can require a physically signed copy (email / postal service / hand delivery) and records when it arrives.
+   Documents live at custPortals/{portalId}/docs/{recordId}. */
+(function () {
+  var A = window.VQ_APP, Q = window.Q;
+  if (!A || !Q || !A.kinds || !A.portal || !window.VQPhys) return;
+  var K = A.kinds, CK = A.portal.kind, el = Q.u.el, U = Q.u;
+  var TITLES = { realtor: 'Client representation agreement', photo: 'Photography services agreement', events: 'Event planning agreement', services: 'Service agreement' };
+  var TITLE = TITLES[A.id] || 'Service agreement';
+  var SCOPE = { realtor: 'Representation of the Client in buying, selling or leasing real estate', photo: 'Photography services, delivery of edited images and usage rights', events: 'Planning and coordination of the event', services: 'The services described below' }[A.id] || 'The services described below';
+
+  function biz() { var p = (Q.S.biz && Q.S.biz.profile) || {}; return { name: (Q.S.biz && Q.S.biz.name) || '', email: p.email, address: p.address, phone: p.phone }; }
+  function plus(n) { return U.addDays(U.today(), n); }
+  function template() {
+    return [TITLE.toUpperCase(), '', 'This agreement is between [BUSINESS NAME] ("we") and [CUSTOMER NAME] ("you").', '',
+      '1. WORK. ' + SCOPE + ': [describe exactly what is included].',
+      '2. PRICE. [Total price and what it covers].',
+      '3. PAYMENT. [Deposit amount and due date]. [Balance and due date]. Late payments may be charged [late fee].',
+      '4. SCHEDULE. [Start date, key dates and deadlines].',
+      '5. CHANGES. Changes to the work or price must be agreed in writing by both of us.',
+      '6. CANCELLATION. [Cancellation and refund terms].',
+      '7. ENTIRE AGREEMENT. This is the whole agreement. It is governed by the laws of [State].', '',
+      'Signed electronically by both parties.'].join('\n');
+  }
+  function sha(txt) { return crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(txt || ''))).then(function (d) { return Array.prototype.map.call(new Uint8Array(d), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }); }
+  function custOf(r) { var id = r[CK] || r.customer || r.client; return id ? Q.get(id) : null; }
+  function physState(r) { var m = []; if (r.physEmail) m.push('email'); if (r.physMail) m.push('mail'); if (r.physHand) m.push('hand'); return { physicalRequired: !!r.physReq, physicalMethods: m }; }
+  function physFields(kind) {
+    var d = 'Physically signed copy';
+    return [{ k: 'physReq', l: 'Must submit physically signed copy', t: 'check', drop: d }, { k: 'physEmail', l: 'Send via email', t: 'check', drop: d }, { k: 'physMail', l: 'Send via postal service', t: 'check', drop: d }, { k: 'physHand', l: 'Physically deliver to us', t: 'check', drop: d }];
+  }
+  function ref(c, id) { return Q.db.collection('custPortals').doc(c.portalId).collection('docs').doc(id); }
+  function plain(kind, r) {
+    var kd = K[kind], L = [kd.label.toUpperCase(), '', Q.tools.letterhead(), '', kd.title(r)];
+    var s = kd.sub ? kd.sub(r) : ''; if (s) L.push(s); var a = kd.amount ? kd.amount(r) : ''; if (a) L.push('Amount: ' + U.money(a));
+    if (r.details) L.push('', r.details); if (r.notes) L.push('', r.notes);
+    if (kind === 'invoice') L.push('', 'By signing, I confirm I received and agree to this invoice.');
+    return L.filter(function (x) { return x !== undefined && x !== null; }).join('\n');
+  }
+  function notices(kind, r) {
+    var n = kind === 'contract' ? ['Contract e-signed', 'Contract physically signed'] : [kind === 'quote' ? 'Quote approved online' : 'Invoice e-signed', kind === 'quote' ? 'Quote physically signed' : 'Invoice physically signed'];
+    var done = kind === 'quote' ? !!r.approvedBy : !!r.esignedBy;
+    return (done ? '✅ ' + n[0] : '○ Not ' + n[0].toLowerCase().replace('contract ', '').replace('quote ', '').replace('invoice ', '') + ' yet') + '  ·  ' + (r.physicalReceivedOn ? '✅ ' + n[1] : '○ ' + (r.physReq ? 'Physical copy required' : 'Not physically signed'));
+  }
+  async function share(kind, r) {
+    var c = custOf(r);
+    if (!c) { Q.toast('Choose the customer on this ' + K[kind].label.toLowerCase() + ' first.'); return; }
+    if (!c.portalId) { Q.toast('Invite ' + (c.name || 'the customer') + ' to the portal first, so they can see it there.'); return; }
+    if (r.esignedBy && !confirm('This is already signed. Sharing again replaces it and removes the signature. Continue?')) return;
+    var body = kind === 'contract' ? String(r.body || '').replace(/\[BUSINESS NAME\]/g, biz().name || '[BUSINESS NAME]').replace(/\[CUSTOMER NAME\]/g, c.name || '[CUSTOMER NAME]') : plain(kind, r);
+    var left = (body.match(/\[[A-Za-z][^\]]*\]/g) || []).length;
+    if (kind === 'contract' && left && !confirm(left + ' [BRACKET] item' + (left === 1 ? ' is' : 's are') + ' still unfinished. Share anyway?')) return;
+    var title = kind === 'contract' ? (r.title || TITLE) : K[kind].label + ' ' + (r.number || r.prospect || '');
+    var signBy = kind === 'contract' ? (r.signBy || plus(5)) : (r.due || r.date || '');
+    try {
+      var h = await sha(body);
+      await ref(c, r.id).set(Object.assign(VQPhys.fields(physState(r), biz(), title), {
+        kind: kind, title: String(title).slice(0, 160), body: body.slice(0, 39000), bodyHash: h, bizName: biz().name || '', sharedAt: Q.FV.serverTimestamp(),
+        needsSignature: kind !== 'quote', needsApproval: kind === 'quote', signBy: signBy, physicalReceivedOn: ''
+      }));
+      var up = { docShared: true, esignedBy: '', esignedAt: '', approvedBy: '', physicalReceivedOn: '' };
+      if (kind === 'contract') { up.status = 'Shared'; up.signBy = signBy; } else if (kind === 'quote') up.status = 'Sent';
+      await Q.tools.upd(r.id, up); Q.toast('Shared. ' + (c.name || 'The customer') + ' can open it in their portal.');
+    } catch (e) { Q.toast('Could not share: ' + Q.friendly(e)); }
+  }
+  async function check(kind, r, quiet) {
+    var c = custOf(r); if (!c || !c.portalId || !r.docShared) { if (!quiet) Q.toast('Share it first.'); return null; }
+    try {
+      var s = await ref(c, r.id).get(); if (!s.exists) { if (!quiet) Q.toast('It is no longer in their portal.'); return null; }
+      var d = s.data(), up = {}, when = d.signedAt && d.signedAt.toDate ? d.signedAt.toDate().toLocaleDateString() : '';
+      if (d.sig && !r.esignedBy) { up.esignedBy = d.sig.name; up.esignedAt = when; if (kind === 'contract') up.status = 'Signed'; }
+      if (d.approvedAt && !r.approvedBy) { up.approvedBy = d.approvedBy || 'customer'; up.status = 'Accepted'; }
+      if (d.response === 'declined' && r.status !== 'Declined') up.status = 'Declined';
+      if (Object.keys(up).length) { await Q.tools.upd(r.id, up); Object.assign(r, up); }
+      return d;
+    } catch (e) { if (!quiet) Q.toast(Q.friendly(e)); return null; }
+  }
+  function statusModal(kind, r) {
+    check(kind, r).then(function (d) {
+      if (!d) return;
+      Q.modal(function (s, close) {
+        s.appendChild(el('h3', '', d.title || K[kind].label)); var nt = el('div'); s.appendChild(nt);
+        var n = { esigned: !!d.sig || !!r.approvedBy, esignedBy: (d.sig && d.sig.name) || d.approvedBy, esignedAt: d.signedAt && d.signedAt.toDate ? d.signedAt.toDate().toLocaleDateString() : (d.approvedAt && d.approvedAt.toDate ? d.approvedAt.toDate().toLocaleDateString() : ''), physical: !!d.physicalReceivedOn, physicalAt: d.physicalReceivedOn, required: !!d.physicalRequired };
+        VQPhys.notices(nt, n);
+        if (d.response === 'revise' || d.response === 'declined') s.appendChild(el('p', 'hint', (d.response === 'declined' ? 'Declined' : 'Asked for changes') + ': ' + (d.responseReason || '')));
+        var b = el('div', 'btns'); s.appendChild(b);
+        if (d.sig) { var vb = el('button', 'btn', 'View signed copy'); vb.type = 'button'; vb.onclick = function () { VQSigned.show({ title: d.title, body: d.body, sig: d.sig, signedAt: d.signedAt }); }; b.appendChild(vb); }
+        var x = el('button', 'btn ghost', 'Close'); x.type = 'button'; x.onclick = close; b.appendChild(x);
+      });
+    });
+  }
+  async function gotPhysical(kind, r) {
+    var c = custOf(r); if (!c || !c.portalId) return; var ds = U.today();
+    try { await ref(c, r.id).update({ physicalReceivedOn: ds, physicalReceivedAt: Q.FV.serverTimestamp() }); await Q.tools.upd(r.id, { physicalReceivedOn: ds }); r.physicalReceivedOn = ds; Q.toast('Recorded. The customer can see it was received.'); } catch (e) { Q.toast(Q.friendly(e)); }
+  }
+  function addActions(kind, shareLabel) {
+    var kd = K[kind]; if (!kd) return; kd.actions = kd.actions || [];
+    kd.actions.unshift({ l: shareLabel, run: function (r) { return share(kind, r); } },
+      { l: 'Check signature status', show: function (r) { return !!r.docShared; }, run: function (r) { statusModal(kind, r); } },
+      { l: 'Mark physically signed copy received', show: function (r) { return !!(r.docShared && r.physReq && !r.physicalReceivedOn); }, run: function (r) { gotPhysical(kind, r); } });
+    var os = kd.sub; if (kind !== 'contract') kd.sub = function (r) { var b = os ? os(r) : ''; return r.docShared ? [b, notices(kind, r)].filter(Boolean).join(' · ') : b; };
+    if (kind !== 'contract') { var have = kd.fields.some(function (f) { return f.k === 'physReq'; }); if (!have) physFields().forEach(function (f) { kd.fields.push(f); }); }
+  }
+
+  // ---- the Contract kind ----
+  K.contract = { label: 'Contract', plural: 'Contracts', icon: '✍️', stage: 'status', closed: function (r) { return r.status === 'Signed'; }, sort: function (a, b) { return (b.createdAt && b.createdAt.seconds || 0) - (a.createdAt && a.createdAt.seconds || 0); },
+    fields: [{ k: 'customer', l: 'Customer', t: 'link', to: CK, req: 1 }, { k: 'title', l: 'Contract title', t: 'text', req: 1, d: TITLE },
+      { k: 'status', l: 'Status', t: 'select', o: ['Draft', 'Shared', 'Signed'], req: 1, d: 'Draft' },
+      { k: 'signBy', l: 'Customer must sign by (red border in their portal until signed)', t: 'date', d: function () { return plus(5); } },
+      { k: 'body', l: 'Contract text (fill in every [BRACKET])', t: 'area', d: template }].concat(physFields()),
+    title: function (r) { return (r.title || TITLE) + (custOf(r) ? ' · ' + (custOf(r).name || '') : ''); }, sub: function (r) { return notices('contract', r); },
+    actions: [{ l: 'Download PDF', run: function (r) { var go = function () { VQSigned.pdf({ title: r.title || TITLE, body: r.body || '', plain: true }); }; if (window.VQSigned) go(); else { var s = document.createElement('script'); s.src = '../shared/signedcopy.js'; s.onload = go; document.head.appendChild(s); } } }] };
+  addActions('contract', 'Share for signing');
+  K.contract.addMenu = ['contract', CK];
+  addActions('quote', 'Send to customer portal for approval');
+  addActions('invoice', 'Send to customer portal to sign');
+
+  // ---- menu entry ----
+  var oldMenu = A.menu;
+  A.menu = function () { var m = oldMenu ? oldMenu() : []; try { if (m[0] && m[0].items && !JSON.stringify(m).match(/'?tab"?:"contract"/)) m[0].items.push({ l: 'Contracts', tab: 'contract' }); } catch (e) { /* ignore */ } return m; };
+
+  // ---- keep notices fresh: look once at everything already shared ----
+  Q.onStart.push(function () {
+    setTimeout(function () { ['contract', 'quote', 'invoice'].forEach(function (k) { if (!K[k]) return; Q.byKind(k).filter(function (r) { return r.docShared && !r.esignedBy && !r.approvedBy; }).slice(0, 15).forEach(function (r) { check(k, r, true); }); }); }, 5000);
+  });
+})();

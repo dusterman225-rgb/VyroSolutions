@@ -182,7 +182,60 @@
         });
         foldList(invHold, 'Invoices', invRows);
       }
+      docsSection(c, p, u);
       return c;
+    }
+    // Contracts, quotes and invoices the business shared for signing or approval.
+    function docsSection(c, p, u) {
+      var hold = el('div'); c.appendChild(hold);
+      function load() {
+        db.collection('custPortals').doc(p.id).collection('docs').get().then(function (sn) {
+          hold.textContent = ''; if (sn.empty) return;
+          hold.appendChild(el('h2', '', 'Documents to sign or approve')); var list = el('div'), rows = [], seen = seenGet(p.id); hold.appendChild(list);
+          sn.docs.forEach(function (d) {
+            var x = d.data(); x.id = d.id; var key = 'x_' + d.id + '_' + ((x.sharedAt && x.sharedAt.seconds) || 0);
+            var signNeeded = !!x.needsSignature && !x.sig, apprNeeded = !!x.needsApproval && !x.approvedAt && x.response !== 'declined', needs = signNeeded || apprNeeded;
+            var wrap = el('div'), row = el('div', 'row' + (!seen[key] ? ' vqneon' : '')), m = el('div', 'm'); m.appendChild(el('b', '', x.title || 'Document'));
+            var st = signNeeded ? 'Needs your signature' + (x.signBy ? ' by ' + x.signBy : '') + (x.signBy && soonDue(x.signBy) && new Date(x.signBy + 'T23:59:59') < new Date() ? ' (past due)' : '')
+              : x.sig ? 'Signed by you' : x.approvedAt ? 'Approved by you' : x.response === 'declined' ? 'You declined this' : x.response === 'revise' ? 'You asked for changes' : apprNeeded ? 'Needs your answer: approve, ask for changes or decline' : 'Tap to read';
+            if (x.physicalRequired && !x.physicalReceivedOn) st += ' \u00b7 Physically signed copy required';
+            m.appendChild(el('span', '', st)); row.appendChild(m); row.style.cursor = 'pointer'; wrap.appendChild(row);
+            var panel = el('div'); panel.style.cssText = 'display:none;padding:10px 4px'; wrap.appendChild(panel); var built = false;
+            row.addEventListener('click', function () {
+              seenMark(p.id, key); row.classList.remove('vqneon'); refreshNeon();
+              panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; if (built) return; built = true;
+              var pn = el('div'); pn.innerHTML = window.VQPhys ? VQPhys.customerHTML(x) : ''; panel.appendChild(pn);
+              var body = el('pre', 'hint'); body.style.cssText = 'white-space:pre-wrap;word-break:break-word;font-family:inherit;max-height:320px;overflow:auto;margin:8px 0'; body.textContent = x.body || ''; panel.appendChild(body);
+              var br = el('div', 'btns'); panel.appendChild(br); var pdf = el('button', 'btn ghost sm', 'Download PDF'); pdf.type = 'button'; br.appendChild(pdf);
+              loadSC(function () { VQSigned.attach(pdf, function () { return { title: x.title || 'Document', body: x.body, sig: x.sig || null, signedAt: x.signedAt || null, plain: !x.sig }; }); });
+              var dref = db.collection('custPortals').doc(p.id).collection('docs').doc(d.id), msg = el('div', 'note err');
+              if (signNeeded && window.VQSign) {
+                var c1 = el('label', 'row'), i1 = el('input'); i1.type = 'checkbox'; c1.appendChild(i1); c1.appendChild(el('span', '', ' I have read this and I agree to it.'));
+                var c2 = el('label', 'row'), i2 = el('input'); i2.type = 'checkbox'; c2.appendChild(i2); c2.appendChild(el('span', '', ' I agree to the Vyqil Electronic Signature Disclosure (see /esign.html) and consent to use electronic records and signatures.'));
+                var ni = el('input'); ni.maxLength = 120; ni.autocomplete = 'name'; var sh = el('div'), sb = el('button', 'btn', 'Sign and Agree'); sb.type = 'button';
+                panel.appendChild(c1); panel.appendChild(c2); field(panel, 'Type your full name', ni); field(panel, 'Draw your signature', sh); panel.appendChild(sb); panel.appendChild(msg); var pd = VQSign.pad(sh);
+                sb.onclick = function () {
+                  if (!i1.checked || !i2.checked) { msg.textContent = 'Please tick both boxes.'; return; } if (ni.value.trim().length < 2) { msg.textContent = 'Please type your full name.'; return; } if (pd.empty()) { msg.textContent = 'Please draw your signature.'; return; }
+                  sb.disabled = true; msg.textContent = '';
+                  VQSign.hash(x.body || '').then(function (h) { var sg = VQSign.record({ name: ni.value.trim(), email: String(u.email).toLowerCase(), drawn: pd.png(), docHash: h }); return dref.update({ sig: sg, signedAt: FV.serverTimestamp() }); })
+                    .then(function () { load(); }, function () { sb.disabled = false; msg.textContent = 'Sorry, this could not be signed right now. Ask the business for a paper copy.'; });
+                };
+              }
+              if (apprNeeded) {
+                var who = String(p.custName || u.email).slice(0, 80), ok = el('button', 'btn', 'Approve'), ch = el('button', 'btn ghost', 'Ask for changes'), no = el('button', 'btn ghost', 'Decline'); ok.type = ch.type = no.type = 'button';
+                var rb = el('div', 'btns'); [ok, ch, no].forEach(function (b) { rb.appendChild(b); }); panel.appendChild(rb); panel.appendChild(msg);
+                ok.onclick = function () { ok.disabled = true; dref.update({ approvedBy: who, approvedAt: FV.serverTimestamp() }).then(load, function () { ok.disabled = false; msg.textContent = 'Could not save your answer. Try again.'; }); };
+                function reply(kind) { var why = prompt(kind === 'declined' ? 'Why are you declining? (a few words)' : 'What would you like changed?'); if (why === null) return; why = why.trim(); if (why.length < 3) { msg.textContent = 'Please add a few words.'; return; }
+                  dref.update({ response: kind, responseReason: why.slice(0, 1000), respondedBy: who, respondedAt: FV.serverTimestamp() }).then(load, function () { msg.textContent = 'Could not save your answer. Try again.'; }); }
+                ch.onclick = function () { reply('revise'); }; no.onclick = function () { reply('declined'); };
+              }
+            });
+            rows.push({ el: wrap, urgent: needs && (signNeeded || soonDue(x.signBy)) });
+          });
+          foldList(list, 'Documents', rows);
+        }, function () { /* no documents or no access */ });
+      }
+      load();
     }
     function requestForm(parent, p, pg, u) {
       parent.className = 'portal-form-open'; parent.textContent = ''; var pick = null; var f = el('div'); parent.appendChild(f);
