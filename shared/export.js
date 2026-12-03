@@ -3,7 +3,7 @@
 (function () {
   var NAMES = ['members', 'customers', 'leads', 'estimates', 'invoices', 'jobs', 'expenses', 'subs', 'recurring', 'contracts', 'documents', 'templates',
     'timelog', 'messages', 'updates', 'tasks', 'orders', 'menu', 'tables', 'supply', 'closes', 'coupons', 'waste', 'shifts', 'schedule', 'swaps', 'overtime',
-    'products', 'vendors', 'purchases', 'stockLog', 'reservations', 'events', 'payRequests', 'settings', 'audit'];
+    'products', 'vendors', 'purchases', 'stockLog', 'reservations', 'events', 'payRequests', 'settings', 'audit', 'spots', 'spotVisits'];
 
   function plain(v) {
     if (v == null) return v;
