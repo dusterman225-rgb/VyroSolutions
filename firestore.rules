@@ -1030,6 +1030,38 @@ service cloud.firestore {
       allow create: if isOwnerLevel(request.resource.data.bizId) && validCustPortal();
       allow update: if isOwnerLevel(resource.data.bizId) && request.resource.data.bizId == resource.data.bizId && validCustPortal();
       allow delete: if isOwnerLevel(resource.data.bizId);
+
+      // Contracts, quotes and invoices the business shares for signing or approval. The business writes them; the customer may sign or answer once.
+      match /docs/{dd} {
+        allow read: if signedIn() && (isPortalCustomer(get(/databases/$(database)/documents/custPortals/$(p)).data.custEmail) || isMember(get(/databases/$(database)/documents/custPortals/$(p)).data.bizId));
+        allow create, update: if isOwnerLevel(get(/databases/$(database)/documents/custPortals/$(p)).data.bizId)
+          && request.resource.data.body is string && request.resource.data.body.size() <= 40000;
+        allow delete: if isOwnerLevel(get(/databases/$(database)/documents/custPortals/$(p)).data.bizId);
+        allow update: if signedIn() && isPortalCustomer(get(/databases/$(database)/documents/custPortals/$(p)).data.custEmail)
+          && resource.data.get('needsSignature', false) == true
+          && resource.data.get('sig', null) == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sig', 'signedAt'])
+          && request.resource.data.sig is map
+          && request.resource.data.sig.keys().hasOnly(['name', 'email', 'drawn', 'consent', 'docHash', 'tz', 'ua', 'clientTime'])
+          && request.resource.data.sig.name is string && request.resource.data.sig.name.size() >= 2 && request.resource.data.sig.name.size() <= 120
+          && request.resource.data.sig.get('drawn', '').size() <= 40000
+          && request.resource.data.signedAt == request.time;
+        allow update: if signedIn() && isPortalCustomer(get(/databases/$(database)/documents/custPortals/$(p)).data.custEmail)
+          && resource.data.get('needsApproval', false) == true
+          && resource.data.get('approvedAt', null) == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvedBy', 'approvedAt'])
+          && request.resource.data.approvedBy is string
+          && request.resource.data.approvedBy.size() >= 2 && request.resource.data.approvedBy.size() <= 80
+          && request.resource.data.approvedAt == request.time;
+        allow update: if signedIn() && isPortalCustomer(get(/databases/$(database)/documents/custPortals/$(p)).data.custEmail)
+          && resource.data.get('needsApproval', false) == true
+          && resource.data.get('approvedAt', null) == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['response', 'responseReason', 'respondedBy', 'respondedAt'])
+          && request.resource.data.response in ['revise', 'declined']
+          && request.resource.data.responseReason is string && request.resource.data.responseReason.size() >= 3 && request.resource.data.responseReason.size() <= 1000
+          && request.resource.data.respondedBy is string && request.resource.data.respondedBy.size() >= 2 && request.resource.data.respondedBy.size() <= 80
+          && request.resource.data.respondedAt == request.time;
+      }
     }
     // One document per request. The long random id is the key for someone without an account: whoever has the link can see and answer their own request.
     function bookPage(b) { return get(/databases/$(database)/documents/bookingPages/$(b)).data; }
