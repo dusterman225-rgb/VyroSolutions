@@ -94,6 +94,7 @@
       </div>
     </details>
 
+    <div class="card" id="sigCard" style="display:none"><h2>Signatures</h2><div id="ntc"></div><button class="btn ghost" id="bPhysGot" type="button" style="display:none">Mark physically signed copy received</button></div>
     <div class="card">
       <div id="physBox"></div>
       <button class="btn" id="bSend" type="button">Send to customer portal</button>
@@ -418,6 +419,17 @@
 
     // ---------- save ----------
     physRender();
+    // Signature notices: e-signed (from the customer's portal) and physically signed (you mark it received).
+    (async function () {
+      if (!inv || !inv.estimateId || inv.status === 'Draft') return;
+      try {
+        var pr = vyro.db.collection('portals').doc(inv.estimateId).collection('documents').doc('inv_' + inv.id), ps = await pr.get(); if (!ps.exists) return;
+        var pd = ps.data(); $('sigCard').style.display = 'block';
+        function np() { VQPhys.notices($('ntc'), { esigned: !!pd.sig, esignedBy: pd.sig && pd.sig.name, esignedAt: pd.signedAt && pd.signedAt.toDate ? pd.signedAt.toDate().toLocaleDateString() : '', physical: !!pd.physicalReceivedOn, physicalAt: pd.physicalReceivedOn, required: !!pd.physicalRequired }); $('bPhysGot').style.display = pd.physicalRequired && !pd.physicalReceivedOn ? 'block' : 'none'; }
+        np();
+        $('bPhysGot').addEventListener('click', async function () { var d = new Date(), ds = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); try { await pr.update({ physicalReceivedOn: ds, physicalReceivedAt: vyro.stamp() }); pd.physicalReceivedOn = ds; np(); } catch (e) { say(vyro.friendly(e), 'err'); } });
+      } catch (e) { /* not shared or no access */ }
+    })();
     async function save(newStatus, openSend) {
       var name = $('cname').value.trim();
       if (!name) { say('Choose a customer, or type a name.', 'err'); return; }
