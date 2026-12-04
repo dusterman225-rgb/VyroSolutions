@@ -85,6 +85,34 @@
     } catch (err) { return { ok: false, reason: 'error', message: String((err && err.message) || err) }; }
   }
 
+  // The customer signs an invoice the same way as a contract: a document in their portal that needs a signature.
+  function invoiceBody(ctx, i) {
+    var L = ['INVOICE ' + (i.number || ''), (ctx.biz.name || ''), ''];
+    if (i.title) L.push('Project: ' + i.title);
+    L.push('Issued: ' + (i.issueDate || '') + '   Due: ' + (i.dueDate || ''), 'Bill to: ' + (i.customerName || ''), '');
+    (i.lineItems || []).forEach(function (it) { L.push('  - ' + (it.description || '') + ' (qty ' + it.qty + ', ' + vutil.fmt(Math.round((Number(it.qty) || 0) * (Number(it.unitCents) || 0))) + ')'); });
+    L.push('', 'Subtotal: ' + vutil.fmt(i.subtotalCents || 0));
+    if (i.discountCents) L.push('Discount: -' + vutil.fmt(i.discountCents));
+    if (i.taxCents) L.push('Tax (' + (i.taxPct || 0) + '%): ' + vutil.fmt(i.taxCents));
+    L.push('TOTAL: ' + vutil.fmt(i.totalCents || 0));
+    if (i.terms) { L.push('', 'Terms:', i.terms); }
+    L.push('', 'By signing, I confirm I received and agree to this invoice.');
+    return L.join('\n');
+  }
+  async function invoiceSignDoc(ctx, jid, inv) {
+    if (!inv.id) return;
+    var ref = vyro.db.collection('portals').doc(jid).collection('documents').doc('inv_' + inv.id), cur = await ref.get();
+    if (cur.exists && cur.data().sig) return;     // already signed: never replace the signed text
+    var body = invoiceBody(ctx, inv), h = '';
+    try { h = Array.prototype.map.call(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body))), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); } catch (e) { /* optional */ }
+    await ref.set({
+      kind: 'invoice', invoiceId: inv.id, title: 'Invoice ' + (inv.number || '') + (inv.title ? ' - ' + inv.title : ''), body: body, bodyHash: h, businessName: ctx.biz.name || '',
+      sharedAt: vyro.stamp(), needsApproval: false, needsSignature: true, signBy: inv.dueDate || '',
+      physicalRequired: !!inv.physicalRequired, physicalMethods: inv.physicalMethods || [], physicalMessage: inv.physicalMessage || '', physicalReceivedOn: cur.exists ? (cur.data().physicalReceivedOn || '') : '',
+      returnMethods: Array.isArray(ctx.biz.returnMethods) ? ctx.biz.returnMethods : [], returnNote: ctx.biz.returnNote || ''
+    });
+  }
+
   // Updates the portal copy of the job and its invoices after an invoice is sent.
   async function invoiceToPortal(ctx, inv) {
     try {
@@ -96,6 +124,7 @@
       if (js.data().communityLead) return { ok: false, reason: 'community' };
       var job = js.data(); job.id = jid; job.customerEmail = job.customerEmail || email;
       var r = await vportal.ensure(ctx, jid, job);
+      if (r && r.ok) { try { await invoiceSignDoc(ctx, jid, inv); } catch (se) { /* signing copy is optional */ } }
       if (r && r.ok && window.vutil && vutil.pushNotify) vutil.pushNotify(jid, 'invoice');
       return r && r.ok ? { ok: true } : { ok: false, reason: (r && r.reason) || 'failed', message: r && r.message };
     } catch (err) { return { ok: false, reason: 'error', message: String((err && err.message) || err) }; }
