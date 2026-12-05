@@ -28,6 +28,14 @@
     if (req && !m.length) m = ['email'];
     return { physicalRequired: req, physicalMethods: m, physicalMessage: req ? message(m, biz, title) : '' };
   }
+  // Which contact details the chosen delivery ways need but the business profile does not have yet.
+  function missing(st, biz) {
+    st = st || {}; biz = biz || {}; var m = st.physicalMethods || [], o = [];
+    if (!st.physicalRequired) return o;
+    if (m.indexOf('email') > -1 && !biz.email) o.push('business email');
+    if (m.indexOf('mail') > -1 && !biz.address) o.push('business address');
+    return o;
+  }
   function ui(el, st, onChange) {
     css(); st = st || {};
     var m = st.physicalMethods || [], h = '<div class="vqph"><label class="ck"><input type="checkbox" id="vqphReq"' + (st.physicalRequired ? ' checked' : '') + '><span><b>Must submit physically signed copy</b></span></label><div class="sub" id="vqphSub" style="display:' + (st.physicalRequired ? 'block' : 'none') + '">';
@@ -54,5 +62,5 @@
     if (lines.length > 1) h += '<ul>' + lines.slice(1).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
     return h + '</div>';
   }
-  window.VQPhys = { ui: ui, fields: fields, message: message, notices: notices, customerHTML: customerHTML };
+  window.VQPhys = { missing: missing, ui: ui, fields: fields, message: message, notices: notices, customerHTML: customerHTML };
 })();
