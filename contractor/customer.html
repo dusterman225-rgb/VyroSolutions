@@ -35,7 +35,7 @@
     <div id="ests"></div>
     <div class="note" id="none"></div>
     <div id="portalRow" class="card" style="display:none"><div class="note" id="portalMsg"></div><button class="btn" id="bInvite" type="button">Invite to portal</button></div>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn" id="newEst" href="#">New estimate</a><a class="btn" id="newInv" href="#">New invoice</a></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn" id="addJob" href="#">Add job</a><a class="btn" id="newEst" href="#">New estimate</a><a class="btn" id="newInv" href="#">New invoice</a></div>
   </div>
 
   <div class="card">
@@ -135,7 +135,7 @@
     if (c.address) link('Map', 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(c.address), true);
     link('Edit', 'customers.html?edit=' + id);
 
-    $('newEst').href = 'estimate.html?customer=' + id;
+    $('newEst').href = 'estimate.html?customer=' + id; $('addJob').href = 'addjob.html?customer=' + id;
     $('newInv').href = 'invoice.html?customer=' + id;
 
   // Lists fold into a dropdown. Anything due within 7 days (or overdue) stays outside it with a red border.

@@ -202,7 +202,9 @@
           if (!r || !r.ok) { hmsg((r && r.message) || 'Could not create the portal.', 'err'); this.disabled = false; return; }
         }
         c.signBy = $('signBy').value || plusDays(5);
-        Object.assign(c, VQPhys.fields(physUi.get(), { name: ctx.biz.name, email: ctx.biz.email, address: ctx.biz.address, phone: ctx.biz.phone }, c.title));
+        var pbz = { name: ctx.biz.name, email: ctx.biz.email || ctx.user.email, address: ctx.biz.address, phone: ctx.biz.phone }, pmiss = VQPhys.missing(physUi.get(), pbz);
+        if (pmiss.length && !confirm('Your ' + pmiss.join(' and ') + ' is not in your Business profile, so the customer will not see it on the physical copy notice. Add it in Menu > Business profile first.\n\nShare anyway?')) return;
+        Object.assign(c, VQPhys.fields(physUi.get(), pbz, c.title));
         await vcontract.share(ctx, id, c);
         await cref.update({ status: 'Shared', signBy: c.signBy, physicalRequired: c.physicalRequired, physicalMethods: c.physicalMethods, physicalMessage: c.physicalMessage, sharedAt: vyro.stamp(), updatedAt: vyro.stamp() });
         c.status = 'Shared'; paint();

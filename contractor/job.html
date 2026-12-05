@@ -191,7 +191,7 @@
       $('nextSum').textContent = todo ? 'Next steps (' + todo + ' to do)' : 'Next steps (all done)';
       $('nextCard').open = todo > 0; $('nextCard').style.display = 'block';
     })();
-    $('viewEst').href = 'estimate.html?id=' + (job.estimateId || id);
+    $('viewEst').href = 'estimate.html?id=' + (job.estimateId || id); if (job.direct) $('viewEst').style.display = 'none';
     $('newInv').href = 'invoice.html?estimate=' + (job.estimateId || id);
     (function () { var a = document.createElement('a'); a.className = 'btn ghost'; a.textContent = 'Add Contractor'; a.href = 'subs.html?job=' + encodeURIComponent(id); $('jLinks').appendChild(a); })();
     $('newCost').href = 'expense.html?job=' + id + '&back=job';

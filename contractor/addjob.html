@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05070A">
+<title>Add job - Vyqil Business</title>
+<link rel="icon" href="images/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/clean.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <a href="app.html"><img class="mark-small" src="images/logo.svg" alt="Back to dashboard"></a>
+    <div class="tag">Add job</div>
+  </div>
+  <div class="note" style="text-align:left">Adds a job straight to this customer, with no estimate. You can still invoice it, add contracts, expenses and updates from the job page.</div>
+  <form class="card" id="f">
+    <h2 id="who">Customer</h2>
+    <label class="field"><span>Job name</span><input id="title" type="text" maxlength="80" required placeholder="e.g. Kitchen remodel"></label>
+    <label class="field"><span>What is the work?</span><textarea id="desc" rows="3" maxlength="300" placeholder="Short description of the work"></textarea></label>
+    <label class="field"><span>Job address</span><textarea id="addr" rows="2" maxlength="300"></textarea></label>
+    <label class="field"><span>Agreed price (optional)</span><input id="price" type="text" inputmode="decimal" placeholder="0.00"></label>
+    <label class="field"><span>Start date (optional)</span><input id="start" type="date"></label>
+    <button class="btn" id="go" type="submit">Create job</button>
+    <div class="note" id="msg"></div>
+  </form>
+  <div class="note err" id="err"></div>
+</div>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
+<script src="../shared/firebase-config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/auth.js"></script>
+<script>
+  var $ = function (i) { return document.getElementById(i); };
+  vyro.start(async function (ctx) {
+    var cid = new URLSearchParams(location.search).get('customer') || '', c = null;
+    function say(m, bad) { $('msg').textContent = m || ''; $('msg').className = 'note' + (bad ? ' err' : ''); }
+    try { var s = cid ? await ctx.bizRef.collection('customers').doc(cid).get() : null; if (s && s.exists) c = s.data(); } catch (e) { /* handled below */ }
+    if (!c) { $('err').textContent = 'Open this from a customer so we know who the job is for.'; $('go').disabled = true; return; }
+    $('who').textContent = 'Job for ' + (c.name || 'customer'); $('addr').value = c.address || '';
+    $('f').addEventListener('submit', async function (ev) {
+      ev.preventDefault(); var title = $('title').value.trim(); if (!title) { say('Type a job name.', true); return; }
+      $('go').disabled = true; say('Saving...');
+      try {
+        var ref = ctx.bizRef.collection('jobs').doc();
+        await ref.set({
+          estimateId: '', estimateNumber: '', direct: true, customerId: cid, customerName: c.name || '', customerEmail: c.email || '', customerPhone: c.phone || '',
+          address: $('addr').value.trim(), title: title, description: $('desc').value.trim(), contractCents: vutil.toCents($('price').value) || 0, depositPct: 0, status: 'Not Started',
+          startDate: $('start').value || '', targetEndDate: '', internalNotes: '', createdAt: vyro.stamp(), createdBy: ctx.user.uid, updatedAt: vyro.stamp()
+        });
+        try { vyro.audit(ctx, 'job added without an estimate', title); } catch (e) { /* optional */ }
+        location.href = 'job.html?id=' + ref.id;
+      } catch (e) { say(vyro.friendly(e), true); $('go').disabled = false; }
+    });
+  });
+</script>
+</body>
+</html>

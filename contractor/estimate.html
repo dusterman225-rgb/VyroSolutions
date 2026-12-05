@@ -78,7 +78,6 @@
     </details>
 
     <div class="card">
-      <div id="physBox"></div>
       <button class="btn" id="bSend" type="button">Send to customer portal</button>
       <button class="btn ghost" id="bApprove" type="button" style="display:none">Mark as approved</button>
       <button class="btn ghost" id="bReject" type="button" style="display:none">Mark as rejected</button>
@@ -119,7 +118,6 @@
 <script src="js/needs.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/public.js"></script>
-<script src="../shared/physical.js"></script>
 <script src="js/states.js"></script>
 <script>window.vstates = window.vstates || { fill: function () {}, fromAddress: function () { return ''; }, name: function (c) { return c || ''; }, code: function (c) { return c || ''; } };</script>
 <script>
@@ -155,7 +153,6 @@
     $('caddr').addEventListener('blur', function () { if (!$('cstate').value) { var g = vstates.fromAddress($('caddr').value); if (g) vstates.fill($('cstate'), g); } });
     var col = ctx.bizRef.collection('estimates');
     var canDelete = ctx.role === 'owner' || ctx.role === 'supervisor';
-    var physSt = {}, physUi = null; function physRender() { physUi = VQPhys.ui(document.getElementById('physBox'), physSt); }
     var est = null;
     var customers = {};
 
@@ -287,7 +284,6 @@
       $('discount').value = e.discountCents ? (e.discountCents / 100).toFixed(2) : '';
       $('taxPct').value = e.taxPct || ''; $('depositPct').value = e.depositPct || '';
       $('terms').value = e.terms || ''; $('internalNotes').value = e.internalNotes || '';
-      physSt = { physicalRequired: !!e.physicalRequired, physicalMethods: e.physicalMethods || [] }; physRender();
       syncCustomerUi();
     }
 
@@ -382,7 +378,6 @@
     if (status === 'Rejected' || status === 'Voided') $('bReopen').style.display = 'block';
 
     // ---------- save ----------
-    physRender();
     async function save(newStatus, openSend) {
       var name = $('cname').value.trim();
       if (!name) { say('Choose a customer, or type a name.', 'err'); return; }
@@ -412,7 +407,6 @@
         totalCents: t.totalCents, terms: $('terms').value.trim(), internalNotes: $('internalNotes').value.trim(),
         status: st, updatedAt: vyro.stamp()
       };
-      Object.assign(data, VQPhys.fields(physUi.get(), { name: ctx.biz.name, email: ctx.biz.email, address: ctx.biz.address, phone: ctx.biz.phone }, 'Estimate ' + ((est && est.number) || '')));
       if (newStatus === 'Voided') vyro.audit(ctx, 'estimate voided', (est && est.number) || '');
       var token = (est && est.publicToken) || (openSend ? vpublic.makeToken() : '');
       if (token) data.publicToken = token;

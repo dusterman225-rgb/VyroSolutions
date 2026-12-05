@@ -206,6 +206,7 @@
         left.appendChild(vyro.el('small', '', bits.join(' \u00b7 ') || 'No contact details'));
         left.addEventListener('click', function () { location.href = 'customer.html?id=' + c.id; });
         row.appendChild(left);
+        var aj = vyro.el('a', 'mini', 'Add job'); aj.href = 'addjob.html?customer=' + c.id; aj.addEventListener('click', function (ev) { ev.stopPropagation(); }); row.appendChild(aj);
         if (pstate[c.id] === 'no' && okMail(c)) {
           var iv = vyro.el('a', 'mini', 'Invite to portal'); iv.href = '#';
           iv.addEventListener('click', function (ev) { ev.preventDefault(); inviteCustomer(c); });

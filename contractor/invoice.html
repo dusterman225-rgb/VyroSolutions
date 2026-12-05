@@ -367,6 +367,13 @@
             applyType($('btype').value);
             $('btype').addEventListener('change', function () { applyType(this.value); });
             }
+          } else {
+            // A job added without an estimate: fill the invoice from the job itself.
+            var jb = await ctx.bizRef.collection('jobs').doc(estId).get();
+            if (jb.exists) {
+              var jd = jb.data(); $('cust').value = jd.customerId || ''; $('cname').value = jd.customerName || ''; $('cemail').value = jd.customerEmail || ''; $('cphone').value = jd.customerPhone || ''; $('caddr').value = jd.address || ''; $('title').value = jd.title || '';
+              if (jd.customerId && customers[jd.customerId]) { $('cust').value = jd.customerId; }
+            }
           }
         } catch (e) { $('err').textContent = vyro.friendly(e); }
       } else if (custParam && customers[custParam]) {
@@ -450,7 +457,9 @@
         terms: $('terms').value.trim(), internalNotes: $('internalNotes').value.trim(),
         status: st, updatedAt: vyro.stamp()
       };
-      Object.assign(data, VQPhys.fields(physUi.get(), { name: ctx.biz.name, email: ctx.biz.email, address: ctx.biz.address, phone: ctx.biz.phone }, 'Invoice ' + ((inv && inv.number) || '')));
+      var pbz = { name: ctx.biz.name, email: ctx.biz.email || ctx.user.email, address: ctx.biz.address, phone: ctx.biz.phone }, pmiss = VQPhys.missing(physUi.get(), pbz);
+      if (pmiss.length && !confirm('Your ' + pmiss.join(' and ') + ' is not in your Business profile, so the customer will not see it on the physical copy notice. Add it in Menu > Business profile first.\n\nContinue anyway?')) return;
+      Object.assign(data, VQPhys.fields(physUi.get(), pbz, 'Invoice ' + ((inv && inv.number) || '')));
       if (newStatus === 'Sent' && status !== 'Sent') data.sentAt = vyro.stamp();
       if (newStatus === 'Voided') { data.voidedAt = vyro.stamp(); vyro.audit(ctx, 'invoice voided', (inv && inv.number) || ''); }
 

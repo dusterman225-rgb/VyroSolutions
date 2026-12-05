@@ -18,7 +18,14 @@
     <div class="tag stack">Data<br>and<br>activity</div>
   </div>
 
-  <div class="card" style="margin-top:0">
+  <div class="card" style="margin-top:0" id="dlCard">
+    <h2 style="margin:0 0 4px">Download everything</h2>
+    <div class="note" style="text-align:left">Saves all of this business's records (customers, jobs, estimates, invoices, contracts, expenses and more) to your phone. It reads your data once. Nothing is sent anywhere.</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="dlXlsx" type="button">Excel (.xlsx)</button><button class="btn ghost" id="dlDocx" type="button">Word (.docx)</button></div>
+    <div class="note" id="dlMsg"></div>
+  </div>
+
+  <div class="card">
     <h2 style="margin:0 0 4px">Activity</h2>
     <div class="note" style="text-align:left">Who did what: voids, discounts, coupons, team changes and more. Newest first.</div>
     <input id="aq" type="search" placeholder="Search by name, email or action" style="width:100%;margin-bottom:8px">
@@ -53,12 +60,26 @@
 <script src="../shared/firebase-config.js"></script>
 <script src="js/util.js"></script>
 <script src="js/auth.js"></script>
+<script src="../shared/export.js"></script>
+<script src="../shared/jszip.min.js"></script>
+<script src="../shared/exportfiles.js"></script>
 <script>
   var $ = function (id) { return document.getElementById(id); };
   function say(id, t, c) { $(id).textContent = t; $(id).className = 'note ' + (c || ''); }
   function when(t) { var d = t && typeof t.toDate === 'function' ? t.toDate() : null; return d ? d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; }
 
   vyro.start(async function (ctx) {
+    (function () {
+      function go(kind) {
+        var m = document.getElementById('dlMsg'), bx = document.getElementById('dlXlsx'), bd = document.getElementById('dlDocx'); bx.disabled = bd.disabled = true; m.className = 'note'; m.textContent = 'Collecting your records...';
+        vexport.collect(ctx, function (n, i, t) { m.textContent = 'Collecting ' + n + ' (' + (i + 1) + ' of ' + t + ')...'; }).then(function (all) {
+          var nm = 'vyqil-' + (ctx.biz.slug || 'business') + '-' + new Date().toISOString().slice(0, 10);
+          return (kind === 'xlsx' ? vexportfiles.xlsx(all, nm) : vexportfiles.docx(all, nm, (ctx.biz.name || 'Business') + ' - all records')).then(function () { m.textContent = 'Saved ' + nm + '.' + kind + (all.skipped.length ? ' (could not read: ' + all.skipped.join(', ') + ')' : '') + '. Look in your Downloads.'; });
+        }).catch(function (e) { m.className = 'note err'; m.textContent = 'Could not make the file: ' + (e && e.message || e); }).then(function () { bx.disabled = bd.disabled = false; });
+      }
+      document.getElementById('dlXlsx').addEventListener('click', function () { go('xlsx'); });
+      document.getElementById('dlDocx').addEventListener('click', function () { go('docx'); });
+    })();
     if (window.vtheme && vtheme.load) { try { vtheme.load(ctx); } catch (e) {} }
     var ownerLevel = ctx.role === 'owner' || ctx.role === 'gm';
     if (!ownerLevel) { Array.prototype.forEach.call(document.querySelectorAll('.wrap > *'), function (n) { if (!n.classList.contains('brand') && !n.classList.contains('back') && n.id !== 'err') n.style.display = 'none'; }); $('err').textContent = 'Only the owner or a general manager can use this page.'; return; }
