@@ -27,7 +27,7 @@
     group('Tools', [['Time and mileage', 'timelog.html'], money && ['Subcontractors', 'subs.html'], (role === 'owner' || role === 'gm') && ['Data and activity', 'data.html']]);
     group('Assistant', [['Vyqil Assistant', 'ai.html'], ['Scan a document', 'ai.html#scan'], ['Quick help', 'assistant.html']]);
     group('Beta', [['Send feedback', '#feedback'], ['Subscription', '#subscription'], ['About the Beta', '#about']]);
-    group('Business', [['Business profile', 'profile.html'], ['Team', 'team.html'], role === 'owner' && ['Sign-in link', 'signinlink.html']]);
+    group('Business', [['Business profile', 'profile.html'], ['Team', 'team.html'], role === 'owner' && ['Sign-in link', 'signinlink.html'], role === 'owner' && ['Close or delete account', '/business.html?b=' + encodeURIComponent(ctx.bizRef.id) + '&tab=data']]);
     try { menu.addEventListener('click', function (e) { var h = e.target && e.target.getAttribute && e.target.getAttribute('href'); if (h === '#feedback' || h === '#about' || h === '#subscription') { e.preventDefault(); set(false); if (h === '#subscription') { if (window.VQSub) VQSub.open(); return; } loadBeta(function () { h === '#feedback' ? vqBeta.feedback() : vqBeta.about(); }); } }); } catch (e) { /* ignore */ }
     loadBeta(function () { vqBeta.mount(ctx); });
     var al = el('button', 'mi', 'Phone alerts'); al.type = 'button'; al.addEventListener('click', function () { set(false); vutil.pushPanel('team', ctx); }); menu.appendChild(al);
