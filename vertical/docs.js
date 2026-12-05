@@ -47,6 +47,7 @@
     var c = custOf(r);
     if (!c) { Q.toast('Choose the customer on this ' + K[kind].label.toLowerCase() + ' first.'); return; }
     if (!c.portalId) { Q.toast('Invite ' + (c.name || 'the customer') + ' to the portal first, so they can see it there.'); return; }
+    var pmiss = VQPhys.missing(physState(r), biz()); if (pmiss.length && !confirm('Your ' + pmiss.join(' and ') + ' is not in your business profile, so the customer will not see it on the physical copy notice. Add it first.\n\nShare anyway?')) return;
     if (r.esignedBy && !confirm('This is already signed. Sharing again replaces it and removes the signature. Continue?')) return;
     var body = kind === 'contract' ? String(r.body || '').replace(/\[BUSINESS NAME\]/g, biz().name || '[BUSINESS NAME]').replace(/\[CUSTOMER NAME\]/g, c.name || '[CUSTOMER NAME]') : plain(kind, r);
     var left = (body.match(/\[[A-Za-z][^\]]*\]/g) || []).length;
