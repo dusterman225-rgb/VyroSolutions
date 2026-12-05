@@ -107,7 +107,7 @@
       var methods = Array.isArray(x.returnMethods) && x.returnMethods.length ? x.returnMethods : [];
       var retTxt = methods.length ? 'Return the signed document by: ' + methods.join(', ') + (x.returnNote ? '. ' + x.returnNote : '.') : (x.returnNote || '');
       if (retTxt && !x.physicalRequired) { $('apReturn').textContent = retTxt; }
-      $('physNote').innerHTML = VQPhys.customerHTML(x);
+      $('physNote').innerHTML = VQPhys.customerHTML(x); VQPhys.popup([{ id: 'd_' + d, title: x.title, d: x }]);
       function setStatus(t, bad) { $('apStatus').style.display = 'block'; $('apStatus').textContent = t; $('apStatus').className = 'note' + (bad ? ' err' : ''); }
       function msg(t, bad) { $('apMsg').textContent = t; $('apMsg').className = 'note' + (bad ? ' err' : ''); }
       function paintState(x2) {

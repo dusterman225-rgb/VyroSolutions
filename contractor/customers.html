@@ -23,6 +23,7 @@
     <div class="card">
       <div id="pbar" style="display:none;margin-bottom:10px"><button class="btn" id="inviteAll" type="button"></button><div class="note">New customers are emailed a link to set their password. Anyone who already has a Vyqil account gets no email; you are shown their portal link to send.</div></div>
       <div class="note" id="pmsg"></div>
+      <button class="btn" id="bNewCust" type="button" style="margin-bottom:10px">New customer</button>
       <input class="search" id="q" type="search" placeholder="Search name, phone or email" autocomplete="off">
       <div id="list"></div>
       <div class="note" id="empty"></div>
@@ -333,6 +334,7 @@
         var found = all.filter(function (x) { return x.id === editId; })[0];
         if (found) showForm(found);
       } else if (new URLSearchParams(location.search).get('new')) { showForm(null); }
+      $('bNewCust').addEventListener('click', function () { showForm(null); });
     });
   });
 </script>

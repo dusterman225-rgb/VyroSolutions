@@ -236,6 +236,7 @@
       var ds = await ref.collection('documents').get();
       if (!ds.empty) {
         $('docCard').style.display = 'block';
+        try { VQPhys.popup(ds.docs.map(function (q) { return { id: 'd_' + q.id, title: q.data().title, d: q.data() }; })); } catch (pe) { /* optional */ }
         var retShown = false;
         ds.forEach(function (d) {
           var x = d.data(), row = h('div', 'item'), left = h('div', 'grow');
