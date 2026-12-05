@@ -232,6 +232,7 @@
             });
             rows.push({ el: wrap, urgent: needs && (signNeeded || soonDue(x.signBy)) });
           });
+          try { if (window.VQPhys) VQPhys.popup(sn.docs.map(function (q) { return { id: 'x_' + q.id, title: q.data().title, d: q.data() }; })); } catch (pe) { /* optional */ }
           foldList(list, 'Documents', rows);
         }, function () { /* no documents or no access */ });
       }
