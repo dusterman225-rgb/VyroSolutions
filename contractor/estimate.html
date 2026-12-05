@@ -84,6 +84,7 @@
       <button class="btn ghost" id="bReject" type="button" style="display:none">Mark as rejected</button>
       <button class="btn ghost" id="bReopen" type="button" style="display:none">Reopen as draft</button>
       <a class="btn ghost" id="bView" href="#" style="display:none">View, print or download</a>
+      <button class="btn ghost" id="bCopy" type="button">Copy estimate (to paste into an email)</button>
       <a class="btn ghost" id="bInvoice" href="#" style="display:none">Open job</a>
       <a class="btn" id="bMkInv" href="#" style="display:none">Create Invoice From Estimate</a>
       <button class="link" id="save" type="submit">Save without sending</button>
@@ -510,6 +511,20 @@
     vneeds.watch([['#cust', '#cname'], '#cemail', '#title', '#validUntil', '.line .r1 input[type=text]', '.line input[placeholder="0.00"]']);
     function ask(t, cls) { $('askMsg').textContent = t; $('askMsg').className = 'note ' + (cls || ''); }
     $('bSend').addEventListener('click', function () { save(null, true); });
+    // For estimates that are not going to a portal: copy the whole estimate as text, ready to paste into your own email or text.
+    $('bCopy').addEventListener('click', function () {
+      var items = getItems(), t = calc(), L = ['ESTIMATE' + (est && est.number ? ' ' + est.number : ''), ctx.biz.name || ''];
+      if (ctx.biz.phone) L.push(ctx.biz.phone); if (ctx.biz.email) L.push(ctx.biz.email);
+      L.push(''); if ($('cname').value.trim()) L.push('Prepared for: ' + $('cname').value.trim()); if ($('title').value.trim()) L.push('Project: ' + $('title').value.trim()); if ($('validUntil').value) L.push('Valid until: ' + $('validUntil').value); L.push('');
+      items.forEach(function (i) { L.push('- ' + (i.description || '') + ' (qty ' + i.qty + '): ' + vutil.fmt(Math.round((Number(i.qty) || 0) * (i.unitCents || 0)))); });
+      L.push('', 'Subtotal: ' + vutil.fmt(t.subtotalCents)); if (t.discountCents) L.push('Discount: -' + vutil.fmt(t.discountCents)); if (t.taxCents) L.push('Tax: ' + vutil.fmt(t.taxCents)); L.push('TOTAL: ' + vutil.fmt(t.totalCents));
+      if ($('terms').value.trim()) L.push('', 'Terms:', $('terms').value.trim());
+      var txt = L.join('\n'), ok = false;
+      function done(good) { say(good ? 'Copied. Paste it into your email or text.' : 'Could not copy automatically. Select the text in the box that opened and copy it.', good ? 'ok' : 'err'); }
+      try { if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(txt).then(function () { done(true); }, function () { fallback(); }); return; } } catch (e) { /* fall through */ }
+      fallback();
+      function fallback() { var ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'width:100%;height:220px;margin-top:8px'; $('bCopy').parentNode.appendChild(ta); ta.focus(); ta.select(); try { ok = document.execCommand('copy'); } catch (e) { ok = false; } done(ok); }
+    });
     function askSent() {
       $('askModal').style.display = 'flex';
       $('askDl').href = 'estimate-view.html?id=' + (est.id);

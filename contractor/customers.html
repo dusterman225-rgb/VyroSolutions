@@ -202,6 +202,7 @@
         if (c.email) bits.push(c.email);
         if (c.language && c.language !== 'en') bits.push(langName(c.language));
         if (pstate[c.id] === 'yes') bits.push('Portal on');
+        if (pstate[c.id] === 'nojobs') bits.push('Portal needs a job first');
         left.appendChild(vyro.el('small', '', bits.join(' \u00b7 ') || 'No contact details'));
         left.addEventListener('click', function () { location.href = 'customer.html?id=' + c.id; });
         row.appendChild(left);
@@ -232,7 +233,7 @@
       try {
         var jobs = await vcascade.jobsOfCustomer(ctx.bizRef, cid);
         var msg = jobs.length
-          ? 'Delete this customer AND their ' + jobs.length + (jobs.length === 1 ? ' job' : ' jobs') + ' and their customer portal? Their estimates and invoices are kept for your records. This cannot be undone.'
+          ? 'Delete this customer AND their ' + jobs.length + (jobs.length === 1 ? ' job' : ' jobs') + ' and their customer portal, estimates, invoices and contracts? Everything about them is erased, except paid invoices, which stay for your tax records. If you add them again they start fresh. This cannot be undone.'
           : 'Delete this customer? This cannot be undone.';
         if (!confirm(msg)) { if (btn) btn.disabled = false; return; }
         await vcascade.deleteCustomer(ctx.bizRef, cid);

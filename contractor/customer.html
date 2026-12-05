@@ -34,6 +34,7 @@
     <h2>Estimates</h2>
     <div id="ests"></div>
     <div class="note" id="none"></div>
+    <div id="portalRow" class="card" style="display:none"><div class="note" id="portalMsg"></div><button class="btn" id="bInvite" type="button">Invite to portal</button></div>
     <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn" id="newEst" href="#">New estimate</a><a class="btn" id="newInv" href="#">New invoice</a></div>
   </div>
 
@@ -68,6 +69,7 @@
 <script src="js/states.js"></script>
 <script>window.vstates = window.vstates || { fill: function () {}, fromAddress: function () { return ''; }, name: function (c) { return c || ''; }, code: function (c) { return c || ''; } };</script>
 <script src="js/cascade.js"></script>
+<script src="js/portal.js"></script>
 <script>
   var $ = function (id) { return document.getElementById(id); };
   var LANG = { en: 'English', es: 'Spanish', pt: 'Portuguese', fr: 'French', zh: 'Chinese', vi: 'Vietnamese',
@@ -82,6 +84,24 @@
     var c = s.data();
 
     $('cName').textContent = c.name;
+    // Portal invite: shown when the customer has an email and no portal yet.
+    (async function () {
+      var em = String(c.email || '').trim().toLowerCase(), okm = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em);
+      if (c.archived) return; $('portalRow').style.display = 'block';
+      if (!okm) { $('portalMsg').textContent = 'Add an email address for this customer to invite them to a portal.'; $('bInvite').style.display = 'none'; return; }
+      var on = false; try { on = await vportal.hasForCustomer(ctx, id, em, c.email); } catch (e) { /* ignore */ }
+      if (on) { $('portalMsg').textContent = 'Portal is on for this customer.'; $('bInvite').style.display = 'none'; return; }
+      $('portalMsg').textContent = 'This customer does not have a portal yet.';
+      $('bInvite').addEventListener('click', async function () {
+        if (!confirm('Create a portal for ' + c.email + '? New members are emailed a link to set a password.')) return;
+        $('bInvite').disabled = true; $('portalMsg').textContent = 'Inviting...';
+        try {
+          var r = await vportal.ensureForCustomer(ctx, id, em, c.name, c.email);
+          if (r && r.ok) { $('portalMsg').textContent = r.emailed ? 'Invite emailed to ' + c.email + '. It often lands in Spam or Junk.' : 'Portal is ready. They already had a login, so no new email was needed.'; $('bInvite').style.display = 'none'; }
+          else { $('portalMsg').textContent = (r && r.message) || 'Could not create the portal.'; $('bInvite').disabled = false; }
+        } catch (e) { $('portalMsg').textContent = vyro.friendly(e); $('bInvite').disabled = false; }
+      });
+    })();
     if (c.archived) {
       $('pageTag').textContent = 'Archived customer';
       $('back').href = 'archived.html'; $('back').textContent = 'Back to archived customers';
