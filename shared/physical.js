@@ -18,10 +18,10 @@
   function message(methods, biz, title) {
     methods = methods || []; biz = biz || {};
     var who = biz.name || 'your contractor', L = ['A physically signed copy of ' + (title ? '"' + title + '"' : 'this document') + ' is required. Please deliver it to ' + who + ' one of these ways:'];
-    if (methods.indexOf('email') > -1) L.push('Email: send a scan or clear photo of the signed copy to ' + (biz.email || 'the email address your contractor gave you') + '.');
-    if (methods.indexOf('mail') > -1) L.push('Postal mail: mail the signed copy to ' + (biz.address ? String(biz.address).replace(/\s*\n\s*/g, ', ') : 'the address your contractor gave you') + '.');
-    if (methods.indexOf('hand') > -1) L.push('In person: deliver the signed copy to ' + who + (biz.phone ? ' (call ' + biz.phone + ' to arrange it)' : '') + '.');
-    return L.join('\n');
+    if (methods.indexOf('email') > -1) L.push('Email to: ' + (biz.email || 'the email address your contractor gave you'));
+    if (methods.indexOf('mail') > -1) L.push('Mail it to: ' + (biz.address ? String(biz.address).replace(/\s*\n\s*/g, ', ') : 'the address your contractor gave you'));
+    if (methods.indexOf('hand') > -1) L.push('Physically deliver to: ' + who + (biz.phone ? ' (call ' + biz.phone + ' to arrange it)' : ''));
+    return L.join('\n\n');
   }
   function fields(st, biz, title) {
     st = st || {}; var req = !!st.physicalRequired, m = req ? (st.physicalMethods || []).slice() : [];
@@ -58,8 +58,8 @@
     d = d || {}; if (!d.physicalRequired) return '';
     css();
     if (d.physicalReceivedAt || d.physicalReceivedOn) return '<div class="vqnote on"><span style="font-size:1.3rem">✅</span><span><b>Physically signed copy received</b><small>' + esc(d.physicalReceivedOn || '') + '</small></span></div>';
-    var lines = String(d.physicalMessage || '').split('\n'), h = '<div class="vqphc"><b>Physically signed copy required</b>' + esc(lines[0] || '');
-    if (lines.length > 1) h += '<ul>' + lines.slice(1).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
+    var lines = String(d.physicalMessage || '').split(/\n\s*\n|\n/).filter(function (l) { return l.trim(); }), h = '<div class="vqphc"><b>Physically signed copy required</b>' + esc(lines[0] || '');
+    lines.slice(1).forEach(function (l) { h += '<div style="margin-top:12px">' + esc(l) + '</div>'; });
     return h + '</div>';
   }
   // Pop-up for the customer: shows once per document (until they tap OK) that a physically signed copy is required and how to deliver it.
