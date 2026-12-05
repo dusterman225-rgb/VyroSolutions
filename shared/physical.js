@@ -62,5 +62,20 @@
     if (lines.length > 1) h += '<ul>' + lines.slice(1).map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
     return h + '</div>';
   }
-  window.VQPhys = { missing: missing, ui: ui, fields: fields, message: message, notices: notices, customerHTML: customerHTML };
+  // Pop-up for the customer: shows once per document (until they tap OK) that a physically signed copy is required and how to deliver it.
+  // items: [{id, title, d}] where d is the document (needs physicalRequired, physicalMessage, physicalReceivedOn).
+  function popup(items) {
+    var seen = {}; try { seen = JSON.parse(localStorage.getItem('vqPhysAck') || '{}'); } catch (e) { seen = {}; }
+    var todo = (items || []).filter(function (it) { var d = it.d || {}; return d.physicalRequired && !d.physicalReceivedOn && d.physicalMessage && !seen[it.id + ':' + String(d.physicalMessage).length]; });
+    if (!todo.length || document.getElementById('vqphpop')) return;
+    css();
+    var o = document.createElement('div'); o.id = 'vqphpop'; o.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px';
+    var b = document.createElement('div'); b.style.cssText = 'background:#0b1f33;color:#fff;border:2px solid #00b3ff;border-radius:14px;max-width:460px;width:100%;max-height:85vh;overflow:auto;padding:18px;font:15px/1.45 system-ui,Arial,sans-serif';
+    var h = '<h2 style="margin:0 0 8px;font-size:1.15rem">A physically signed copy is required</h2>';
+    todo.forEach(function (it) { h += '<div style="margin:10px 0;padding:10px;border:1px solid rgba(255,255,255,.25);border-radius:10px"><b>' + esc(it.title || 'Document') + '</b><div style="white-space:pre-line;margin-top:6px">' + esc(it.d.physicalMessage) + '</div></div>'; });
+    h += '<p style="font-size:.85rem;opacity:.85">Signing it online is not enough for this document. You can find this notice again on the document.</p><button type="button" style="width:100%;background:#00b3ff;color:#001018;font-weight:700;border:0;border-radius:10px;padding:12px;font-size:1rem">OK, I understand</button>';
+    b.innerHTML = h; o.appendChild(b); document.body.appendChild(o);
+    b.querySelector('button').onclick = function () { todo.forEach(function (it) { seen[it.id + ':' + String(it.d.physicalMessage).length] = 1; }); try { localStorage.setItem('vqPhysAck', JSON.stringify(seen)); } catch (e) { /* ignore */ } o.remove(); };
+  }
+  window.VQPhys = { popup: popup, missing: missing, ui: ui, fields: fields, message: message, notices: notices, customerHTML: customerHTML };
 })();
