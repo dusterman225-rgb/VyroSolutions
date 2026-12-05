@@ -101,7 +101,7 @@
   }
   /* Phones: the system print window ("Save as PDF") is the one save that works in every phone browser and app view.
      The paper is placed in the normal page flow (not a fixed overlay) so every page prints. */
-  var MOBILE = /Android|iP(hone|ad|od)|Mobile/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var MOBILE = /Android|iP(hone|ad|od)|Mobile|;\s*wv\)/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || (navigator.maxTouchPoints > 0 && !!window.matchMedia && matchMedia('(pointer:coarse)').matches);
   function printFlow(o) {
     if (!document.getElementById('vqprintCss')) {
       var st = document.createElement('style'); st.id = 'vqprintCss';
@@ -110,7 +110,7 @@
         '#vqprint .nb{max-width:820px;margin:0 auto 12px;display:flex;gap:8px;flex-wrap:wrap}#vqprint .nb button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #1f6fb8;background:#1f6fb8;color:#fff;font-weight:700;font-size:15px}#vqprint .nb button.g{background:#fff;color:#1f6fb8}' +
         '#vqprint h1{font-size:20px;margin:0 0 4px}#vqprint h2{font-size:15px;margin:22px 0 8px;border-top:2px solid #111;padding-top:12px}#vqprint pre{white-space:pre-wrap;word-wrap:break-word;font:14px/1.55 Georgia,"Times New Roman",serif;margin:12px 0}' +
         '#vqprint .sigimg{max-width:300px;max-height:130px;border-bottom:1px solid #111;display:block;margin:6px 0}#vqprint table{width:100%;border-collapse:collapse;font-size:13px}#vqprint td{padding:5px 6px;border-bottom:1px solid #ddd;vertical-align:top;word-break:break-all}#vqprint td:first-child{width:36%;color:#555;word-break:normal}' +
-        '#vqprint .ok{color:#0a6b2c;font-weight:700}#vqprint .bad{color:#b00020;font-weight:700}#vqprint .sm{font-size:12px;color:#555}@media print{#vqprint .nb{display:none}#vqprint{padding:0}}';
+        '#vqprint .ok{color:#0a6b2c;font-weight:700}#vqprint .bad{color:#b00020;font-weight:700}#vqprint .sm{font-size:12px;color:#555}@media print{#vqprint .nb,#vqprint div.nb{display:none!important}#vqprint{padding:0}}';
       document.head.appendChild(st);
     }
     var old = document.getElementById('vqprint'); if (old) old.remove();
@@ -118,13 +118,44 @@
     var nb = el('div', 'nb'), pr = el('button', '', 'Download PDF'), bk = el('button', 'g', 'Back'); pr.type = bk.type = 'button';
     function again() { try { window.print(); } catch (e) { /* ignore */ } }
     pr.onclick = again; bk.onclick = function () { root.remove(); document.documentElement.classList.remove('vqpm'); var v2 = document.getElementById('vqsc'); if (v2) v2.style.display = ''; };
-    nb.appendChild(pr); nb.appendChild(bk); root.appendChild(nb); root.appendChild(buildPaper(o));
+    nb.appendChild(pr); nb.appendChild(bk); root.appendChild(nb);
+    var hint = el('div', '', 'The save window should open. If it does not, tap Download PDF again, or open your phone browser\u2019s menu and choose Print.'); hint.className = 'nb'; hint.style.cssText = 'font-size:12px;color:#555;display:block'; root.appendChild(hint);
+    root.appendChild(buildPaper(o));
     var v = document.getElementById('vqsc'); if (v) v.style.display = 'none';
     document.body.style.overflow = ''; document.body.appendChild(root); document.documentElement.classList.add('vqpm'); window.scrollTo(0, 0);
     setTimeout(again, 350);
   }
+  /* Phones and app views: no single save method works everywhere, so offer every route that exists and say which one ran. */
+  function mobileSheet(o) {
+    var old = document.getElementById('vqpdfbar'); if (old) old.remove();
+    var b = document.createElement('div'); b.id = 'vqpdfbar';
+    b.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:#0b1f33;color:#fff;border-top:2px solid #00e5ff;padding:14px;font:15px/1.4 system-ui,Arial,sans-serif;max-height:70vh;overflow:auto';
+    var msg = document.createElement('div'); msg.textContent = 'Save "' + (o.title || 'this document') + '": choose one way.'; msg.style.marginBottom = '10px'; b.appendChild(msg);
+    var st = document.createElement('div'); st.style.cssText = 'font-size:.85rem;opacity:.85;margin-top:8px;min-height:1.2em'; 
+    function btn(label, fn) { var x = document.createElement('button'); x.type = 'button'; x.textContent = label; x.style.cssText = 'display:block;width:100%;margin:6px 0;background:#00e5ff;color:#001018;padding:12px;border-radius:8px;font-weight:700;border:0;font-size:1rem'; x.onclick = function () { try { fn(x); } catch (e) { st.textContent = 'That did not work: ' + (e && e.message || e); } }; b.appendChild(x); return x; }
+    btn('1. Print or Save as PDF', function () { b.remove(); printFlow(o); });
+    if (navigator.share) btn('2. Share the PDF (Drive, Files, WhatsApp...)', function (x) {
+      x.disabled = true; st.textContent = 'Making the PDF...';
+      loadPdfLib(function () { buildPdf(o).then(function (bytes) {
+        var name = (ascii(o.title || 'document').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'document') + '.pdf', f = null;
+        try { f = new File([bytes], name, { type: 'application/pdf' }); } catch (e) { f = null; }
+        x.disabled = false;
+        if (f && navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: o.title || 'Document' }).then(function () { st.textContent = 'Shared.'; }, function (e) { st.textContent = 'Sharing was cancelled or blocked: ' + (e && e.name || e); });
+        else navigator.share({ title: o.title || 'Document', text: String(o.body || '').slice(0, 6000) }).then(function () { st.textContent = 'Shared as text (this app cannot share PDF files).'; }, function (e) { st.textContent = 'Sharing is blocked in this app: ' + (e && e.name || e); });
+      }, function (e) { x.disabled = false; st.textContent = 'Could not make the PDF: ' + (e && e.message || e); }); }, function () { x.disabled = false; st.textContent = 'PDF tool did not load (is shared/pdf-lib.min.js uploaded?).'; });
+    });
+    btn('Copy the text', function () {
+      var t = (o.title || '') + '\n\n' + (o.body || ''), ok = false;
+      function fb() { var ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(ta); ta.focus(); ta.select(); try { ok = document.execCommand('copy'); } catch (e) { ok = false; } ta.remove(); st.textContent = ok ? 'Copied. Paste it into a note or email.' : 'Could not copy in this app.'; }
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(function () { st.textContent = 'Copied. Paste it into a note or email.'; }, fb); else fb();
+    });
+    var a = document.createElement('a'); a.href = location.href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open this page in your phone\u2019s browser'; a.style.cssText = 'display:block;margin:10px 0 4px;color:#00e5ff;text-decoration:underline'; b.appendChild(a);
+    b.appendChild(st);
+    var x = document.createElement('button'); x.type = 'button'; x.textContent = 'Close'; x.style.cssText = 'margin-top:8px;background:transparent;color:#fff;border:1px solid #888;padding:9px 14px;border-radius:8px'; x.onclick = function () { b.remove(); }; b.appendChild(x);
+    document.body.appendChild(b);
+  }
   function downloadPdf(o, btn) {
-    if (MOBILE) { printFlow(o); return; }
+    if (MOBILE) { mobileSheet(o); return; }
     var label = btn ? btn.textContent : ''; if (btn) { btn.disabled = true; btn.textContent = 'Making PDF...'; }
     function done() { if (btn) { btn.disabled = false; btn.textContent = label; } }
     function fail(m) { done(); notice(m); }
