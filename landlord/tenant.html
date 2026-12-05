@@ -81,7 +81,7 @@ button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px
         var key = 'i_' + (n.n || n.t || '') + '_' + (n.a || 0), rr = el('div', 'row' + (!seen[key] && n.s !== 'Paid' ? ' vqneon' : ''));
         rr.appendChild(el('span', '', (n.n ? n.n + ' \u00b7 ' : '') + (n.t || 'Invoice') + (n.due ? ' \u00b7 due ' + fmt(n.due) : ''))); rr.appendChild(el('span', n.s === 'Paid' ? 'ok' : '', money(n.a) + ' ' + (n.s === 'Paid' ? 'paid' : 'due')));
         rr.style.cursor = 'pointer';
-        rr.onclick = function () { seenMark(pid, key); rr.classList.remove('vqneon'); refreshNeon(); VQSigned.show({ title: 'Invoice ' + (n.n || ''), body: [p.landlordName || '', '', 'Invoice ' + (n.n || '') + (n.t ? ' - ' + n.t : ''), n.due ? 'Due: ' + fmt(n.due) : '', 'Amount: ' + money(n.a), 'Status: ' + (n.s === 'Paid' ? 'Paid' : 'Due')].join('\n'), plain: true }); };
+        rr.onclick = function () { seenMark(pid, key); rr.classList.remove('vqneon'); refreshNeon(); VQSigned.show({ title: 'Invoice ' + (n.n || ''), body: [p.landlordName || '', '', 'Invoice ' + (n.n || '') + (n.t ? ' - ' + n.t : ''), n.due ? 'Due: ' + fmt(n.due) : '', 'Amount: ' + money(n.a), 'Status: ' + (n.s === 'Paid' ? 'Paid' : 'Due'), n.ph ? '\n' + n.ph : ''].join('\n'), plain: true }); };
         rows.push({ el: rr, urgent: n.s !== 'Paid' && soonDue(n.due) });
       });
       foldList(hold, 'Invoices', rows);
@@ -90,7 +90,7 @@ button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px
     db.collection('tenantPortals').doc(pid).collection('leases').doc('current').get().then(function (ls) {
       if (!ls.exists) return; var x = ls.data(); lc.style.display = 'block'; lc.appendChild(el('h2', '', x.title || 'Lease agreement'));
       var pre = el('div', 'mute', x.body || ''); pre.style.cssText = 'white-space:pre-wrap;max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0'; lc.appendChild(pre);
-      if (x.physicalRequired) { var pn = el('div'); pn.innerHTML = VQPhys.customerHTML(x); lc.appendChild(pn); }
+      if (x.physicalRequired) { var pn = el('div'); pn.innerHTML = VQPhys.customerHTML(x); lc.appendChild(pn); VQPhys.popup([{ id: 'l_lease', title: 'Lease agreement', d: x }]); }
       if (x.sig) {
         lc.appendChild(el('div', 'ok', 'Signed by ' + x.sig.name + (x.signedAt && x.signedAt.toDate ? ' on ' + x.signedAt.toDate().toLocaleString() : '') + '.'));
         var pb = el('button', 'ghost vq-pdf', 'View'); pb.type = 'button'; pb.onclick = function () { VQSigned.show({ title: x.title || 'Lease agreement', body: x.body, sig: x.sig, signedAt: x.signedAt }); };
