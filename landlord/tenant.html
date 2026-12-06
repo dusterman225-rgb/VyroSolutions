@@ -71,46 +71,76 @@ button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px
     if (nd.late) box.appendChild(el('div', 'err', 'This month\'s rent has not been received yet.' + (p.lateFee ? ' A late fee of ' + money(p.lateFee) + ' may apply.' : '')));
     else if (nd.paid) box.appendChild(el('div', 'ok', 'This month\'s rent is recorded as paid.'));
     if (!nd.late && !nd.paid) { var dd = Math.round((new Date(nd.date + 'T00:00:00') - new Date(ymd(new Date()) + 'T00:00:00')) / 86400000); if (dd >= 0 && dd <= 5) box.appendChild(el('div', 'ok', 'Rent of ' + money(p.rent) + ' is due ' + (dd === 0 ? 'today' : 'in ' + dd + ' day' + (dd === 1 ? '' : 's')) + ' (' + fmt(nd.date) + ').')); }
-    box.appendChild(el('h2', '', 'Payments')); box.lastChild.style.marginTop = '14px';
-    if (!(p.ledger || []).length) box.appendChild(el('div', 'mute', 'No payments recorded yet.'));
-    (p.ledger || []).forEach(function (l) { var rr = el('div', 'row'); rr.appendChild(el('span', '', (l.m || '') + (l.y ? ' · ' + l.y : ''))); rr.appendChild(el('span', '', money(l.a) + (l.d ? ' on ' + fmt(l.d) : ''))); box.appendChild(rr); });
+    var lh = el('details', 'vqfold'), lsm = el('summary', '', 'Payment history'); lsm.appendChild(el('small', '', (p.ledger || []).length + ((p.ledger || []).length === 1 ? ' payment' : ' payments'))); lh.appendChild(lsm); box.appendChild(lh);
+    if (!(p.ledger || []).length) lh.appendChild(el('div', 'mute', 'No payments recorded yet.'));
+    (p.ledger || []).forEach(function (l) { var rr = el('div', 'row'); rr.appendChild(el('span', '', (l.m || '') + (l.y ? ' · ' + l.y : ''))); rr.appendChild(el('span', '', money(l.a) + (l.d ? ' on ' + fmt(l.d) : ''))); lh.appendChild(rr); });
     if ((p.payMethods || []).length) { var pmh = el('div'); box.appendChild(pmh); (function () { function go() { try { window.VQPayMethods.view(pmh, p.payMethods, { cls: 'card', title: 'How to pay your rent', intro: 'Pay your landlord directly with any of these. They will record your payment.' }); } catch (e) { /* optional */ } } if (window.VQPayMethods) go(); else { var sc = document.createElement('script'); sc.src = '../shared/paymethods.js'; sc.onload = go; document.head.appendChild(sc); } })(); }
-    if ((p.invoices || []).length) {
-      box.appendChild(el('h2', '', 'Invoices')); box.lastChild.style.marginTop = '14px'; var seen = seenGet(pid), hold = el('div'), rows = []; box.appendChild(hold);
-      p.invoices.forEach(function (n) {
-        var key = 'i_' + (n.n || n.t || '') + '_' + (n.a || 0), rr = el('div', 'row' + (!seen[key] && n.s !== 'Paid' ? ' vqneon' : ''));
-        rr.appendChild(el('span', '', (n.n ? n.n + ' \u00b7 ' : '') + (n.t || 'Invoice') + (n.due ? ' \u00b7 due ' + fmt(n.due) : ''))); rr.appendChild(el('span', n.s === 'Paid' ? 'ok' : '', money(n.a) + ' ' + (n.s === 'Paid' ? 'paid' : 'due')));
-        rr.style.cursor = 'pointer';
-        rr.onclick = function () { seenMark(pid, key); rr.classList.remove('vqneon'); refreshNeon(); VQSigned.show({ title: 'Invoice ' + (n.n || ''), body: [p.landlordName || '', '', 'Invoice ' + (n.n || '') + (n.t ? ' - ' + n.t : ''), n.due ? 'Due: ' + fmt(n.due) : '', 'Amount: ' + money(n.a), 'Status: ' + (n.s === 'Paid' ? 'Paid' : 'Due'), n.ph ? '\n' + n.ph : ''].join('\n'), plain: true }); };
-        rows.push({ el: rr, urgent: n.s !== 'Paid' && soonDue(n.due) });
-      });
-      foldList(hold, 'Invoices', rows);
-    }
-    var lc = el('div', 'card'); lc.style.display = 'none'; $('portals').appendChild(lc);
-    db.collection('tenantPortals').doc(pid).collection('leases').doc('current').get().then(function (ls) {
-      if (!ls.exists) return; var x = ls.data(); lc.style.display = 'block'; lc.appendChild(el('h2', '', x.title || 'Lease agreement'));
-      var pre = el('div', 'mute', x.body || ''); pre.style.cssText = 'white-space:pre-wrap;max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0'; lc.appendChild(pre);
-      if (x.physicalRequired) { var pn = el('div'); pn.innerHTML = VQPhys.customerHTML(x); lc.appendChild(pn); VQPhys.popup([{ id: 'l_lease', title: 'Lease agreement', d: x }]); }
-      if (x.sig) {
-        lc.appendChild(el('div', 'ok', 'Signed by ' + x.sig.name + (x.signedAt && x.signedAt.toDate ? ' on ' + x.signedAt.toDate().toLocaleString() : '') + '.'));
-        var pb = el('button', 'ghost vq-pdf', 'View'); pb.type = 'button'; pb.onclick = function () { VQSigned.show({ title: x.title || 'Lease agreement', body: x.body, sig: x.sig, signedAt: x.signedAt }); };
-        lc.appendChild(pb); lc.appendChild(VQSigned.attach(null, function () { return { title: x.title || 'Lease agreement', body: x.body, sig: x.sig, signedAt: x.signedAt }; })); return;
+    var invCard = el('div', 'card'), docCard = el('div', 'card'); invCard.style.display = docCard.style.display = 'none'; $('portals').appendChild(invCard); $('portals').appendChild(docCard);
+    function cleanId(s) { return String(s || '').replace(/[^A-Za-z0-9]/g, ''); }
+    // One viewer for every document: read it, print or save it, sign it. Used for the lease, invoices and anything else the landlord shares for signing.
+    function openDoc(ref, x, onChange) {
+      var ov = el('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.78);overflow:auto;padding:14px'; var sh = el('div', 'card'); sh.style.cssText = 'max-width:560px;margin:0 auto'; ov.appendChild(sh);
+      function close() { ov.remove(); document.body.style.overflow = ''; } document.body.style.overflow = 'hidden';
+      function draw() {
+        sh.textContent = ''; sh.appendChild(el('h2', '', x.title || 'Document'));
+        var pre = el('div', 'mute', x.body || ''); pre.style.cssText = 'white-space:pre-wrap;max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0'; sh.appendChild(pre);
+        if (x.physicalRequired) { var pn = el('div'); pn.innerHTML = VQPhys.customerHTML(x); sh.appendChild(pn); }
+        var cb = el('button', 'ghost', 'Close'); cb.type = 'button'; cb.onclick = close;
+        if (x.sig) {
+          sh.appendChild(el('div', 'ok', 'Signed by ' + x.sig.name + (x.signedAt && x.signedAt.toDate ? ' on ' + x.signedAt.toDate().toLocaleString() : '') + '.'));
+          sh.appendChild(VQSigned.attach(null, function () { return { title: x.title || 'Document', body: x.body, sig: x.sig, signedAt: x.signedAt }; })); sh.appendChild(cb); return;
+        }
+        var vb = el('button', 'ghost', 'Print or download'); vb.type = 'button'; vb.onclick = function () { VQSigned.show({ title: x.title || 'Document', body: x.body || '', plain: true }); }; sh.appendChild(vb);
+        if (!x.needsSignature || !window.VQSign) { sh.appendChild(cb); return; }
+        sh.appendChild(el('div', 'err', 'Needs your signature' + (x.signBy ? ' by ' + fmt(x.signBy) : '') + '. Read it, then sign below.'));
+        sh.appendChild(el('div', 'mute', 'Read the whole document first. You can ask your landlord for a paper copy instead.'));
+        var c1 = el('div', 'chk'), i1 = el('input'); i1.type = 'checkbox'; c1.appendChild(i1); c1.appendChild(el('span', '', 'I have read this and I agree to it.'));
+        var c2 = el('div', 'chk'), i2 = el('input'); i2.type = 'checkbox'; c2.appendChild(i2); c2.appendChild(el('span', '', 'I have read and agree to the Vyqil Electronic Signature Disclosure (see /esign.html), and I consent to use electronic records and signatures.'));
+        var nl = el('label', '', 'Type your full name'), ni = el('input'); ni.maxLength = 120; ni.autocomplete = 'name'; var sl = el('label', '', 'Draw your signature'), sg = el('div');
+        var sb = el('button', '', 'Sign and Agree'), se = el('div', 'err'); sb.type = 'button';
+        [c1, c2, nl, ni, sl, sg, sb, se, cb].forEach(function (n) { sh.appendChild(n); }); var pd = VQSign.pad(sg);
+        sb.onclick = function () {
+          if (!i1.checked || !i2.checked) { se.textContent = 'Please tick both boxes.'; return; } if (ni.value.trim().length < 2) { se.textContent = 'Please type your full name.'; return; } if (pd.empty()) { se.textContent = 'Please draw your signature.'; return; }
+          sb.disabled = true; se.textContent = '';
+          VQSign.hash(x.body || '').then(function (h) { var rec = VQSign.record({ name: ni.value.trim(), email: String(p.tenantEmail || '').toLowerCase(), drawn: pd.png(), docHash: h }); var at = firebase.firestore.FieldValue.serverTimestamp(); return ref.update({ sig: rec, signedAt: at }).then(function () { x.sig = rec; x.signedAt = { toDate: function () { return new Date(); } }; x.needsSignature = false; }); })
+            .then(function () { draw(); if (onChange) onChange(); }, function () { sb.disabled = false; se.textContent = 'Sorry, this could not be signed right now. Ask your landlord for a paper copy.'; });
+        };
       }
-      if (x.needsSignature) { lc.classList.add('vqurgent'); lc.classList.add('vqneon'); lc.appendChild(el('div', 'err', 'Needs your signature' + (x.signBy ? ' by ' + fmt(x.signBy) : '') + '. Read it, then sign below.')); }
-      if (!x.needsSignature || !window.VQSign) return;
-      lc.appendChild(el('div', 'mute', 'Read the whole lease first. You can ask your landlord for a paper copy instead.'));
-      var c1 = el('div', 'chk'), i1 = el('input'); i1.type = 'checkbox'; c1.appendChild(i1); c1.appendChild(el('span', '', 'I have read this lease and I agree to it.'));
-      var c2 = el('div', 'chk'), i2 = el('input'); i2.type = 'checkbox'; c2.appendChild(i2); c2.appendChild(el('span', '', 'I have read and agree to the Vyqil Electronic Signature Disclosure (see /esign.html), and I consent to use electronic records and signatures.'));
-      var nl = el('label', '', 'Type your full name'), ni = el('input'); ni.maxLength = 120; ni.autocomplete = 'name'; var sl = el('label', '', 'Draw your signature'), sh = el('div');
-      var sb = el('button', '', 'Sign and Agree'), se = el('div', 'err'); sb.type = 'button';
-      [c1, c2, nl, ni, sl, sh, sb, se].forEach(function (n) { lc.appendChild(n); }); var pd = VQSign.pad(sh);
-      sb.onclick = function () {
-        if (!i1.checked || !i2.checked) { se.textContent = 'Please tick both boxes.'; return; } if (ni.value.trim().length < 2) { se.textContent = 'Please type your full name.'; return; } if (pd.empty()) { se.textContent = 'Please draw your signature.'; return; }
-        sb.disabled = true; se.textContent = '';
-        VQSign.hash(x.body || '').then(function (h) { var sg = VQSign.record({ name: ni.value.trim(), email: String(p.tenantEmail || '').toLowerCase(), drawn: pd.png(), docHash: h }); return db.collection('tenantPortals').doc(pid).collection('leases').doc('current').update({ sig: sg, signedAt: firebase.firestore.FieldValue.serverTimestamp() }); })
-          .then(function () { lc.textContent = ''; lc.appendChild(el('h2', '', 'Lease signed')); lc.appendChild(el('div', 'ok', 'Thank you. Your landlord can see your signature. Refresh to print a copy.')); }, function () { sb.disabled = false; se.textContent = 'Sorry, this could not be signed right now. Ask your landlord for a paper copy.'; });
-      };
-    }, function () { /* no lease shared */ });
+      draw(); document.body.appendChild(ov);
+    }
+    var dcol = db.collection('tenantPortals').doc(pid).collection('leases');
+    dcol.get().then(function (sn) {
+      var all = sn.docs.map(function (d) { return { id: d.id, x: d.data() }; }), byInv = {}, rest = [];
+      all.forEach(function (o) { if (o.id.indexOf('inv_') === 0) byInv[o.id] = o; else rest.push(o); });
+      // ---- Invoices card ----
+      if ((p.invoices || []).length) {
+        invCard.style.display = 'block'; invCard.appendChild(el('h2', '', 'Invoices')); var seen = seenGet(pid), hold = el('div'), rows = []; invCard.appendChild(hold);
+        p.invoices.forEach(function (n) {
+          var key = 'i_' + (n.n || n.t || '') + '_' + (n.a || 0), dc = byInv['inv_' + cleanId(n.n)], needs = !!(dc && dc.x.needsSignature && !dc.x.sig), signed = !!(dc && dc.x.sig);
+          var rr = el('div', 'row' + (!seen[key] && n.s !== 'Paid' ? ' vqneon' : '')), tx = el('span', '', (n.n ? n.n + ' · ' : '') + (n.t || 'Invoice') + (n.due ? ' · due ' + fmt(n.due) : '')), rt = el('span', n.s === 'Paid' ? 'ok' : '', money(n.a) + ' ' + (n.s === 'Paid' ? 'paid' : 'due') + (needs ? ' · sign' : signed ? ' · signed' : ''));
+          rr.appendChild(tx); rr.appendChild(rt); rr.style.cursor = 'pointer';
+          rr.onclick = function () {
+            seenMark(pid, key); rr.classList.remove('vqneon'); refreshNeon();
+            if (dc) { openDoc(dcol.doc(dc.id), dc.x, function () { rt.textContent = money(n.a) + ' ' + (n.s === 'Paid' ? 'paid' : 'due') + ' · signed'; rr.classList.remove('vqurgent'); }); return; }
+            VQSigned.show({ title: 'Invoice ' + (n.n || ''), body: [p.landlordName || '', '', 'Invoice ' + (n.n || '') + (n.t ? ' - ' + n.t : ''), n.due ? 'Due: ' + fmt(n.due) : '', 'Amount: ' + money(n.a), 'Status: ' + (n.s === 'Paid' ? 'Paid' : 'Due'), n.ph ? '\n' + n.ph : ''].join('\n'), plain: true });
+          };
+          rows.push({ el: rr, urgent: needs || (n.s !== 'Paid' && soonDue(n.due)) });
+        });
+        foldList(hold, 'Invoices', rows);
+      }
+      // ---- Lease and other documents card ----
+      if (rest.length) {
+        docCard.style.display = 'block'; docCard.appendChild(el('h2', '', 'Lease and documents')); var seen2 = seenGet(pid), hold2 = el('div'), rows2 = []; docCard.appendChild(hold2);
+        rest.forEach(function (o) {
+          var x = o.x, key = 'd_' + o.id, needs = !!(x.needsSignature && !x.sig), rr = el('div', 'row' + (!seen2[key] && (needs || !x.sig) ? ' vqneon' : '')), rt = el('span', needs ? 'err' : x.sig ? 'ok' : 'mute', needs ? 'Needs your signature' : x.sig ? 'Signed' : 'View');
+          rr.appendChild(el('span', '', x.title || 'Lease agreement')); rr.appendChild(rt); rr.style.cursor = 'pointer';
+          rr.onclick = function () { seenMark(pid, key); rr.classList.remove('vqneon'); refreshNeon(); openDoc(dcol.doc(o.id), x, function () { rt.className = 'ok'; rt.textContent = 'Signed'; rr.classList.remove('vqurgent'); }); };
+          rows2.push({ el: rr, urgent: needs });
+          if (x.physicalRequired) VQPhys.popup([{ id: 'l_' + o.id, title: x.title || 'Lease agreement', d: x }]);
+        });
+        foldList(hold2, 'Documents', rows2);
+      }
+    }, function () { if ((p.invoices || []).length) { invCard.style.display = 'block'; invCard.appendChild(el('h2', '', 'Invoices')); (p.invoices || []).forEach(function (n) { var rr = el('div', 'row'); rr.appendChild(el('span', '', (n.n || '') + ' ' + (n.t || 'Invoice'))); rr.appendChild(el('span', '', money(n.a))); invCard.appendChild(rr); }); } });
     var mc = el('div', 'card'); $('portals').appendChild(mc); mc.appendChild(el('h2', '', 'Messages')); mc.appendChild(el('div', 'mute', 'Write to ' + (p.landlordName || 'your landlord') + '. They are not watching this page all day, so for emergencies call' + (p.landlordPhone ? ' ' + p.landlordPhone : ' them') + '.'));
     var th = el('div'); th.style.cssText = 'max-height:260px;overflow:auto;margin-top:8px'; mc.appendChild(th); var mi = el('textarea'); mi.maxLength = 1000; mi.placeholder = 'Write a message'; mi.style.marginTop = '8px'; var mb = el('button', '', 'Send message'), me = el('div', 'err'); mb.type = 'button'; mc.appendChild(mi); mc.appendChild(mb); mc.appendChild(me);
     var lastSend = 0, em = String(p.tenantEmail || '').toLowerCase();
