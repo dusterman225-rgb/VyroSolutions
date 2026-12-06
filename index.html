@@ -66,6 +66,7 @@
   <p>VyqilSolutions makes simple, affordable apps for small businesses. One login. Add an app when you need it.</p>
   <div class="cta" id="cta">
     <a class="btn" href="login.html?signup=1" id="ctaUp">Sign up</a>
+    <a class="btn" href="#apps" id="ctaBiz">Business sign up</a>
     <a class="btn ghost" href="login.html" id="ctaIn">Log in</a>
   </div>
   <div class="note" style="margin-top:10px">Free while we launch. No card needed.</div>
@@ -84,7 +85,7 @@
 </section>
 
 <section id="apps">
-  <h2>Pick your apps</h2>
+  <h2>Business sign up: pick your app</h2>
   <p class="lead">Tap the heading to see every app and what it does. One account works for all of them.</p>
   <details class="dd" id="ddBiz">
     <summary><span><b>For your business</b><small id="bizCount"></small></span><i aria-hidden="true"></i></summary>
@@ -133,7 +134,7 @@
 </section>
 
 <section>
-  <div class="cta"><a class="btn" href="login.html?signup=1" id="ctaUp2">Sign up free</a><a class="btn ghost" href="login.html" id="ctaIn2">Log in</a></div>
+  <div class="cta"><a class="btn" href="login.html?signup=1" id="ctaUp2">Sign up free</a><a class="btn" href="#apps" id="ctaBiz2">Business sign up</a><a class="btn ghost" href="login.html" id="ctaIn2">Log in</a></div>
 </section>
 
 <footer>
@@ -221,6 +222,7 @@
       firebase.auth().onAuthStateChanged(function (u) {
         if (!u) return;
         ['ctaUp', 'ctaUp2'].forEach(function (i) { var el = $(i); if (el) { el.textContent = 'Open your dashboard'; el.href = 'dashboard.html?go=1'; } });
+        ['ctaBiz', 'ctaBiz2'].forEach(function (i) { var el = $(i); if (el) el.style.display = 'none'; });
         ['ctaIn', 'ctaIn2'].forEach(function (i) { var el = $(i); if (el) el.style.display = 'none'; });
         $('navIn').textContent = 'Dashboard'; $('navIn').href = 'dashboard.html?go=1';
       });
@@ -228,4 +230,5 @@
   } catch (e) { /* the buttons still work without it */ }
 })();
 </script>
+<script>(function(){function op(){var d=document.getElementById('ddBiz');if(d)d.open=true;}['ctaBiz','ctaBiz2'].forEach(function(i){var a=document.getElementById(i);if(a)a.addEventListener('click',op);});if(location.hash==='#apps')op();})();</script>
 </body></html>
