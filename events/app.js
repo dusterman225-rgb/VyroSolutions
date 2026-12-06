@@ -1,7 +1,7 @@
 // VyqilEvents: event planning for weddings, parties and other events. Runs on the shared Vyqil engine (../vertical/engine.js).
 // Records: clients, events, guests, vendors, vendor bookings and budget, tasks, day-of timeline and invoices.
 window.VQ_APP = {
-  community: { product: 'events', inbound: { addKind: 'client', addDefaults: {}, addLabel: 'Add as client', inboxTitle: 'Event requests near you', listTitle: 'My event planning in the community', catLabel: 'Events you plan' } },
+  community: { product: 'events', inbound: { addKind: 'client', addDefaults: {}, addLabel: 'Add as client', inboxTitle: 'Requests from the VyqilCommunity', listTitle: 'My event planning in the community', catLabel: 'Events you plan' } },
   id: 'events', name: 'VyqilEvents', who: 'For wedding, party and event planners', tag: 'Clients, events, guests, vendors and budgets in one place.', alertText: 'event dates, tasks and vendor payments',
   tabKinds: ['event', 'client', 'task'],
   kinds: {
