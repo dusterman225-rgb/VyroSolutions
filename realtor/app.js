@@ -81,7 +81,7 @@ function comm(r) { var p = r.price || 0, c = (r.commPct == null || r.commPct ===
   A.community = { product: 'realtor', place: function (r) { return r && r.address ? r : null; }, placeText: function (r) { return r.address; },
     places: function () { return Q.byKind('listing').filter(function (l) { return l.address; }); },
     chosen: { contractor: addHelper, services: addHelper, photo: addHelper },
-    inbound: { addKind: 'client', addDefaults: { stage: 'Lead', source: 'Vyqil Community' }, addLabel: 'Add as client', inboxTitle: 'Requests from landlords and others', listTitle: 'My realtor listing', catLabel: 'What you help with' } };
+    inbound: { addKind: 'client', addDefaults: { stage: 'Lead', source: 'Vyqil Community' }, addLabel: 'Add as client', inboxTitle: 'Requests from the VyqilCommunity', listTitle: 'My realtor listing', catLabel: 'What you help with' } };
   function call(r) { if (r.phone) window.location.href = 'tel:' + String(r.phone).replace(/[^\d+]/g, ''); }
   function text(r) { if (r.phone) window.location.href = 'sms:' + String(r.phone).replace(/[^\d+]/g, ''); }
   // ----- Properties you may like: photos and details the client sees in their portal -----
