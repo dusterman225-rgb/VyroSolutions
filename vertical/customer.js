@@ -140,13 +140,14 @@
       var out = el('button', 'link', 'Sign out'); out.type = 'button'; out.onclick = function () { auth.signOut(); }; inner.appendChild(out);
     }
     function drawBiz(p, pg, mine, u) {
-      var c = el('div', 'card'); var h = el('b', '', p.bizName || 'Your business'); h.style.color = '#fff'; h.style.fontSize = '1.05rem'; c.appendChild(h); if (p.bizPhone) { var a = el('a', '', p.bizPhone); a.href = 'tel:' + p.bizPhone.replace(/[^\d+]/g, ''); a.style.display = 'block'; c.appendChild(a); }
+      var wrap = el('div'), newCard = function () { var n = el('div', 'card'); wrap.appendChild(n); return n; };
+      var c = el('div', 'card'); wrap.appendChild(c); var h = el('b', '', p.bizName || 'Your business'); h.style.color = '#fff'; h.style.fontSize = '1.05rem'; c.appendChild(h); if (p.bizPhone) { var a = el('a', '', p.bizPhone); a.href = 'tel:' + p.bizPhone.replace(/[^\d+]/g, ''); a.style.display = 'block'; c.appendChild(a); }
       var tz = tzOf(pg), now = Date.now();
       var open = pg && pg.enabled !== false && (pg.types || []).length;
       if (open) { var rb = el('button', 'btn wide', 'Request appointment'); rb.type = 'button'; c.appendChild(rb); var fm = el('div'); c.appendChild(fm); rb.onclick = function () { rb.style.display = 'none'; requestForm(fm, p, pg, u); }; }
       var live = mine.filter(function (r) { return r.status === 'pending' || r.status === 'countered' || (r.status === 'accepted' && r.end >= now); }).sort(function (a, b) { return a.start - b.start; });
       var past = mine.filter(function (r) { return live.indexOf(r) < 0; }).sort(function (a, b) { return b.start - a.start; }).slice(0, 5);
-      var hh = el('h2', '', 'Your appointments'); c.appendChild(hh); if (!live.length) c.appendChild(el('div', 'hint', 'None coming up.'));
+      c = newCard(); var hh = el('h2', '', 'Your appointments'); c.appendChild(hh); if (!live.length) c.appendChild(el('div', 'hint', 'None coming up.'));
       live.forEach(function (r) {
         var s = status(r, pg); s.style.margin = '8px 0'; var row = el('div', 'btns');
         var akey = 'a_' + r.id + '_' + r.status; if (r.status !== 'pending' && !seenGet(p.id)[akey]) { s.classList.add('vqneon'); s.addEventListener('click', function () { seenMark(p.id, akey); s.classList.remove('vqneon'); }); }
@@ -158,7 +159,7 @@
       });
       past.forEach(function (r) { var rr = el('div', 'row'), m = el('div', 'm'); m.appendChild(el('b', '', r.typeName)); m.appendChild(el('span', '', B.fmtRange(tz, r.start, r.end))); rr.appendChild(m); rr.appendChild(el('span', 'pill ' + (r.status === 'accepted' ? 'ok' : 'bad'), r.status === 'accepted' ? 'Done' : r.status)); c.appendChild(rr); });
       if ((p.picks || []).length) {
-        c.appendChild(el('h2', '', 'Properties you may like'));
+        c = newCard(); c.appendChild(el('h2', '', 'Properties you may like'));
         (p.picks || []).forEach(function (k) {
           var card = el('div', 'row'); card.style.cssText = 'display:block;padding:0;overflow:hidden;margin:10px 0';
           if (k.img && /^data:image\/jpeg;base64,/.test(k.img)) { var im = el('img'); im.src = k.img; im.alt = ''; im.loading = 'lazy'; im.style.cssText = 'display:block;width:100%;max-height:260px;object-fit:cover'; card.appendChild(im); }
@@ -169,9 +170,9 @@
           card.appendChild(bd); c.appendChild(card);
         });
       }
-      if ((p.payMethods || []).length) payBox(c, p.payMethods);
+      if ((p.payMethods || []).length) payBox(wrap, p.payMethods);
       if ((p.invoices || []).length) {
-        c.appendChild(el('h2', '', 'Invoices')); var seen = seenGet(p.id), invHold = el('div'), invRows = []; c.appendChild(invHold);
+        c = newCard(); c.appendChild(el('h2', '', 'Invoices')); var seen = seenGet(p.id), invHold = el('div'), invRows = []; c.appendChild(invHold);
         p.invoices.forEach(function (n) {
           var key = 'i_' + (n.n || n.t || '') + '_' + (n.a || 0), isNew = !seen[key] && n.s !== 'Paid';
           var rr = el('div', 'row' + (isNew ? ' vqneon' : '')), m = el('div', 'm'); m.appendChild(el('b', '', (n.n ? '#' + n.n + ' \u00b7 ' : '') + (n.t || 'Invoice'))); m.appendChild(el('span', '', n.d ? 'Due ' + n.d : '')); rr.appendChild(m); rr.appendChild(el('span', 'amt', money(n.a))); rr.appendChild(el('span', 'pill ' + (n.s === 'Paid' ? 'ok' : 'warn'), n.s || ''));
@@ -182,15 +183,15 @@
         });
         foldList(invHold, 'Invoices', invRows);
       }
-      docsSection(c, p, u);
-      return c;
+      docsSection(wrap, p, u);
+      return wrap;
     }
     // Contracts, quotes and invoices the business shared for signing or approval.
     function docsSection(c, p, u) {
-      var hold = el('div'); c.appendChild(hold);
+      var hold = el('div', 'card'); hold.style.display = 'none'; c.appendChild(hold);
       function load() {
         db.collection('custPortals').doc(p.id).collection('docs').get().then(function (sn) {
-          hold.textContent = ''; if (sn.empty) return;
+          hold.textContent = ''; if (sn.empty) { hold.style.display = 'none'; return; } hold.style.display = '';
           hold.appendChild(el('h2', '', 'Documents to sign or approve')); var list = el('div'), rows = [], seen = seenGet(p.id); hold.appendChild(list);
           sn.docs.forEach(function (d) {
             var x = d.data(); x.id = d.id; var key = 'x_' + d.id + '_' + ((x.sharedAt && x.sharedAt.seconds) || 0);

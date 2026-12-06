@@ -309,7 +309,7 @@
           var isNew = !seenNow[l.id], card = el('div', isNew ? 'card lead-new' : 'card lead-old'), h = el('div', 'row'), m = el('div', 'm'); m.appendChild(el('b', '', (isNew ? 'NEW \u00b7 ' : '') + (l.urgent ? '[Urgent] ' : '') + l.title));
           card.onclick = function () { if (card.className === 'card lead-new') { markSeen([l.id]); card.className = 'card lead-old'; var bb = card.querySelector('b'); if (bb) bb.textContent = bb.textContent.replace(/^NEW \u00b7 /, ''); } };
           m.appendChild(el('span', '', l.trade + ' · ' + Math.round(V.miles(dir.lat, dir.lng, l.lat, l.lng)) + ' mi · ' + l.city + ' · ' + V.ago(l.createdAt) + (l.to ? ' · asked you' : '') + (inReplied[l.id] ? ' · you replied' : '')));
-          m.appendChild(el('span', '', 'From ' + l.fromName + ' (' + (V.NAMES[l.fromProduct] || 'Vyqil') + ')')); if (l.details) m.appendChild(el('span', '', l.details)); h.appendChild(m); card.appendChild(h);
+          m.appendChild(el('span', '', 'From ' + l.fromName + ' (VyqilCommunity)')); if (l.details) m.appendChild(el('span', '', l.details)); h.appendChild(m); card.appendChild(h);
           var th = V.phoneHref(l.phone); if (th) { var a = el('a', '', 'Call ' + l.phone); a.href = th; a.style.cssText = 'display:block;margin:6px 0'; card.appendChild(a); }
           if (l.email) { var ea = el('span', '', l.email); ea.style.cssText = 'display:block;margin:6px 0'; card.appendChild(ea); }
           var r = btnRow(card), rp = mk(inReplied[l.id] ? 'Update my reply' : 'Reply with my details', 'sm', function () { reply(l); }); r.appendChild(rp);
@@ -323,7 +323,7 @@
   function inbox() {
     var ic = cfg.inbound;
     Q.modal(function (s, close) {
-      s.appendChild(el('h3', '', ic.inboxTitle || 'Requests near you'));
+      s.appendChild(el('h3', '', ic.inboxTitle || 'Requests from the VyqilCommunity'));
       markWonSeen(); var won = el('div'); s.appendChild(won); loadWon(won);
       var body = el('div'); s.appendChild(body); btnRow(s).appendChild(mk('Close', 'ghost', close));
       drawInbound(body); var iv = setInterval(function () { if (!document.body.contains(s)) { clearInterval(iv); return; } drawInbound(body); }, 3000);
@@ -349,7 +349,7 @@
       });
     }
     if (ic) {
-      var won = el('div'); v.appendChild(won); loadWon(won); markWonSeen(); v.appendChild(el('h2', '', ic.inboxTitle || 'Requests near you'));
+      var won = el('div'); v.appendChild(won); loadWon(won); markWonSeen(); v.appendChild(el('h2', '', ic.inboxTitle || 'Requests from the VyqilCommunity'));
       var body = el('div'); v.appendChild(body); drawInbound(body);
       // Leads shown here count as viewed once the person leaves this tab (they stay blue while it is open).
       clearInterval(leadsIv); leadsIv = setInterval(function () { if (!document.body.contains(v) && S.tab !== 'leads') { clearInterval(leadsIv); markSeen(shownLeads); refresh(); } }, 1000);
@@ -419,7 +419,7 @@
     card.appendChild(block(mk('Find a Vyqil...', '', function () { find(null, null); })));
     if (cfg.inbound) {
       var w = waiting();
-      card.appendChild(block(mk((cfg.inbound.inboxTitle || 'Requests near you') + (w ? ' (' + w + ' waiting)' : ''), '', inbox)));
+      card.appendChild(block(mk((cfg.inbound.inboxTitle || 'Requests from the VyqilCommunity') + (w ? ' (' + w + ' waiting)' : ''), '', inbox)));
       card.appendChild(block(mk(dir && dir.listed ? 'My community listing (listed)' : 'Set up my community listing', 'ghost', listing)));
     }
     var n = totalReplies(), open = myLeads.filter(function (l) { return l.status === 'open'; }).length;

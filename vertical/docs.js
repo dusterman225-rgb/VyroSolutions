@@ -97,7 +97,7 @@
   }
   function addActions(kind, shareLabel) {
     var kd = K[kind]; if (!kd) return; kd.actions = kd.actions || [];
-    kd.actions.unshift({ l: shareLabel, run: function (r) { return share(kind, r); } },
+    kd.actions.unshift({ l: shareLabel, saveFirst: true, run: function (r) { return share(kind, r); } },
       { l: 'Check signature status', show: function (r) { return !!r.docShared; }, run: function (r) { statusModal(kind, r); } },
       { l: 'Mark physically signed copy received', show: function (r) { return !!(r.docShared && r.physReq && !r.physicalReceivedOn); }, run: function (r) { gotPhysical(kind, r); } });
     var os = kd.sub; if (kind !== 'contract') kd.sub = function (r) { var b = os ? os(r) : ''; return r.docShared ? [b, notices(kind, r)].filter(Boolean).join(' · ') : b; };
