@@ -158,11 +158,11 @@
           if (!res.length) { list.appendChild(el('div', 'empty', 'Nobody listed for this yet. Sending to everyone within ' + rad.value + ' miles still works: businesses that join later will see it.')); return; }
           res.sort(function (a, b) { var A = o.st[a.id] || {}, B = o.st[b.id] || {}; return ((B.n >= 5 && B.avg >= 4.5) ? 1 : 0) - ((A.n >= 5 && A.avg >= 4.5) ? 1 : 0) || a.miles - b.miles; });
           res.forEach(function (c2) {
-            var row = el('div', 'row'), m = el('div', 'm'); m.appendChild(el('b', '', c2.name)); m.appendChild(el('span', '', Math.round(c2.miles) + ' mi · ' + (c2.city || '') + ' · ' + (c2.trades || []).slice(0, 3).join(', ')));
+            var row = el('div', 'card fcard'), m = el('div', 'm'); m.appendChild(el('b', '', c2.name)); m.appendChild(el('span', '', Math.round(c2.miles) + ' mi · ' + (c2.city || '') + ' · ' + (c2.trades || []).slice(0, 3).join(', ')));
             var bd = V.badge(o.st[c2.id], c2.perk); if (bd) { var bs = el('span', '', bd); bs.style.color = '#2FBF8B'; m.appendChild(bs); }
             var tr = V.trust(c2); if (tr) { var ts = el('span', '', tr); ts.style.opacity = '.8'; m.appendChild(ts); }
             if (c2.phone) { var a = el('a', '', c2.phone); a.href = V.phoneHref(c2.phone); a.style.display = 'block'; m.appendChild(a); }
-            row.appendChild(m); var ask = mk('Ask this one', 'sm', null); ask.onclick = function () { post(c2.id, c2.name, ask); }; row.appendChild(ask); list.appendChild(row);
+            row.appendChild(m); var ask = mk('Ask this one', '', null); ask.onclick = function () { post(c2.id, c2.name, ask); }; row.appendChild(ask); list.appendChild(row);
           });
         }, function (e) { if (my !== tick) return; list.textContent = ''; list.appendChild(el('div', 'empty', Q.friendly(e))); });
       }

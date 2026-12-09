@@ -188,11 +188,13 @@
     }
     // Contracts, quotes and invoices the business shared for signing or approval.
     function docsSection(c, p, u) {
-      var hold = el('div', 'card'); hold.style.display = 'none'; c.appendChild(hold);
+      var hold = el('div'); c.appendChild(hold);
+      function kindOf(x) { var t = String(x.title || '').toLowerCase(); return /invoice/.test(t) ? 'Invoices to sign' : /quote|estimate|proposal/.test(t) ? 'Quotes to approve' : /lease|contract|agreement/.test(t) ? 'Contracts and agreements' : 'Other documents'; }
       function load() {
         db.collection('custPortals').doc(p.id).collection('docs').get().then(function (sn) {
-          hold.textContent = ''; if (sn.empty) { hold.style.display = 'none'; return; } hold.style.display = '';
-          hold.appendChild(el('h2', '', 'Documents to sign or approve')); var list = el('div'), rows = [], seen = seenGet(p.id); hold.appendChild(list);
+          hold.textContent = ''; if (sn.empty) return;
+          var groups = {}, order = [], seen = seenGet(p.id);
+          function grp(k) { if (!groups[k]) { var cd = el('div', 'card'); cd.appendChild(el('h2', '', k)); var ls = el('div'); cd.appendChild(ls); hold.appendChild(cd); groups[k] = { list: ls, rows: [] }; order.push(k); } return groups[k]; }
           sn.docs.forEach(function (d) {
             var x = d.data(); x.id = d.id; var key = 'x_' + d.id + '_' + ((x.sharedAt && x.sharedAt.seconds) || 0);
             var signNeeded = !!x.needsSignature && !x.sig, apprNeeded = !!x.needsApproval && !x.approvedAt && x.response !== 'declined', needs = signNeeded || apprNeeded;
@@ -207,7 +209,7 @@
               panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; if (built) return; built = true;
               var pn = el('div'); pn.innerHTML = window.VQPhys ? VQPhys.customerHTML(x) : ''; panel.appendChild(pn);
               var body = el('pre', 'hint'); body.style.cssText = 'white-space:pre-wrap;word-break:break-word;font-family:inherit;max-height:320px;overflow:auto;margin:8px 0'; body.textContent = x.body || ''; panel.appendChild(body);
-              var br = el('div', 'btns'); panel.appendChild(br); var pdf = el('button', 'btn ghost sm', 'Download PDF'); pdf.type = 'button'; br.appendChild(pdf);
+              var br = el('div', 'btns'); panel.appendChild(br); var pr = el('button', 'btn ghost sm', 'View and print'); pr.type = 'button'; br.appendChild(pr); pr.onclick = function () { loadSC(function () { VQSigned.show({ title: x.title || 'Document', body: x.body || '', sig: x.sig || null, signedAt: x.signedAt || null, plain: !x.sig }); }); }; var pdf = el('button', 'btn ghost sm', 'Download PDF'); pdf.type = 'button'; br.appendChild(pdf);
               loadSC(function () { VQSigned.attach(pdf, function () { return { title: x.title || 'Document', body: x.body, sig: x.sig || null, signedAt: x.signedAt || null, plain: !x.sig }; }); });
               var dref = db.collection('custPortals').doc(p.id).collection('docs').doc(d.id), msg = el('div', 'note err');
               if (signNeeded && window.VQSign) {
@@ -231,10 +233,10 @@
                 ch.onclick = function () { reply('revise'); }; no.onclick = function () { reply('declined'); };
               }
             });
-            rows.push({ el: wrap, urgent: needs && (signNeeded || soonDue(x.signBy)) });
+            grp(kindOf(x)).rows.push({ el: wrap, urgent: needs && (signNeeded || soonDue(x.signBy)) });
           });
           try { if (window.VQPhys) VQPhys.popup(sn.docs.map(function (q) { return { id: 'x_' + q.id, title: q.data().title, d: q.data() }; })); } catch (pe) { /* optional */ }
-          foldList(list, 'Documents', rows);
+          order.forEach(function (k) { foldList(groups[k].list, k, groups[k].rows); });
         }, function () { /* no documents or no access */ });
       }
       load();

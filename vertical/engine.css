@@ -141,3 +141,6 @@ select.vq-add{appearance:none;-webkit-appearance:none;text-align:center;text-ali
 .vneed.btn,button.vneed{outline:2px solid #4ba3ff;box-shadow:0 0 0 3px rgba(75,163,255,.25),0 0 14px 3px rgba(75,163,255,.75)}
 
 .vglow,#findPlace{outline:2px solid #00e5ff!important;outline-offset:1px;border-radius:8px;box-shadow:0 0 0 3px rgba(0,229,255,.25),0 0 14px 3px rgba(0,229,255,.8)!important}
+
+/* Find a Vyqil results: each business is its own card, button underneath */
+.card.fcard{display:block;padding:12px 14px;margin:10px 0}.card.fcard .m b{font-size:1rem;margin-bottom:2px}.card.fcard .m>span{margin-top:2px}.card.fcard .m a{margin:6px 0;color:#9fd6fb;font-weight:600;text-decoration:none}.card.fcard .btn{width:100%;margin-top:12px;min-height:42px}

@@ -37,11 +37,14 @@
     m.addEventListener('click', function (e) { if (e.target === m) close(); });
     build(sh, close); document.body.appendChild(m); return close;
   }
+  // The dashboard is one folder up from every app (landlord/, realtor/, ...). Works on a project site and on a custom domain.
+  function DASH() { try { return new URL('../dashboard.html', location.href).href; } catch (e) { return '/dashboard.html'; } }
+  var LEAVING = false, WAS_IN = false;
   // Sign out must always work: turning off phone alerts is tried for at most 2 seconds, then the account is signed out and the page reloads.
   function signOutNow() {
-    var p = Promise.resolve();
+    LEAVING = true; var p = Promise.resolve();
     try { if (Q.push && Q.push.on()) p = Promise.race([Q.push.disable().catch(function () { /* ignore */ }), new Promise(function (r) { setTimeout(r, 2000); })]); } catch (x) { /* ignore */ }
-    p.then(function () { return auth.signOut(); }).catch(function () { /* still reload */ }).then(function () { setTimeout(function () { location.href = '/dashboard.html'; }, 300); });
+    p.then(function () { return auth.signOut(); }).catch(function () { /* still reload */ }).then(function () { location.replace(DASH()); });
   }
   function ask(msg, yes, fn) { modal(function (s, close) { s.appendChild(el('p', '', msg)); var b = el('div', 'btns'), y = el('button', 'btn danger', yes), n = el('button', 'btn ghost', 'Cancel'); y.type = n.type = 'button'; y.onclick = function () { close(); fn(); }; n.onclick = close; b.appendChild(y); b.appendChild(n); s.appendChild(b); }); }
   function download(name, text, type) { var a = el('a'); a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
@@ -141,7 +144,7 @@
       if (!found) { var inv = await pendingInvites(user); found = inv.length ? await inviteScreen(inv, user) : await createBiz(user); }
       if (!found) return;
       S.biz = found; startApp(); loadPay();
-    } catch (e) { root.textContent = ''; var w = el('div', 'auth'); w.appendChild(el('p', 'err', friendly(e))); var o = el('button', 'btn ghost', 'Sign out'); o.onclick = function () { var g = function () { location.href = '/dashboard.html'; }; auth.signOut().then(g, g); }; w.appendChild(o); root.appendChild(w); }
+    } catch (e) { root.textContent = ''; var w = el('div', 'auth'); w.appendChild(el('p', 'err', friendly(e))); var o = el('button', 'btn ghost', 'Sign out'); o.onclick = function () { var g = function () { location.href = DASH(); }; auth.signOut().then(g, g); }; w.appendChild(o); root.appendChild(w); }
   }
   async function pendingInvites(user) {
     var out = []; try { var q = await db.collection('invites').where('email', '==', (user.email || '').toLowerCase()).get(); q.forEach(function (d) { var x = d.data(); x.id = d.id; if (x.product === C.id) out.push(x); }); } catch (e) { /* none */ }
@@ -165,7 +168,7 @@
         d.onclick = async function () { try { await db.collection('invites').doc(inv.id).delete(); } catch (e) { /* ignore */ } c.remove(); if (!w.querySelector('.card')) createBiz(user).then(resolve); };
       });
       w.appendChild(msg); var own = el('button', 'btn ghost sm', 'Start my own business instead'); own.type = 'button'; own.style.marginTop = '12px'; own.onclick = function () { createBiz(user).then(resolve); }; w.appendChild(own);
-      var out = el('button', 'btn ghost sm', 'Sign out'); out.type = 'button'; out.style.cssText = 'margin:12px 0 0 8px'; out.onclick = function () { var g = function () { location.href = '/dashboard.html'; }; auth.signOut().then(g, g); resolve(null); }; w.appendChild(out);
+      var out = el('button', 'btn ghost sm', 'Sign out'); out.type = 'button'; out.style.cssText = 'margin:12px 0 0 8px'; out.onclick = function () { var g = function () { location.href = DASH(); }; auth.signOut().then(g, g); resolve(null); }; w.appendChild(out);
       root.appendChild(w);
     });
   }
@@ -183,7 +186,7 @@
       root.textContent = ''; var w = el('div', 'auth'); w.appendChild(el('h1', '', 'Set up ' + C.name)); w.appendChild(el('p', 'sub', 'What is your business called?'));
       var i = el('input'); i.placeholder = 'Business name'; i.maxLength = 80; w.appendChild(i);
       var msg = el('div', 'note err'); w.appendChild(msg); var b = el('div', 'btns'), go = el('button', 'btn', 'Continue'), out = el('button', 'btn ghost', 'Sign out'); go.type = out.type = 'button'; b.appendChild(go); b.appendChild(out); w.appendChild(b);
-      out.onclick = function () { var g = function () { location.href = '/dashboard.html'; }; auth.signOut().then(g, g); resolve(null); };
+      out.onclick = function () { var g = function () { location.href = DASH(); }; auth.signOut().then(g, g); resolve(null); };
       go.onclick = function () { if (!i.value.trim()) { msg.textContent = 'Enter a name.'; return; } go.disabled = true; make(i.value.trim()).then(resolve, function (e) { msg.textContent = friendly(e); go.disabled = false; }); };
       root.appendChild(w);
     });
@@ -345,7 +348,7 @@
     Q.menuTop.forEach(function (x) { var a2 = item(menu, x.l, x.run || openTab(x.tab)); if (x.badge) { var n = x.badge(); if (n) a2.appendChild(el('span', 'badge', String(n))); } });
     menuGroups().forEach(function (g) { var items = (g.items || []).filter(function (x) { return !x.show || x.show(); }); if (!items.length) return; var d = el('details'); d.appendChild(el('summary', 'mg', g.h)); items.forEach(function (x) { var a = item(d, x.l, x.run || openTab(x.tab)); if (x.badge) { var n = x.badge(); if (n) a.appendChild(el('span', 'badge', String(n))); } }); menu.appendChild(d); });
     item(menu, 'More tools and settings', openTab('more')); item(menu, 'Phone alerts', function () { Q.push.panel(); });
-    var sw = el('a', 'mi', 'Switch business'); sw.href = '/dashboard.html'; menu.appendChild(sw);
+    var sw = el('a', 'mi', 'Switch business'); sw.href = DASH(); menu.appendChild(sw);
     if (S.biz.role === 'owner') item(menu, 'Close business', closeBusinessFlow, 'out');
     item(menu, 'Sign out', function () { signOutNow(); }, 'out');
   }
@@ -577,6 +580,10 @@
     var kd = K(k), isNew = !rec, r = rec ? JSON.parse(JSON.stringify(rec)) : Object.assign({}, preset || {});
     modal(function (s, close) {
       s.appendChild(el('h3', '', (isNew ? 'New ' : '') + kd.label));
+      // Actions marked top:true sit right under the title as big buttons (for example "Send to the tenant portal").
+      if (kd.actions) kd.actions.forEach(function (a) { if (!a.top) return; if (isNew ? !a.saveFirst : (a.show && !a.show(rec))) return;
+        var tb = el('button', 'btn', isNew ? 'Save and ' + a.l.charAt(0).toLowerCase() + a.l.slice(1) : a.l); tb.type = 'button'; tb.style.cssText = 'display:block;width:100%;margin:6px 0 12px';
+        tb.onclick = function () { if (isNew) { afterSave = a; save.click(); } else { close(); a.run(rec); } }; s.appendChild(tb); if (a.note) s.appendChild(el('div', 'note', a.note)); });
       var inputs = {}, dropEl = null, dropName = '';
       kd.fields.forEach(function (f, fi) {
         // Fields that share a "drop" name sit together in a drop-down. It opens by itself on a new record or when something inside is filled in.
@@ -632,11 +639,11 @@
         rel2.forEach(function (x) { var rw = el('div', 'row tap'), m = el('div', 'm'); m.appendChild(el('b', '', title(x))); var sub = K(ok).sub ? K(ok).sub(x, S.recs) : ''; if (sub) m.appendChild(el('span', '', sub)); rw.appendChild(m); rw.onclick = function () { close(); openForm(ok, x); }; s.appendChild(rw); });
         var pr = {}; pr[lf.k] = rec.id; var nb = el('button', 'btn ghost sm', '+ Add ' + K(ok).label.toLowerCase()); nb.type = 'button'; nb.style.marginTop = '6px'; nb.onclick = function () { close(); openForm(ok, null, pr); }; s.appendChild(nb);
       });
-      if (!isNew && kd.actions) { var grpEls = {}; kd.actions.forEach(function (a) { if (a.show && !a.show(rec)) return; var ab = el('button', 'btn ghost', a.l); ab.type = 'button'; ab.style.cssText = 'display:block;width:100%;margin:8px 0'; ab.onclick = function () { close(); a.run(rec); }; var hostA = s;
+      if (!isNew && kd.actions) { var grpEls = {}; kd.actions.forEach(function (a) { if (a.top) return; if (a.show && !a.show(rec)) return; var ab = el('button', 'btn ghost', a.l); ab.type = 'button'; ab.style.cssText = 'display:block;width:100%;margin:8px 0'; ab.onclick = function () { close(); a.run(rec); }; var hostA = s;
         if (a.group) { if (!grpEls[a.group]) { var gd = el('details', 'vq-drop'); gd.appendChild(el('summary', '', a.group)); gd.inner = el('div', 'in'); gd.appendChild(gd.inner); grpEls[a.group] = gd; s.appendChild(gd); } hostA = grpEls[a.group].inner; }
         hostA.appendChild(ab); if (a.note) hostA.appendChild(el('div', 'note', a.note)); }); }
       var afterSave = null;
-      if (isNew && kd.actions) kd.actions.forEach(function (a) { if (!a.saveFirst) return; var sb = el('button', 'btn ghost', a.saveFirst === true ? 'Save and ' + a.l.charAt(0).toLowerCase() + a.l.slice(1) : a.saveFirst); sb.type = 'button'; sb.style.cssText = 'display:block;width:100%;margin:8px 0'; sb.onclick = function () { afterSave = a; save.click(); }; s.appendChild(sb); if (a.note) s.appendChild(el('div', 'note', a.note)); });
+      if (isNew && kd.actions) kd.actions.forEach(function (a) { if (!a.saveFirst || a.top) return; var sb = el('button', 'btn ghost', a.saveFirst === true ? 'Save and ' + a.l.charAt(0).toLowerCase() + a.l.slice(1) : a.saveFirst); sb.type = 'button'; sb.style.cssText = 'display:block;width:100%;margin:8px 0'; sb.onclick = function () { afterSave = a; save.click(); }; s.appendChild(sb); if (a.note) s.appendChild(el('div', 'note', a.note)); });
       if (!isNew && rec.by) s.appendChild(el('div', 'note', 'Last edited by ' + rec.by));
       var btns = el('div', 'btns'), save = el('button', 'btn', 'Save'), cancel = el('button', 'btn ghost', 'Cancel'); save.type = cancel.type = 'button'; btns.appendChild(save); btns.appendChild(cancel);
       if (!isNew && isAdmin()) { var del = el('button', 'btn danger', 'Delete'); del.type = 'button'; btns.appendChild(del); del.onclick = function () { ask('Delete this ' + kd.label.toLowerCase() + '? This cannot be undone.', 'Delete', async function () { var copy = JSON.parse(JSON.stringify(rec)); try { await recs().doc(rec.id).delete(); var pix = PI(); if (pix && pix.coll && pix.kind === rec.kind && rec.portalId) { try { await db.collection(pix.coll).doc(rec.portalId).delete(); delete copy.portalId; } catch (e0) { /* portal stays */ } } close(); toast('Deleted.', 'Undo', function () { var id = copy.id; delete copy.id; recs().doc(id).set(copy); }); } catch (e) { toast(friendly(e)); } }); }; }
@@ -780,6 +787,6 @@
 
   // ---------- go ----------
   document.title = C.name;
-  auth.onAuthStateChanged(function (u) { if (!u) { S.biz = null; S.recs = []; authView(); } else vqGate(u, boot); });
+  auth.onAuthStateChanged(function (u) { if (!u) { S.biz = null; S.recs = []; if (LEAVING || WAS_IN) { location.replace(DASH()); return; } authView(); } else { WAS_IN = true; vqGate(u, boot); } });
   if ('serviceWorker' in navigator) { /* registered when alerts are turned on */ }
 })();
