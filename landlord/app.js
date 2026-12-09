@@ -347,13 +347,13 @@ window.VQ_APP = {
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   function monthLabel(ym) { var p = ym.split('-'); return MONTHS[+p[1] - 1] + ' ' + p[0]; }
   function copyText(text, t) { if (navigator.share) { navigator.share({ title: t, text: text }).catch(function () { /* cancelled */ }); return; } try { navigator.clipboard.writeText(text).then(function () { Q.toast('Copied.'); }, function () { Q.toast('Press and hold the text to copy it.'); }); } catch (e) { Q.toast('Press and hold the text to copy it.'); } }
-  function showText(t, text, tenant) {
+  function showText(t, text, tenant, docId) {
     Q.modal(function (s, close) {
       s.appendChild(el('h3', '', t)); var ta = el('textarea'); ta.value = text; ta.rows = 12; ta.maxLength = 20000; s.appendChild(ta);
       var b = el('div', 'btns'), c = el('button', 'btn', navigator.share ? 'Share' : 'Copy'), pr = el('button', 'btn ghost', 'Download PDF'), x = el('button', 'btn ghost', 'Close'); c.type = pr.type = x.type = 'button';
       c.onclick = function () { copyText(ta.value, t); }; x.onclick = close;
       pr.onclick = function () { var go = function () { VQSigned.pdf({ title: t, body: ta.value, plain: true }, pr); }; if (window.VQSigned) go(); else { var sc = document.createElement('script'); sc.src = '../shared/signedcopy.js'; sc.onload = go; document.head.appendChild(sc); } };
-      if (tenant && window.VQ_LL && VQ_LL.portal) VQ_LL.portal.addButton(b, tenant, t, function () { return ta.value; }, close);
+      if (tenant && window.VQ_LL && VQ_LL.portal) VQ_LL.portal.addButton(b, tenant, t, function () { return ta.value; }, close, docId);
       b.appendChild(c); b.appendChild(pr); b.appendChild(x); s.appendChild(b);
     });
   }
@@ -406,10 +406,37 @@ window.VQ_APP = {
     title: function (r) { return (nameOf(r.tenant) || 'Lease') + (r.start ? ' · ' + fmt(r.start) : ''); }, amount: function (r) { return r.rent || ''; },
     sub: function (r) { return [r.unit ? title(r.unit) : '', r.end ? 'to ' + fmt(r.end) : ''].filter(Boolean).join(' '); },
     actions: [
-      { l: 'View or share the lease', run: function (r) { showText('Lease agreement', leaseText(r), r.tenant ? Q.get(r.tenant) : null); } },
+      { l: 'Send lease to tenant portal to sign', saveFirst: true, top: true, note: 'The tenant opens it in their tenant portal under Lease and documents: they can read it, print it and e-sign it.', run: function (r) { sendLease(r); } },
+      { l: 'View, print or share the lease', run: function (r) { showText('Lease agreement', leaseText(r), r.tenant ? Q.get(r.tenant) : null, 'lease_' + r.id); } },
       { l: 'Mark signed and update the tenant', show: function (r) { return r.status !== 'Signed' && r.status !== 'Ended'; }, run: function (r) { applyLease(r, true); } },
       { l: 'Update the tenant record from this lease', show: function (r) { return r.status === 'Signed'; }, run: function (r) { applyLease(r, false); } }
     ] };
+  // Sends this lease to the tenant's portal as a document to sign. Nothing goes as a chat message.
+  function sendLease(r) {
+    var LL = window.VQ_LL = window.VQ_LL || {}; LL.leaseSending = r.id; setTimeout(function () { if (LL.leaseSending === r.id) LL.leaseSending = null; }, 2000);
+    var t = r.tenant ? Q.get(r.tenant) : null;
+    if (!t) { Q.toast('Choose the tenant on this lease first.'); return; }
+    if (!t.portalId) { Q.toast('Invite ' + (t.name || 'the tenant') + ' to the tenant portal first: open the tenant, then Tenant portal, then Invite.'); return; }
+    LL.portal.sendDoc(t, 'lease_' + r.id, 'Lease agreement', leaseText(r)).then(function () {
+      var up = r.status === 'Signed' ? {} : { status: 'Sent', updatedAt: Q.FV.serverTimestamp() }; var done = Object.keys(up).length ? Q.recs().doc(r.id).update(up).catch(function () { /* optional */ }) : Promise.resolve();
+      return done.then(function () { Q.toast('Lease sent to ' + (t.name || 'the tenant') + '\'s portal.'); LL.portal.after(t, 'your lease to sign'); });
+    }, function (e) { console.error(e); Q.toast('Could not send: ' + LL.portal.why(e)); });
+  }
+  // After a lease is saved: say so, and explain how it gets to the tenant.
+  K.lease.onSaved = function (r) {
+    var LL = window.VQ_LL || {}; if (LL.leaseSending === r.id) return;
+    var t = r.tenant ? Q.get(r.tenant) : null, inPortal = !!(t && t.portalId);
+    Q.modal(function (s, close) {
+      s.appendChild(el('h3', '', 'Lease saved'));
+      s.appendChild(el('p', '', 'Your lease is saved in Leases. The tenant has not received it yet.'));
+      s.appendChild(el('p', 'hint', 'To send it to the tenant:'));
+      ['Open this lease and tap \"Send lease to tenant portal to sign\".', 'The tenant signs in to their tenant portal and opens the lease under Lease and documents. They can read it, print it and e-sign it.', 'Tenants do not get a phone alert. After sending, tap \"Send text message\" so they know to look.', 'When they sign, the lease shows as signed and you can update the tenant record.'].forEach(function (x, i) { s.appendChild(el('p', 'hint', (i + 1) + '. ' + x)); });
+      if (!t) s.appendChild(el('p', 'note err', 'This lease has no tenant yet. Choose the tenant on the lease first.'));
+      else if (!inPortal) s.appendChild(el('p', 'note err', (t.name || 'This tenant') + ' is not in the tenant portal yet. Invite them first: open the tenant, then Tenant portal, then Invite.'));
+      var b = el('div', 'btns'), go = el('button', 'btn', 'Send it to the tenant portal now'), x = el('button', 'btn ghost', 'Done'); go.type = x.type = 'button'; if (inPortal) b.appendChild(go); b.appendChild(x); s.appendChild(b);
+      go.onclick = function () { close(); sendLease(r); }; x.onclick = close;
+    });
+  };
   function applyLease(r, sign) {
     var t = r.tenant ? Q.get(r.tenant) : null; if (!t) { Q.toast('Choose a tenant on the lease first.'); return; }
     var up = { rent: r.rent || t.rent || null, leaseStart: r.start || t.leaseStart || '', leaseEnd: r.end || t.leaseEnd || '', deposit: r.deposit != null ? r.deposit : (t.deposit || null), dueDay: +r.dueDay || t.dueDay || 1, status: 'Current', leaseSigned: true };
@@ -913,18 +940,30 @@ window.VQ_APP = {
     });
   }
   function textHeadsUp(t, what) { smsTo(t, 'Hi ' + first(t) + ', I sent you ' + (what || 'something') + ' in your tenant portal: ' + url(t) + ' - ' + biz()); }
-  // The "Send to tenant portal" button that sits next to Share / Copy / Print.
-  function addButton(row, t, title, getText, close) {
+  // A document the tenant opens in their portal under "Lease and documents": they can read it, print it and e-sign it. This is not a chat message.
+  function why(e) { var c = e && (e.code || e.message); return Q.friendly(e) + (c ? ' (' + String(c).slice(0, 120) + ')' : ''); }
+  function sendDoc(t, docId, title, body) {
+    if (!t || !t.portalId) return Promise.reject({ message: 'This tenant is not in the tenant portal yet.' });
+    var ref = Q.db.collection('tenantPortals').doc(t.portalId).collection('leases').doc(String(docId).replace(/[^A-Za-z0-9_]/g, '').slice(0, 60)), p = prof();
+    return ref.get().then(function (d) {
+      if (d.exists && d.data().sig && !confirm('This one is already signed by the tenant. Sending again replaces it and removes the signature. Continue?')) throw { message: 'Cancelled. Nothing was changed.' };
+      var d5 = new Date(); d5.setDate(d5.getDate() + 5);
+      var f = VQPhys.fields({}, { name: biz(), email: p.email || '', address: p.address || '', phone: p.phone || '' }, title);
+      return ref.set(Object.assign(f, { title: String(title).slice(0, 160), body: String(body).slice(0, 39000), needsSignature: true, signBy: Q.u.ymd(d5), landlordName: biz(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() }));
+    });
+  }
+  // The "Send to tenant portal" button that sits next to Share / Copy / Print. A lease (docId given) goes as a signable document; other text goes as a message.
+  function addButton(row, t, title, getText, close, docId) {
     if (!t || !t.portalId) return;
     var b = el('button', 'btn', 'Send to tenant portal'); b.type = 'button';
-    b.onclick = function () { b.disabled = true; b.textContent = 'Sending...'; send(t, title, getText()).then(function () { if (close) close(); Q.toast('Sent to the tenant portal.'); after(t, title.toLowerCase().indexOf('invoice') > -1 ? 'an invoice' : title.toLowerCase().indexOf('lease') > -1 ? 'your lease' : 'a message'); }, function (e) { b.disabled = false; b.textContent = 'Send to tenant portal'; Q.toast(Q.friendly(e)); }); };
+    b.onclick = function () { b.disabled = true; b.textContent = 'Sending...'; (docId ? sendDoc(t, docId, title, getText()) : send(t, title, getText())).then(function () { if (close) close(); Q.toast(docId ? 'Sent. ' + (t.name || 'The tenant') + ' can open it in the tenant portal and sign.' : 'Sent to the tenant portal.'); after(t, title.toLowerCase().indexOf('invoice') > -1 ? 'an invoice' : title.toLowerCase().indexOf('lease') > -1 ? 'your lease to sign' : 'a message'); }, function (e) { b.disabled = false; b.textContent = 'Send to tenant portal'; Q.toast('Could not send: ' + why(e)); }); };
     row.insertBefore(b, row.firstChild);
   }
-  LL.portal = { copyLink: copyLink, emailLink: emailLink, textLink: textLink, linkModal: linkModal, send: send, after: after, addButton: addButton, textHeadsUp: textHeadsUp };
+  LL.portal = { sendDoc: sendDoc, why: why, copyLink: copyLink, emailLink: emailLink, textLink: textLink, linkModal: linkModal, send: send, after: after, addButton: addButton, textHeadsUp: textHeadsUp };
 
   // Invoices and leases go straight to the portal too.
   function tenantOf(r) { return r.tenant ? Q.get(r.tenant) : null; }
-  K.invoice.actions.unshift({ l: 'Send invoice to tenant portal', saveFirst: true, show: function (r) { return r.status !== 'Void'; }, run: function (r) {
+  K.invoice.actions.unshift({ l: 'Send invoice to tenant portal', saveFirst: true, top: true, note: 'The tenant opens it in their tenant portal under Invoices: they can read it, print it and sign it.', show: function (r) { return r.status !== 'Void'; }, run: function (r) {
     var t = tenantOf(r); if (!t) { Q.toast('Choose who to bill first.'); return; } if (!t.portalId) { Q.toast('Invite ' + (t.name || 'the tenant') + ' to the tenant portal first (open the tenant, then Tenant portal).'); return; }
     var txt = 'INVOICE ' + (r.number || '') + '\n' + (r.description || '') + '\nAmount due: ' + Q.u.money(r.amount) + (r.due ? '\nDue: ' + Q.u.fmtDate(r.due) : '') + (r.notes ? '\n' + r.notes : '');
     var go = function () {
@@ -934,7 +973,7 @@ window.VQ_APP = {
       var body = (A.invoiceTextFn ? A.invoiceTextFn(r) : txt) + '\n\nBy signing, I confirm I received and agree to this invoice.';
       var write = dref.get().then(function (d) { if (d.exists && d.data().sig) return null; return dref.set(Object.assign(pf, { title: 'Invoice ' + (r.number || ''), body: body.slice(0, 39000), needsSignature: true, signBy: r.due || '', landlordName: bizName(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() })); });
       var sync = LL.syncOne(t, true).catch(function () { /* the message still goes */ });
-      Promise.all([sync, write]).then(function () { return send(t, '', txt); }).then(function () { Q.toast('Invoice sent to the tenant portal.'); after(t, 'an invoice'); }, function (e) { console.error(e); Q.toast('Could not send: ' + Q.friendly(e)); });
+      Promise.all([sync, write]).then(function () { return send(t, '', txt); }).then(function () { Q.toast('Invoice sent to the tenant portal.'); after(t, 'an invoice'); }, function (e) { console.error(e); Q.toast('Could not send: ' + why(e)); });
     };
     if (r.status === 'Draft') Q.recs().doc(r.id).update({ status: 'Sent', updatedAt: Q.FV.serverTimestamp() }).then(go, function (e) { Q.toast(Q.friendly(e)); }); else go();
   } });
