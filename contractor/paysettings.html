@@ -36,6 +36,7 @@
     <summary>How a payment works</summary>
     <div class="in"><p>Open an invoice, tap Pay with Vyqil, pick the coin and show the QR. The customer scans it in the Vyqil app. The invoice is marked paid automatically.</p></div>
   </details>
+  <div id="cardHost"></div>
   <a class="back" href="app.html">Back to dashboard</a>
   <div class="note err" id="err"></div>
 </div>
@@ -51,6 +52,7 @@
 <script>
   var $ = function (id) { return document.getElementById(id); };
   vyro.start(async function (ctx) {
+    (function () { var s1 = document.createElement('script'); s1.src = '../shared/cardpay-config.js'; s1.onload = function () { var s2 = document.createElement('script'); s2.src = '../shared/cardpay.js'; s2.onload = function () { VQCard.mount(document.getElementById('cardHost'), { bizId: ctx.bizId, ownerLevel: ctx.role === 'owner' || ctx.role === 'gm', getToken: function () { return firebase.auth().currentUser.getIdToken(); } }); }; document.head.appendChild(s2); }; document.head.appendChild(s1); })();
     if (vchain.cfg.network !== 'mainnet') $('testBanner').style.display = 'block';
     if (ctx.role !== 'owner') {
       $('wallet').disabled = true; $('cUsdc').disabled = true; $('save').style.display = 'none';
