@@ -70,10 +70,10 @@
       return db.collection('communityLeads').where('cell', 'in', V.cellsAround(x.lat, x.lng, rad)).where('status', '==', 'open').get().then(function (s) {
         var total = 0, fresh = 0, match = [], dis = lj('vq_ldis_' + ctx.bizId) || {}, seenL = lj('vq_lseen_' + ctx.bizId) || {};
         s.docs.forEach(function (q) {
-          var l = q.data(); if (dis[q.id]) return; if ((l.target || 'contractor') !== 'contractor' || l.fromBiz === ctx.bizId) return;
+          var l = q.data(); if (dis[q.id]) return; if (l.fromBiz === ctx.bizId || (l.to !== ctx.bizId && !V.leadFitsProduct(l.trade, l.target, 'contractor'))) return;
           if (l.to && l.to !== ctx.bizId) return;
           if (V.miles(x.lat, x.lng, l.lat, l.lng) > Math.min(rad, l.radius || 100)) return;
-          if (!l.to && trades.length && l.trade !== 'Other' && trades.indexOf(l.trade) < 0) return;
+          if (!l.to && trades.length && l.trade !== 'Other' && !V.hasTrade(trades, l.trade)) return;
           l.id = q.id; match.push(l); total++; if (!seenL[q.id]) fresh++;
         });
         if (fresh) show('You have ' + fresh + ' new ' + (fresh === 1 ? 'lead' : 'leads'), 'From other Vyqil businesses near you. Tap to see and reply. Replying is how you win the job.');
