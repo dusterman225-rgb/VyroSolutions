@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#05070A">
+<title>Card Payments: Privacy Warning, Risk Notice and Terms - VyqilSolutions</title>
+<link rel="stylesheet" href="css/net.css"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="/icons/icon-192.png">
+<style>h2{margin-top:26px}ul{padding-left:20px}li{margin:6px 0;color:var(--mut,#8B96A3)}.warn{border:1px solid #d4af37;border-radius:12px;padding:12px 14px;margin:14px 0}</style>
+</head><body><div class="wrap">
+<div class="top"><a class="brand" href="index.html">&larr; VYQILSOLUTIONS</a></div>
+<h1>Card Payments: Privacy Warning, Risk Notice and Terms</h1>
+<div class="banner">Last updated: December 9, 2026. Draft prepared for review by your attorney before you rely on it. Items in [brackets] need your details. Card payments are not switched on yet.</div>
+<p class="note"><a href="privacy.html">Privacy Notice</a> &middot; <a href="terms.html">Terms of Service</a> &middot; <a href="crypto-risk.html">Crypto Risk Disclosure</a> &middot; <a href="esign.html">E-Sign Disclosure</a></p>
+
+<div class="warn"><b>Short version.</b> If you connect Stripe, you give Vyqil's server a key to your own Stripe account. That key can create charges. Vyqil protects it with encryption and other safeguards (described below), but no protection is perfect. You accept the risk. Vyqil is a software tool, not a payment company, and takes no responsibility for your Stripe account, your keys, your staff, your customers' disputes or any loss.</div>
+
+<p class="note">This page adds to the <a href="terms.html">Terms of Service</a> and the <a href="privacy.html">Privacy Notice</a>. It applies only if you choose to connect a Stripe account ("Card Payments"). If this page and the Terms of Service disagree about Card Payments, this page controls.</p>
+
+<h2>1. What Card Payments is</h2>
+<ul><li>You use <b>your own</b> Stripe account. Stripe, not Vyqil, accepts and processes the card, pays out the money to you, and handles refunds, fraud checks and disputes under <b>Stripe's own terms</b>, which you must follow.</li>
+<li>Vyqil shows the customer a card form from Stripe on a Vyqil page, and asks your Stripe account to create a charge when you or your staff start one. Card numbers go from the customer's browser to Stripe. They do not pass through or get stored by Vyqil.</li>
+<li>Vyqil does <b>not</b> hold, receive, move or pay out money, and takes no fee from card payments. Vyqil is not a bank, money transmitter, payment facilitator or payment processor.</li>
+<li>Vyqil only runs charges that you or your signed-in team members authorize inside your own Stripe account.</li></ul>
+
+<h2>2. Privacy warning: what Vyqil keeps</h2>
+<ul><li><b>Your Stripe keys:</b> the publishable key, the restricted key and, if you add it, the webhook signing secret. These are stored encrypted (section 3).</li>
+<li><b>Payment records:</b> for each card charge started from Vyqil, the order reference, amount, Stripe's payment ID, status and time. These are stored encrypted (section 3).</li>
+<li><b>An access log:</b> who connected, disconnected or started a charge, and when. It contains no keys and is stored encrypted.</li>
+<li><b>Not kept by Vyqil:</b> card numbers, card security codes, or your Stripe password. If a customer types a card number, it goes to Stripe's form, not to Vyqil.</li>
+<li>Stripe has its own privacy practices for your customers' card data. See Stripe's privacy policy.</li>
+<li>Your ordinary Vyqil data (customers, invoices, messages and so on) is covered by the Privacy Notice. It is protected by the standard encryption of our hosting providers, not by the extra encryption below.</li></ul>
+
+<h2>3. How your keys are protected (the exact methods)</h2>
+<ul><li><b>Encryption of stored keys and records:</b> AES-256-GCM, an authenticated encryption standard. Each business gets its own encryption key, derived (HKDF with SHA-256 and a random salt) from a master key. Every saved item uses a fresh random value (IV). Each item is bound to your business and its purpose, so one business's data cannot be opened as another's, and tampering is detected.</li>
+<li><b>Master key:</b> kept as a secret in Cloudflare's secret store, readable only by the card-payments service. It is not written in any file or visible in the apps. It can be rotated, and old items remain readable during a rotation.</li>
+<li><b>Separate storage per business:</b> each business's card data is held in its own isolated store (a Cloudflare Durable Object).</li>
+<li><b>In transit:</b> connections between your device, Vyqil and Stripe use HTTPS (TLS).</li>
+<li><b>Keys are never shown again:</b> after you save them, no screen or message returns them. Only the last four characters are shown.</li>
+<li><b>Restricted keys only:</b> Vyqil refuses a full Stripe secret key (starting sk_). You must supply a restricted key (starting rk_).</li>
+<li><b>Who may connect:</b> the sign-in is checked on every request, and only the owner or general manager can connect or disconnect. Other team members can only start charges.</li>
+<li><b>Payment confirmations:</b> a Stripe webhook is trusted only if its signature matches the secret you saved, is recent, matches the amount and payment we started, and has not been seen before.</li>
+<li><b>Limits and logging:</b> rate limits on connecting and charging, a cap on a single charge, and error messages that never repeat a key.</li>
+<li><b>Our hosting providers:</b> Google (Firebase) and Cloudflare also encrypt stored data with their own standard methods, under their own terms.</li></ul>
+<div class="warn"><b>What this does not mean.</b> Vyqil's server has to unlock your key to run a charge, so this is <b>not end-to-end encryption</b>: Vyqil's service, and anyone who gets into it, could use the key. Someone who obtained both the stored data and the master key could read it. A bug, a mistake, a stolen login or a hacked account can defeat strong encryption. Nothing on the internet is unbreakable, and we cannot promise you will never be harmed. We have not had an independent security audit. We do not claim "military grade" security or that Vyqil cannot be hacked.</div>
+
+<h2>4. Risks you accept</h2>
+<ul><li><b>Key theft or misuse:</b> if a key is exposed (from Vyqil, from you, from your staff or from a lost device), someone could create charges, or run up fees, on your Stripe account within the key's limits.</li>
+<li><b>Mistakes:</b> a software bug, a wrong amount, a duplicate or missing charge, or a payment shown as unpaid when it was paid, or the reverse.</li>
+<li><b>Outages:</b> Vyqil, Stripe, Cloudflare, Google or the internet may be down. Card payments through Vyqil may stop with no notice.</li>
+<li><b>Stripe's actions:</b> Stripe may hold, limit or close your account, change its rules, or object to how a platform like Vyqil is used. That is between you and Stripe.</li>
+<li><b>Disputes and chargebacks:</b> customers can dispute card payments. You handle these in Stripe and may lose the money and pay fees.</li>
+<li><b>Fees and taxes:</b> Stripe's fees apply and are paid by you. You are responsible for sales tax, income tax and your records.</li>
+<li><b>Staff:</b> anyone you let use your Vyqil account can start charges. You are responsible for who you give access to.</li></ul>
+
+<h2>5. Your responsibilities</h2>
+<ul><li>Create a restricted key with only the access Vyqil needs (write access to PaymentIntents) and nothing more. Do not use a full secret key.</li>
+<li>Keep your Stripe account in good standing and follow Stripe's terms. Make sure your use of a third-party tool like Vyqil is allowed under them.</li>
+<li>Watch your Stripe dashboard. Report anything unusual to Stripe at once, and delete or roll the key if you have any doubt.</li>
+<li>When you disconnect from Vyqil, or if anyone leaves your team, delete or roll the key in Stripe too. Deleting it from Vyqil does not stop it working elsewhere.</li>
+<li>Be sure your staff, customers, refunds, receipts, prices and taxes follow the law that applies to you.</li>
+<li>Tell Vyqil right away if you think a key was exposed: [SUPPORT EMAIL].</li></ul>
+
+<h2>6. Vyqil's role and no responsibility</h2>
+<ul><li>Card Payments is provided <b>"as is" and "as available"</b>, with no promise that it will be secure, error-free, always available, or suitable for your business, to the fullest extent the law allows.</li>
+<li>Vyqil is not responsible for charges you or your staff start, for Stripe's decisions or outages, for any loss of money, data, sales or profit, or for any harm that comes from exposed keys, whether the cause is you, a third party, our providers or Vyqil itself, <b>to the fullest extent the law allows</b>.</li>
+<li>If Vyqil is held responsible for anything related to Card Payments despite this, its total liability is limited to the amount you paid Vyqil for the app in the 3 months before the problem, or [AMOUNT], whichever is less. [Attorney: confirm and adjust.]</li>
+<li>You agree to defend and reimburse Vyqil for claims, losses and costs that come from your use of Card Payments, your Stripe account, your staff, your customers, or your breach of this page or of Stripe's terms.</li>
+<li>Some places do not allow some of these limits. Where the law does not allow a limit, it applies only as far as the law permits. Nothing here limits responsibility the law does not let us limit.</li></ul>
+
+<h2>7. Switching it on and off</h2>
+<ul><li>Card Payments is off by default. Nothing is connected or charged until you complete the connection and accept this page.</li>
+<li>You can disconnect at any time. Vyqil then deletes your stored keys, records and log entries for card payments (a single encrypted note that you disconnected may remain). You must still delete or roll the keys in Stripe.</li>
+<li>Vyqil may change, pause or end Card Payments at any time, for example for security, legal or Stripe-related reasons.</li></ul>
+
+<h2>8. Changes and contact</h2>
+<p class="note">We may update this page. If a change is important we will notify you, and you may need to accept it again before continuing to use Card Payments. Questions: [SUPPORT EMAIL] &middot; [BUSINESS NAME AND MAILING ADDRESS].</p>
+
+<hr style="border:0;border-top:1px solid rgba(201,209,217,.14);margin:28px 0"><p class="note"><a href="privacy.html">Privacy Notice</a> &middot; <a href="terms.html">Terms of Service</a> &middot; <a href="crypto-risk.html">Crypto Risk Disclosure</a> &middot; <a href="esign.html">E-Sign Disclosure</a></p>
+</div></body></html>
