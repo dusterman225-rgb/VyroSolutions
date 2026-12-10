@@ -921,7 +921,8 @@ service cloud.firestore {
         match /msgs/{m} {
           allow read: if signedIn() && !isAnon() && (isOwnerLevel(get(/databases/$(database)/documents/communityLeads/$(l)).data.fromBiz) || isOwnerLevel(o));
           allow create: if signedIn() && !isAnon() && (isOwnerLevel(get(/databases/$(database)/documents/communityLeads/$(l)).data.fromBiz) || isOwnerLevel(o))
-            && request.resource.data.keys().hasOnly(['uid', 'from', 'text', 'createdAt'])
+            && request.resource.data.keys().hasOnly(['uid', 'from', 'text', 'createdAt', 'kind'])
+            && (!('kind' in request.resource.data) || (request.resource.data.kind == 'estimate' && request.resource.data.from == 'provider'))
             && request.resource.data.uid == request.auth.uid
             && request.resource.data.from in ['asker', 'provider']
             && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 300;
@@ -1020,7 +1021,8 @@ service cloud.firestore {
     }
     // A customer's login to one business: who they are and a copy of their invoices.
     function validCustPortal() {
-      return request.resource.data.keys().hasOnly(['bizId', 'recId', 'custEmail', 'custName', 'bizName', 'bizPhone', 'invoices', 'payMethods', 'picks', 'updatedAt'])
+      return request.resource.data.keys().hasOnly(['bizId', 'recId', 'custEmail', 'custName', 'bizName', 'bizPhone', 'invoices', 'quotes', 'quoteWord', 'payMethods', 'picks', 'updatedAt'])
+        && request.resource.data.get('quotes', []) is list && request.resource.data.get('quotes', []).size() <= 8
         && request.resource.data.custEmail is string && request.resource.data.custEmail.size() <= 120
         && request.resource.data.get('invoices', []) is list && request.resource.data.get('invoices', []).size() <= 8
         && request.resource.data.get('picks', []) is list && request.resource.data.get('picks', []).size() <= 8;
