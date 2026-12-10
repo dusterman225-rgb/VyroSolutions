@@ -29,6 +29,7 @@
     <div class="note" id="msg"></div>
   </div>
   <div class="note" style="font-size:.78rem;text-align:left">Honest limit: the payment is found by the page that is open, and until Vyqil's server-side checking is added, a staff member with technical skill could mark a Vyqil payment as received without it being real. Compare your wallet's incoming payments with the day's close report.</div>
+  <div id="cardHost"></div>
   <a class="back" href="index.html">Back to home</a>
   <div class="note err" id="err"></div>
 </div>
@@ -44,6 +45,7 @@
   var $ = function (id) { return document.getElementById(id); };
   function onlyRestaurant(ctx) { if (ctx.biz.product && ctx.biz.product !== 'foodtruck' && !(ctx.biz.apps && ctx.biz.apps.foodtruck)) { location.replace('/contractor/app.html'); return false; } vtheme.load(ctx); return true; }
   vyro.start(async function (ctx) {
+    (function () { var s1 = document.createElement('script'); s1.src = '../shared/cardpay-config.js'; s1.onload = function () { var s2 = document.createElement('script'); s2.src = '../shared/cardpay.js'; s2.onload = function () { VQCard.mount(document.getElementById('cardHost'), { bizId: ctx.bizId, ownerLevel: ctx.role === 'owner' || ctx.role === 'gm', getToken: function () { return firebase.auth().currentUser.getIdToken(); } }); }; document.head.appendChild(s2); }; document.head.appendChild(s1); })();
     if (!onlyRestaurant(ctx)) return;
     if (!window.vchain || !window.VYRO_CHAIN) { $('err').textContent = 'Setup problem: copy js/chain-config.js from your contractor repo into this repo\'s js folder.'; return; }
     if (vchain.cfg.network !== 'mainnet') $('testBanner').style.display = 'block';
