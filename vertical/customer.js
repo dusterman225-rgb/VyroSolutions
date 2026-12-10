@@ -256,7 +256,8 @@
           .then(function (ref) { notify('areq', ref.id); parent.className = ''; parent.textContent = ''; parent.appendChild(el('div', 'note', 'Sent. You will get an alert and see the answer here.')); }, function (e) { go.disabled = false; err.textContent = friendly(e); });
       };
     }
-    auth.onAuthStateChanged(function (u) { if (!u) signin(); else draw(u); });
+    function navOn() { if (window.VQPortalNav) return window.VQPortalNav.start(); var sc = el('script'); sc.src = '../shared/portalnav.js'; sc.onload = function () { window.VQPortalNav.start(); }; document.head.appendChild(sc); }
+    auth.onAuthStateChanged(function (u) { if (!u) signin(); else { navOn(); draw(u); } });
   }
 
   // ---------------- public booking page and status page ----------------

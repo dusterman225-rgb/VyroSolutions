@@ -415,7 +415,7 @@
   Q.extras.push(function (v) {
     v.appendChild(el('h2', '', 'Community'));
     var card = el('div', 'card'); v.appendChild(card);
-    card.appendChild(el('div', 'hint', cfg.intro || 'Need a cleaner, a contractor, a photographer or a realtor? Post it once and Vyqil businesses within the distance you choose see it as a lead.'));
+    card.appendChild(el('div', 'hint', cfg.intro || 'Need help from another Vyqil business? Post it once and Vyqil businesses within the distance you choose see it as a lead.'));
     card.appendChild(block(mk('Find a Vyqil...', '', function () { find(null, null); })));
     if (cfg.inbound) {
       var w = waiting();
