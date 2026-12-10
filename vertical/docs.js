@@ -63,7 +63,20 @@
       var up = { docShared: true, esignedBy: '', esignedAt: '', approvedBy: '', physicalReceivedOn: '' };
       if (kind === 'contract') { up.status = 'Shared'; up.signBy = signBy; } else if (kind === 'quote') up.status = 'Sent';
       await Q.tools.upd(r.id, up); Q.toast('Shared. ' + (c.name || 'The customer') + ' can open it in their portal.');
-    } catch (e) { Q.toast('Could not share: ' + Q.friendly(e)); }
+    } catch (e) { console.error(e); var cd = e && (e.code || e.message); Q.toast('Could not share: ' + Q.friendly(e) + (cd ? ' (' + String(cd).slice(0, 120) + ')' : '')); }
+  }
+  var sending = {};
+  function sendNow(kind, r) { sending[r.id] = 1; setTimeout(function () { delete sending[r.id]; }, 2500); return share(kind, r); }
+  // After saving: say so, and explain how it reaches the customer.
+  function savedNotice(kind, shareLabel, r) {
+    if (sending[r.id] || r.docShared) return; var c = custOf(r), ok = !!(c && c.portalId), lab = K[kind].label.toLowerCase();
+    Q.modal(function (s, close) {
+      s.appendChild(el('h3', '', K[kind].label + ' saved')); s.appendChild(el('p', '', 'Your ' + lab + ' is saved. The customer has not received it yet.')); s.appendChild(el('p', 'hint', 'To send it to the customer:'));
+      ['Open this ' + lab + ' and tap "' + shareLabel + '".', 'The customer signs in to their portal and opens it there. They can read it, print it and ' + (kind === 'quote' ? 'approve it' : 'e-sign it') + '.', 'Customers do not get a phone alert. Text or email them after sending so they know to look.', 'Tap "Check signature status" any time to see where it stands.'].forEach(function (x, i) { s.appendChild(el('p', 'hint', (i + 1) + '. ' + x)); });
+      if (!c) s.appendChild(el('p', 'note err', 'Choose the customer on this ' + lab + ' first.')); else if (!ok) s.appendChild(el('p', 'note err', (c.name || 'This customer') + ' is not in the portal yet. Invite them first, so they can see it there.'));
+      var b = el('div', 'btns'), go = el('button', 'btn', 'Send it to the customer portal now'), x = el('button', 'btn ghost', 'Done'); go.type = x.type = 'button'; if (ok) b.appendChild(go); b.appendChild(x); s.appendChild(b);
+      go.onclick = function () { close(); sendNow(kind, r); }; x.onclick = close;
+    });
   }
   async function check(kind, r, quiet) {
     var c = custOf(r); if (!c || !c.portalId || !r.docShared) { if (!quiet) Q.toast('Share it first.'); return null; }
@@ -97,9 +110,10 @@
   }
   function addActions(kind, shareLabel) {
     var kd = K[kind]; if (!kd) return; kd.actions = kd.actions || [];
-    kd.actions.unshift({ l: shareLabel, saveFirst: true, run: function (r) { return share(kind, r); } },
+    kd.actions.unshift({ l: shareLabel, saveFirst: true, top: true, note: 'The customer opens it in their portal: they can read it, print it and ' + (kind === 'quote' ? 'approve it.' : 'e-sign it.'), run: function (r) { return sendNow(kind, r); } },
       { l: 'Check signature status', show: function (r) { return !!r.docShared; }, run: function (r) { statusModal(kind, r); } },
       { l: 'Mark physically signed copy received', show: function (r) { return !!(r.docShared && r.physReq && !r.physicalReceivedOn); }, run: function (r) { gotPhysical(kind, r); } });
+    var prevSaved = kd.onSaved; kd.onSaved = function (r, prev) { if (prevSaved) { try { prevSaved(r, prev); } catch (e) { /* optional */ } } savedNotice(kind, shareLabel, r); };
     var os = kd.sub; if (kind !== 'contract') kd.sub = function (r) { var b = os ? os(r) : ''; return r.docShared ? [b, notices(kind, r)].filter(Boolean).join(' · ') : b; };
     if (kind !== 'contract') { var have = kd.fields.some(function (f) { return f.k === 'physReq'; }); if (!have) physFields().forEach(function (f) { kd.fields.push(f); }); }
   }
