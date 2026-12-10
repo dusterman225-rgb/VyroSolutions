@@ -158,6 +158,7 @@
         var cn = el('button', 'btn sm ghost', r.status === 'accepted' ? 'Cancel appointment' : 'Cancel request'); cn.type = 'button'; cn.onclick = function () { if (!confirm('Cancel this?')) return; db.collection('apptRequests').doc(r.id).update({ status: 'canceled', updatedAt: FV.serverTimestamp() }).then(function () { notify('aupd', r.id); }, function (e) { alert(friendly(e)); }); }; row.appendChild(cn); s.appendChild(row); c.appendChild(s);
       });
       past.forEach(function (r) { var rr = el('div', 'row'), m = el('div', 'm'); m.appendChild(el('b', '', r.typeName)); m.appendChild(el('span', '', B.fmtRange(tz, r.start, r.end))); rr.appendChild(m); rr.appendChild(el('span', 'pill ' + (r.status === 'accepted' ? 'ok' : 'bad'), r.status === 'accepted' ? 'Done' : r.status)); c.appendChild(rr); });
+      if (!open && !live.length && !past.length) c.remove();
       if ((p.picks || []).length) {
         c = newCard(); c.appendChild(el('h2', '', 'Properties you may like'));
         (p.picks || []).forEach(function (k) {
@@ -182,6 +183,17 @@
           invRows.push({ el: rr, urgent: n.s !== 'Paid' && soonDue(n.d) });
         });
         foldList(invHold, 'Invoices', invRows);
+      }
+      if ((p.quotes || []).length) {
+        var qw = String(p.quoteWord || 'Quote'); c = newCard(); c.appendChild(el('h2', '', qw + 's')); var qseen = seenGet(p.id), qHold = el('div'), qRows = []; c.appendChild(qHold);
+        p.quotes.forEach(function (n) {
+          var key = 'q_' + (n.n || n.t || '') + '_' + (n.a || 0) + '_' + (n.s || ''), isNew = !qseen[key] && n.s !== 'Accepted' && n.s !== 'Declined';
+          var rr = el('div', 'row' + (isNew ? ' vqneon' : '')), m = el('div', 'm'); m.appendChild(el('b', '', (n.n ? '#' + n.n + ' \u00b7 ' : '') + (n.t || qw))); m.appendChild(el('span', '', n.d ? 'Sent ' + n.d : '')); rr.appendChild(m); if (n.a) rr.appendChild(el('span', 'amt', money(n.a))); rr.appendChild(el('span', 'pill ' + (n.s === 'Accepted' || n.s === 'Approved' ? 'ok' : 'warn'), n.s || ''));
+          var qd = function () { return { title: qw + ' ' + (n.n || ''), body: [p.bizName || '', '', qw + ' ' + (n.n || '') + (n.t ? ' - ' + n.t : ''), n.d ? 'Date: ' + n.d : '', n.a ? 'Price: ' + money(n.a) : '', 'Status: ' + (n.s || ''), '', 'To accept, tell ' + (p.bizName || 'the business') + (p.bizPhone ? ' (' + p.bizPhone + ')' : '') + '.'].filter(function (x, i) { return x !== '' || i < 2; }).join('\n'), plain: true }; };
+          rr.style.cursor = 'pointer'; rr.addEventListener('click', function () { seenMark(p.id, key); rr.classList.remove('vqneon'); refreshNeon(); loadSC(function () { VQSigned.show(qd()); }); });
+          qRows.push({ el: rr, urgent: false });
+        });
+        foldList(qHold, qw + 's', qRows);
       }
       docsSection(wrap, p, u);
       return wrap;

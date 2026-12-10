@@ -9,6 +9,8 @@
   var el = Q.u.el, S = Q.S, cfg = C.community, myLeads = [], offers = {}, watched = {}, firstLoad = true, replyCount = {};
   var leadsIv = 0, shownLeads = [], dir = null, inLeads = [], inReplied = {}, inUnsub = null, inAsked = {};
 
+  (function () { if (document.getElementById('vqNeonCss')) return; var st = document.createElement('style'); st.id = 'vqNeonCss'; st.textContent = '.vqneon{outline:2px solid #00e5ff;outline-offset:2px;border-radius:10px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}'; document.head.appendChild(st); })();
+  var ests = {}, estWatch = {};
   function db() { return Q.db; }
   function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* optional */ } }
@@ -26,15 +28,28 @@
   function watchMine() {
     db().collection('communityLeads').where('fromBiz', '==', S.biz.id).onSnapshot(function (snap) {
       myLeads = snap.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; }); myLeads.sort(function (a, b) { return ms(b.createdAt) - ms(a.createdAt); });
-      myLeads.forEach(function (l) { if (l.status === 'open' || l.status === 'assigned') watchOffers(l); }); refresh();
+      myLeads.forEach(function (l) { if (l.status === 'open' || l.status === 'assigned') watchOffers(l); if (l.status === 'assigned' && l.chosen) watchEst(l); }); refresh();
     }, function () { /* the rest of the app keeps working without it */ });
     setTimeout(function () { firstLoad = false; }, 5000);
+  }
+  // Estimates the chosen business sends back to this business come in as messages of kind "estimate".
+  function estSeen() { return lsGet('vq_est_seen_' + S.biz.id) || {}; }
+  function newEsts() { var m = estSeen(), out = []; Object.keys(ests).forEach(function (k) { (ests[k] || []).forEach(function (e) { if (!m[e.id]) out.push(e); }); }); return out; }
+  function markEst(list) { var m = estSeen(); list.forEach(function (e) { m[e.id] = 1; }); lsSet('vq_est_seen_' + S.biz.id, m); }
+  function watchEst(l) {
+    if (estWatch[l.id]) return;
+    estWatch[l.id] = db().collection('communityLeads').doc(l.id).collection('offers').doc(l.chosen).collection('msgs').where('kind', '==', 'estimate').onSnapshot(function (snap) {
+      var first = ests[l.id] === undefined, had = (ests[l.id] || []).length;
+      ests[l.id] = snap.docs.map(function (d) { var o = d.data(); o.id = d.id; o.leadId = l.id; return o; }).sort(function (a, b) { return ms(a.createdAt) - ms(b.createdAt); });
+      if (!first && ests[l.id].length > had) Q.toast('You received an estimate for "' + (l.title || 'your request') + '".');
+      refresh();
+    }, function () { /* ignore */ });
   }
   // Jobs this business was chosen for. Anything not yet looked at shows as a notice at login.
   var wonList = [], wonToast = false;
   function wonSeen() { return lsGet('vq_won_seen_' + S.biz.id) || {}; }
   function newWon() { var m = wonSeen(); return wonList.filter(function (l) { return !m[l.id]; }); }
-  function markWonSeen() { var m = wonSeen(); wonList.forEach(function (l) { m[l.id] = 1; }); lsSet('vq_won_seen_' + S.biz.id, m); }
+  function markWonSeen(ids) { var m = wonSeen(); (ids || wonList.map(function (l) { return l.id; })).forEach(function (id) { m[id] = 1; }); lsSet('vq_won_seen_' + S.biz.id, m); }
   function watchWon() {
     if (!cfg.inbound) return;
     db().collection('communityLeads').where('chosen', '==', S.biz.id).onSnapshot(function (snap) {
@@ -120,7 +135,7 @@
       var msg = el('div', 'note err'); s.appendChild(msg);
       var all = block(mk('', '', null)); s.appendChild(all);
       function sel() { var p = need.value.split('|'); return { target: p[0], cat: p.slice(1).join('|') }; }
-      function allLabel() { var t = sel().target; all.textContent = 'Send to every ' + (t ? V.NAMES[t] : 'matching business') + ' within ' + rad.value + ' miles'; } allLabel();
+      function allLabel() { var t = sel().target; all.textContent = 'Send to every matching Vyqil business within ' + rad.value + ' miles'; } allLabel();
       var info = el('div', 'hint'); s.appendChild(info);
       var lh = el('h4', '', 'Businesses near you'); lh.style.marginTop = '14px'; s.appendChild(lh);
       var tl = el('a', 'hint', 'How sharing works and what to avoid posting'); tl.href = '../community-terms.html'; tl.target = '_blank'; tl.style.display = 'block'; tl.style.margin = '8px 0'; s.appendChild(tl);
@@ -135,12 +150,12 @@
         return { fromBiz: S.biz.id, fromUid: S.user.uid, fromProduct: cfg.product, target: c.target, fromName: String(S.biz.name || '').slice(0, 80), trade: c.cat, title: title.value.trim().slice(0, 100), details: det.value.trim().slice(0, 600), urgent: !!urg.checked,
           city: String(place.city || '').slice(0, 60), lat: V.r2(place.lat), lng: V.r2(place.lng), cell: V.cellOf(V.r2(place.lat), V.r2(place.lng)), to: to || '', toName: (toName || '').slice(0, 80), radius: +rad.value, status: 'open', phone: shp.checked ? ph.value.trim().slice(0, 30) : '', email: emIn.value.trim().slice(0, 80), recId: rec && rec.id ? rec.id : '', createdAt: Q.FV.serverTimestamp() };
       }
-      function post(to, toName, btn) {
-        var d = build(to, toName); if (!d) return; var cw = V.canPost(); if (cw) { msg.textContent = cw; return; } msg.textContent = ''; btn.disabled = true;
+      function post(to, toName, btn, prod) {
+        var d = build(to, toName); if (!d) return; if (to && prod && prod !== d.target) d.target = prod; var cw = V.canPost(); if (cw) { msg.textContent = cw; return; } msg.textContent = ''; btn.disabled = true;
         db().collection('communityLeads').add(d).then(function (ref) {
           V.notePost(); V.notify('lead', ref.id);
           if (rec && rec.id) { var up = { updatedAt: Q.FV.serverTimestamp() }; up[cidKey(d.target)] = ref.id; Q.recs().doc(rec.id).update(up).catch(function () { /* request is still sent */ }); }
-          close(); Q.toast(to ? 'Request sent to ' + toName + '.' : 'Request sent to ' + V.NOUNS[d.target] + ' near you. Replies show in More > Community.');
+          close(); Q.toast(to ? 'Request sent to ' + toName + '.' : 'Request sent to every matching Vyqil business near you. Replies show in More > Community.');
         }, function (e) { btn.disabled = false; msg.textContent = Q.friendly(e); });
       }
       all.onclick = function () { post('', '', all); };
@@ -148,7 +163,7 @@
       function load() {
         allLabel(); var my = ++tick, c = sel(); list.textContent = ''; info.textContent = '';
         if (!c.target) { list.appendChild(el('div', 'empty', 'Choose what you need to see who is near you.')); return; }
-        info.textContent = 'This shows up as a lead for ' + V.NOUNS[c.target] + ' in the ' + V.NAMES[c.target] + ' app. They reply with their details and you choose.';
+        var ps = V.productsFor(c.cat, c.target); info.textContent = 'This shows up as a lead for ' + (ps.length > 1 ? ps.map(function (k) { return V.NAMES[k]; }).join(', ') + ' businesses that offer it' : V.NOUNS[c.target] + ' in the ' + V.NAMES[c.target] + ' app') + '. They reply with their details and you choose.';
         list.appendChild(el('div', 'empty', 'Looking...'));
         V.findProviders(db(), place.lat, place.lng, +rad.value, c.cat, c.target).then(function (res) {
           res = res.slice(0, 25);
@@ -162,7 +177,7 @@
             var bd = V.badge(o.st[c2.id], c2.perk); if (bd) { var bs = el('span', '', bd); bs.style.color = '#2FBF8B'; m.appendChild(bs); }
             var tr = V.trust(c2); if (tr) { var ts = el('span', '', tr); ts.style.opacity = '.8'; m.appendChild(ts); }
             if (c2.phone) { var a = el('a', '', c2.phone); a.href = V.phoneHref(c2.phone); a.style.display = 'block'; m.appendChild(a); }
-            row.appendChild(m); var ask = mk('Ask this one', '', null); ask.onclick = function () { post(c2.id, c2.name, ask); }; row.appendChild(ask); list.appendChild(row);
+            row.appendChild(m); var ask = mk('Ask this one', '', null); ask.onclick = function () { post(c2.id, c2.name, ask, c2.product); }; row.appendChild(ask); list.appendChild(row);
           });
         }, function (e) { if (my !== tick) return; list.textContent = ''; list.appendChild(el('div', 'empty', Q.friendly(e))); });
       }
@@ -174,7 +189,6 @@
 
   // ---------- my requests and replies ----------
   function requests(focusId) {
-    markRepliesSeen();
     Q.modal(function (s, close) {
       s.appendChild(el('h3', '', 'My requests and replies'));
       var body = el('div'); s.appendChild(body); btnRow(s).appendChild(mk('Close', 'ghost', close));
@@ -182,7 +196,9 @@
         body.textContent = '';
         if (!myLeads.length) { body.appendChild(el('div', 'empty', 'No requests yet. Use the buttons in More > Community, or on a record.')); return; }
         myLeads.forEach(function (l) {
-          var card = el('div', 'card'); if (focusId === l.id) card.style.outline = '2px solid #2F9';
+          var card = el('div', 'card'), estNew = (ests[l.id] || []).filter(function (e) { return !estSeen()[e.id]; });
+          if (leadFresh(l) || estNew.length) { card.classList.add('vqneon'); card.addEventListener('click', function () { markRepliesSeen(l.id); markEst(ests[l.id] || []); card.classList.remove('vqneon'); refresh(); }); }
+          if (focusId === l.id) setTimeout(function () { try { card.scrollIntoView({ block: 'center' }); } catch (e0) { /* optional */ } }, 50);
           var h = el('div', 'row'), m = el('div', 'm'); m.appendChild(el('b', '', (l.urgent ? '[Urgent] ' : '') + l.title));
           m.appendChild(el('span', '', (V.NAMES[l.target || 'contractor'] || '') + ' · ' + l.trade + ' · ' + (l.to ? 'asked ' + (l.toName || 'one business') : 'sent to everyone nearby') + ' · ' + V.ago(l.createdAt))); h.appendChild(m);
           h.appendChild(el('span', 'pill' + (l.status === 'open' ? '' : ' ok'), l.status === 'open' ? 'Open' : l.status === 'assigned' ? 'Chosen' : l.status === 'done' ? 'Done' : 'Closed')); card.appendChild(h);
@@ -198,6 +214,10 @@
             var mb = mk('Messages', 'ghost sm', function () { V.openThread(db(), l.id, o.bizId, S.user.uid, true, o.bizName); }); r.appendChild(mb);
             if (l.status === 'open') { var ch = mk('Choose', 'sm', null); ch.onclick = function () { choose(l, o, ch); }; r.appendChild(ch); }
             card.appendChild(r);
+          });
+          (ests[l.id] || []).forEach(function (e) {
+            var er = el('div', 'row' + (estSeen()[e.id] ? '' : ' vqneon')), em = el('div', 'm'); em.appendChild(el('b', '', 'Estimate from ' + (l.chosenName || 'the business'))); em.appendChild(el('span', '', e.text)); er.appendChild(em);
+            er.appendChild(mk('Messages', 'ghost sm', function () { V.openThread(db(), l.id, l.chosen, S.user.uid, true, l.chosenName); })); card.appendChild(er);
           });
           if (l.status === 'assigned') {
             var dr = el('div', 'row'), rs = opt(el('select'), ['5', '4', '3', '2', '1']); Array.prototype.forEach.call(rs.options, function (o) { o.textContent = o.value + (o.value === '1' ? ' star' : ' stars'); });
@@ -232,9 +252,10 @@
   }
   function inView(l) {
     if (!dir || dir.lat == null) return false;
-    if ((l.target || 'contractor') !== cfg.product || l.fromBiz === S.biz.id) return false; if (l.to && l.to !== S.biz.id) return false;
+    if (l.fromBiz === S.biz.id) return false; if (l.to && l.to !== S.biz.id) return false;
+    if (l.to !== S.biz.id && !V.leadFitsProduct(l.trade, l.target, cfg.product)) return false;   // shared services reach every app that offers them
     if (V.miles(dir.lat, dir.lng, l.lat, l.lng) > Math.min(dir.radius || 100, l.radius || 100)) return false;
-    return l.to === S.biz.id || l.trade === 'Other' || !(dir.trades || []).length || dir.trades.indexOf(l.trade) > -1;
+    return l.to === S.biz.id || l.trade === 'Other' || !(dir.trades || []).length || V.hasTrade(dir.trades, l.trade);
   }
   function watchInbox() {
     if (inUnsub) { inUnsub(); inUnsub = null; } if (!dir || dir.lat == null || !dir.listed) { inLeads = []; return; }
@@ -290,8 +311,9 @@
       db().collection('communityLeads').where('chosen', '==', S.biz.id).get().then(function (sn) {
         var ws = sn.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).filter(function (x) { return x.status === 'assigned' || x.status === 'done'; }); if (!ws.length) return;
         won.appendChild(el('h4', '', 'Jobs you won'));
+        var wsn = wonSeen();
         ws.forEach(function (l) {
-          var c = el('div', 'card'), m = el('div', 'm'); m.appendChild(el('b', '', l.title)); m.appendChild(el('span', '', 'From ' + l.fromName + ' · ' + l.city + ' · ' + (l.status === 'done' ? 'Done' : 'Chosen'))); if (l.details) m.appendChild(el('span', '', l.details)); c.appendChild(m);
+          var c = el('div', 'card' + (wsn[l.id] ? '' : ' vqneon')), m = el('div', 'm'); if (!wsn[l.id]) c.addEventListener('click', function () { markWonSeen([l.id]); c.classList.remove('vqneon'); refresh(); }); m.appendChild(el('b', '', l.title)); m.appendChild(el('span', '', 'From ' + l.fromName + ' · ' + l.city + ' · ' + (l.status === 'done' ? 'Done' : 'Chosen'))); if (l.details) m.appendChild(el('span', '', l.details)); c.appendChild(m);
           var th = V.phoneHref(l.phone); if (th) { var a = el('a', '', 'Call ' + l.phone); a.href = th; a.style.cssText = 'display:block;margin:6px 0'; c.appendChild(a); }
           btnRow(c).appendChild(mk('Messages', 'ghost sm', function () { V.openThread(db(), l.id, S.biz.id, S.user.uid, false, l.fromName); })); won.appendChild(c);
         });
@@ -324,7 +346,7 @@
     var ic = cfg.inbound;
     Q.modal(function (s, close) {
       s.appendChild(el('h3', '', ic.inboxTitle || 'Requests from the VyqilCommunity'));
-      markWonSeen(); var won = el('div'); s.appendChild(won); loadWon(won);
+      var won = el('div'); s.appendChild(won); loadWon(won);
       var body = el('div'); s.appendChild(body); btnRow(s).appendChild(mk('Close', 'ghost', close));
       drawInbound(body); var iv = setInterval(function () { if (!document.body.contains(s)) { clearInterval(iv); return; } drawInbound(body); }, 3000);
     });
@@ -333,9 +355,28 @@
   function leadsSeen() { return +lsGet('vq_leads_seen_' + S.biz.id) || 0; }
   function newLeads() { var m = seenMap(); return visibleLeads().filter(function (l) { return !inReplied[l.id] && !m[l.id]; }).length; }
   function newReplies() { var n = 0; myLeads.forEach(function (l) { if (l.status !== 'open') return; var c = (offers[l.id] || []).length, s2 = +lsGet('vq_rep_seen_' + l.id) || 0; if (c > s2) n += c - s2; }); return n; }
-  function markRepliesSeen() { myLeads.forEach(function (l) { lsSet('vq_rep_seen_' + l.id, (offers[l.id] || []).length); }); }
+  function markRepliesSeen(id) { myLeads.forEach(function (l) { if (!id || l.id === id) lsSet('vq_rep_seen_' + l.id, (offers[l.id] || []).length); }); }
+  function leadFresh(l) { return (offers[l.id] || []).length > (+lsGet('vq_rep_seen_' + l.id) || 0); }
+  // Everything new for this owner (a reply, being chosen, an estimate) is outlined in blue at the top until the owner taps it.
+  function attn(v) {
+    var items = [];
+    myLeads.forEach(function (l) {
+      var n = (offers[l.id] || []).length, seen = +lsGet('vq_rep_seen_' + l.id) || 0, en = (ests[l.id] || []).filter(function (e) { return !estSeen()[e.id]; });
+      if (l.status === 'open' && n > seen) items.push({ t: (n - seen) + ' new ' + (n - seen === 1 ? 'reply' : 'replies') + ' to your request', s: l.title, go: function () { requests(l.id); } });
+      if (en.length) items.push({ t: 'Estimate received', s: (l.chosenName || 'A business') + ' sent an estimate for ' + l.title, go: function () { requests(l.id); } });
+    });
+    newWon().forEach(function (l) { items.push({ t: 'You were chosen for ' + l.title, s: 'From ' + (l.fromName || 'a Vyqil business') + '. Tap to see their details.', go: function () { markWonSeen([l.id]); inbox(); } }); });
+    var pin = document.getElementById('vqAttn'); if (pin) { pin.textContent = ''; v = pin; }   // Contractor's page keeps this at the very top
+    if (!items.length) return;
+    var box = el('div'); box.style.margin = '8px 0';
+    items.forEach(function (it) {
+      var c = el('div', 'card vqneon'), m = el('div', 'm'); m.appendChild(el('b', '', it.t)); m.appendChild(el('span', '', it.s)); c.appendChild(m); c.style.cursor = 'pointer';
+      c.onclick = function () { c.classList.remove('vqneon'); it.go(); }; box.appendChild(c);
+    });
+    v.appendChild(box);
+  }
   Q.views.leads = function (v) {
-    var ic = cfg.inbound; v.appendChild(el('h2', '', 'Leads'));
+    var ic = cfg.inbound; v.appendChild(el('h2', '', 'Leads')); attn(v);
     var top = el('div', 'card'); v.appendChild(top);
     top.appendChild(el('div', 'hint', 'Requests from other Vyqil businesses near you show up here by themselves. Reply to win the job. Need someone yourself? Open Menu > Community > Find a Vyqil.'));
     var nr = newReplies(); top.appendChild(block(mk('My requests and replies' + (nr ? ' (' + nr + ' new)' : ''), nr ? '' : 'ghost', function () { requests(); })));
@@ -343,13 +384,13 @@
     if (sent.length) {
       v.appendChild(el('h2', '', 'Requests you sent'));
       sent.forEach(function (l) {
-        var c2 = el('div', 'card'), n = (offers[l.id] || []).length, seen = +lsGet('vq_rep_seen_' + l.id) || 0, fresh = n > seen;
+        var c2 = el('div', 'card'), n = (offers[l.id] || []).length, seen = +lsGet('vq_rep_seen_' + l.id) || 0, fresh = n > seen; if (fresh || (ests[l.id] || []).some(function (e) { return !estSeen()[e.id]; })) c2.classList.add('vqneon');
         var m = el('div', 'm'); m.appendChild(el('b', '', l.title)); m.appendChild(el('span', '', l.trade + ' \u00b7 ' + l.city + ' \u00b7 ' + (l.status === 'open' ? (n ? n + (n === 1 ? ' reply' : ' replies') : 'Waiting for replies') : l.status === 'assigned' ? 'Chosen: ' + (l.chosenName || '') : 'Done')));
         c2.appendChild(m); btnRow(c2).appendChild(mk(n ? (fresh ? 'View replies (new)' : 'View replies') : 'Details', fresh ? '' : 'ghost', function () { requests(l.id); })); v.appendChild(c2);
       });
     }
     if (ic) {
-      var won = el('div'); v.appendChild(won); loadWon(won); markWonSeen(); v.appendChild(el('h2', '', ic.inboxTitle || 'Requests from the VyqilCommunity'));
+      var won = el('div'); v.appendChild(won); loadWon(won); v.appendChild(el('h2', '', ic.inboxTitle || 'Requests from the VyqilCommunity'));
       var body = el('div'); v.appendChild(body); drawInbound(body);
       // Leads shown here count as viewed once the person leaves this tab (they stay blue while it is open).
       clearInterval(leadsIv); leadsIv = setInterval(function () { if (!document.body.contains(v) && S.tab !== 'leads') { clearInterval(leadsIv); markSeen(shownLeads); refresh(); } }, 1000);
@@ -365,7 +406,8 @@
   }
   Q.banners.push(function (v) {
     var nw = newWon();
-    if (nw.length) note(v, 'blue', nw.length, 'You were chosen' + (nw.length === 1 ? ' for ' + nw[0].title : ''), nw.length === 1 ? 'From ' + (nw[0].fromName || 'a Vyqil business') + '. Tap to see their details.' : 'Tap to see who picked you', function () { markWonSeen(); inbox(); });
+    if (nw.length) note(v, 'blue', nw.length, 'You were chosen' + (nw.length === 1 ? ' for ' + nw[0].title : ''), nw.length === 1 ? 'From ' + (nw[0].fromName || 'a Vyqil business') + '. Tap to see their details.' : 'Tap to see who picked you', function () { inbox(); });
+    var ne = newEsts(); if (ne.length) note(v, 'red', ne.length, ne.length === 1 ? 'New estimate' : 'New estimates', 'A business you chose sent an estimate', function () { requests(ne[0].leadId); });
     var r = newReplies(), n = cfg.inbound ? newLeads() : 0;
     if (r) note(v, 'red', r, 'New ' + (r === 1 ? 'reply' : 'replies'), (r === 1 ? 'A business replied' : r + ' businesses replied') + ' to your requests', function () { requests(); });
     if (n) note(v, 'blue', n, 'You have ' + n + ' new ' + (n === 1 ? 'lead' : 'leads'), 'From Vyqil businesses near you', function () { S.tab = 'leads'; Q.render(); });
@@ -413,7 +455,7 @@
   };
   Q.onStart.push(watchMine); Q.onStart.push(watchWon); Q.onStart.push(loadDirectory);
   Q.extras.push(function (v) {
-    v.appendChild(el('h2', '', 'Community'));
+    attn(v); v.appendChild(el('h2', '', 'Community'));
     var card = el('div', 'card'); v.appendChild(card);
     card.appendChild(el('div', 'hint', cfg.intro || 'Need help from another Vyqil business? Post it once and Vyqil businesses within the distance you choose see it as a lead.'));
     card.appendChild(block(mk('Find a Vyqil...', '', function () { find(null, null); })));
