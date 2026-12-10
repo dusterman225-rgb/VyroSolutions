@@ -121,6 +121,10 @@ function cellsAround(lat, lng, radius) {
   for (let a = Math.floor((lat - dLat + 90) / 2); a <= Math.floor((lat + dLat + 90) / 2); a++) for (let b = Math.floor((lng - dLng + 180) / 2); b <= Math.floor((lng + dLng + 180) / 2); b++) out.push(a + '_' + b);
   return out.slice(0, 30);
 }
+// Services that more than one kind of business offers (same list as shared/community.js).
+const SHARED = [['Landscaping and trees', 'Landscaping', 'Lawn care', 'Tree trimming'], ['Cleaning and turnover', 'House cleaning', 'Move-out and turnover cleaning', 'Carpet cleaning'], ['Pest control'], ['Handyman / general repair', 'Junk removal']];
+function sameTrade(a, b) { if (!a || !b || a === 'Other' || b === 'Other') return false; if (a === b) return true; return SHARED.some(function (g) { return g.indexOf(a) > -1 && g.indexOf(b) > -1; }); }
+function hasTrade(list, t) { return (list || []).some(function (x) { return sameTrade(x, t); }); }
 function appUrl(product) { return product === 'contractor' ? '/contractor/community.html' : '/' + String(product || '').replace(/[^a-z]/g, '') + '/index.html'; }
 const PRODUCTS = ['contractor', 'services', 'landlord', 'realtor', 'salon', 'auto', 'photo', 'lessons'];
 async function ownerOf(env, biz, who) {
@@ -151,26 +155,36 @@ async function community(env, who, b, hub) {
   if (!/^[A-Za-z0-9]{8,40}$/.test(leadId) || ['lead', 'reply', 'chosen', 'msg'].indexOf(kind) < 0) return { status: 400, body: { error: 'bad-request' } };
   const lead = await fsDoc(env, 'communityLeads/' + leadId, who.token);
   if (!lead || PRODUCTS.indexOf(lead.target) < 0) return { status: 403, body: { error: 'not-allowed' } };
-  const send = async function (biz, title, text, product, win) {
-    const r = await hub.fetch('https://hub/biz', { method: 'POST', headers: { 'x-uid': who.uid }, body: JSON.stringify({ dup: kind + ':' + leadId + ':' + (b.bizId || '') + (kind === 'msg' ? ':' + String(biz[0]) : ''), win: win, biz: biz, title: String(title).slice(0, 70), body: String(text).slice(0, 120), url: appUrl(product) }) });
+  const productOfBiz = async function (id) { const d = await fsDoc(env, 'directory/' + id, who.token); const p = d && d.product; return PRODUCTS.indexOf(p) >= 0 ? p : lead.target; };
+  const send = async function (biz, title, text, product, win, sfx) {
+    const r = await hub.fetch('https://hub/biz', { method: 'POST', headers: { 'x-uid': who.uid }, body: JSON.stringify({ dup: kind + ':' + leadId + ':' + (b.bizId || '') + (kind === 'msg' ? ':' + String(biz[0]) : '') + (sfx ? ':' + sfx : ''), win: win, biz: biz, title: String(title).slice(0, 70), body: String(text).slice(0, 120), url: appUrl(product) }) });
     return { status: r.status, body: await r.json() };
   };
   if (kind === 'lead') {
     const age = Date.now() - Date.parse(lead.createdAt || 0);
     if (lead.fromUid !== who.uid || lead.status !== 'open' || !(age > -60000 && age < 20 * 60000) || !(await ownerOf(env, lead.fromBiz, who))) return { status: 403, body: { error: 'not-allowed' } };
-    let ids = [];
+    let ids = [], list = [];
     if (lead.to) ids = [lead.to];
     else {
       const radius = [25, 50, 100].indexOf(lead.radius) >= 0 ? lead.radius : 100;
-      const list = await directoryNear(env, who.token, cellsAround(lead.lat, lead.lng, radius));
+      list = await directoryNear(env, who.token, cellsAround(lead.lat, lead.lng, radius));
       ids = list.filter(function (d) {
-        if ((d.product || 'contractor') !== lead.target || d.id === lead.fromBiz) return false;
+        if (d.id === lead.fromBiz) return false;
+        const same = (d.product || 'contractor') === lead.target;
+        if (!same && !hasTrade(d.trades, lead.trade)) return false;   // a shared service also goes to other kinds of business that offer it
         const mi = miles(lead.lat, lead.lng, d.lat, d.lng); if (mi > radius || mi > (d.radius || 100)) return false;
-        return lead.trade === 'Other' || !(d.trades || []).length || d.trades.indexOf(lead.trade) >= 0;
+        return !same || lead.trade === 'Other' || !(d.trades || []).length || hasTrade(d.trades, lead.trade);
       }).sort(function (x, y) { return miles(lead.lat, lead.lng, x.lat, x.lng) - miles(lead.lat, lead.lng, y.lat, y.lng); }).map(function (d) { return d.id; });
     }
     ids = ids.filter(function (x) { return /^[A-Za-z0-9]{8,40}$/.test(String(x)); }).slice(0, 30);
     if (!ids.length) return { status: 200, body: { ok: true, sent: 0 } };
+    if (!lead.to) {   // each business is sent to the app it actually uses
+      const prod = {}; list.forEach(function (d) { prod[d.id] = d.product || 'contractor'; });
+      const by = {}; ids.forEach(function (i) { const k = prod[i] || lead.target; (by[k] = by[k] || []).push(i); });
+      let last = { status: 200, body: { ok: true, sent: 0 } };
+      for (const k of Object.keys(by)) { if (PRODUCTS.indexOf(k) < 0) continue; last = await send(by[k], (lead.urgent ? 'Urgent: ' : '') + lead.trade + ' request near you', (lead.city || '') + ' · from ' + (lead.fromName || 'a Vyqil business'), k, 3600000, k); }
+      return last;
+    }
     return send(ids, (lead.urgent ? 'Urgent: ' : '') + lead.trade + ' request near you', (lead.city || '') + ' · from ' + (lead.fromName || 'a Vyqil business'), lead.target, 3600000);
   }
   if (kind === 'reply') {
@@ -182,13 +196,13 @@ async function community(env, who, b, hub) {
     // Alert the other side of a reply thread. Only the person who posted or the business that replied may trigger it; the wording is fixed.
     const bizId = String(b.bizId || ''); if (!/^[A-Za-z0-9]{8,40}$/.test(bizId)) return { status: 400, body: { error: 'bad-request' } };
     const offer = await fsDoc(env, 'communityLeads/' + leadId + '/offers/' + bizId, who.token); if (!offer) return { status: 403, body: { error: 'not-allowed' } };
-    if (await ownerOf(env, lead.fromBiz, who)) return send([bizId], 'New message', (lead.fromName || 'A business') + ' · ' + lead.trade, lead.target, 60000);
+    if (await ownerOf(env, lead.fromBiz, who)) return send([bizId], 'New message', (lead.fromName || 'A business') + ' · ' + lead.trade, await productOfBiz(bizId), 60000);
     if (offer.ownerUid === who.uid && (await ownerOf(env, bizId, who))) return send([lead.fromBiz], 'New message', (offer.bizName || 'A business') + ' · ' + lead.trade, lead.fromProduct, 60000);
     return { status: 403, body: { error: 'not-allowed' } };
   }
   // chosen
   if (lead.status !== 'assigned' || !lead.chosen || !(await ownerOf(env, lead.fromBiz, who))) return { status: 403, body: { error: 'not-allowed' } };
-  return send([lead.chosen], 'You were chosen', (lead.fromName || 'A business') + ' picked you · ' + lead.trade, lead.target, 3600000);
+  return send([lead.chosen], 'You were chosen', (lead.fromName || 'A business') + ' picked you · ' + lead.trade, await productOfBiz(lead.chosen), 3600000);
 }
 export { community };
 
