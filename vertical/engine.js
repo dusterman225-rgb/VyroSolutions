@@ -670,6 +670,13 @@
     var rest = kinds().filter(function (k) { return shownKinds().indexOf(k) < 0; });
     if (C.hub) { try { C.hub(v); } catch (e) { console.error(e); } } else if (rest.length) { v.appendChild(el('h2', '', 'More lists')); var c = el('div', 'card'); rest.forEach(function (k) { var row = el('div', 'row tap'), m = el('div', 'm'); m.appendChild(el('b', '', K(k).plural)); m.appendChild(el('span', '', byKind(k).length + ' total')); row.appendChild(m); row.onclick = function () { S.tab = k; render(); }; c.appendChild(row); }); v.appendChild(c); }
     Q.extras.forEach(function (fn) { try { fn(v); } catch (e) { console.error(e); } });
+    // Card payments with Stripe (switched off for now; the connect button is disabled until it is enabled in shared/cardpay-config.js)
+    (function () {
+      var host = el('div'); v.appendChild(host);
+      function mount() { window.VQCard.mount(host, { bizId: S.biz.id, ownerLevel: S.biz.role === 'owner' || S.biz.role === 'gm', getToken: function () { return S.user.getIdToken(); } }); }
+      function load(src, cb) { var sc = document.createElement('script'); sc.src = src; sc.onload = cb; document.head.appendChild(sc); }
+      if (window.VQCard) mount(); else load('../shared/cardpay-config.js', function () { load('../shared/cardpay.js', mount); });
+    })();
     v.appendChild(el('h2', '', 'Your business'));
     var card = el('div', 'card'); card.appendChild(el('div', 'hint', 'Signed in as ' + (S.user.email || '') + ' (' + roleLabel(S.biz.role) + ')')); v.appendChild(card);
     function btn(label, fn, ghost) { var b = el('button', 'btn' + (ghost === false ? '' : ' ghost'), label); b.type = 'button'; b.style.cssText = 'display:block;width:100%;margin:8px 0'; b.onclick = fn; card.appendChild(b); }

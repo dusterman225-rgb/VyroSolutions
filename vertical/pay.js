@@ -222,12 +222,32 @@
 
   Q.pay = { setup: setup, collect: collect, isAddress: isAddress, scan: scan };
 
+  // ---------- Card payments (Stripe): the same records get marked paid, labelled as a card payment ----------
+  function loadScript(src, cb) { var sc = document.createElement('script'); sc.src = src; sc.onload = cb; sc.onerror = function () { Q.toast('Card payments could not load. Try again.'); }; document.head.appendChild(sc); }
+  loadScript('../shared/cardpay-config.js', function () { /* sets VYQIL_CARD_ENABLED; actions below read it each time the list is drawn */ });
+  function afterCard(sig, tries) {
+    // the app's own onPaid wrote the record labelled for crypto; relabel it as a card payment
+    var rows = (Q.S.recs || []).filter(function (x) { return x.paySig === sig; });
+    if (!rows.length) { if (tries < 8) setTimeout(function () { afterCard(sig, tries + 1); }, 700); return; }
+    rows.forEach(function (x) { var up = {}; if (x.method !== undefined) up.method = 'Card'; if (x.notes !== undefined) up.notes = ('Card (Stripe) · ' + sig.slice(7, 19)).slice(0, 300); if (x.payNote !== undefined) up.payNote = 'Card (Stripe)'; if (Object.keys(up).length) Q.recs().doc(x.id).update(up).catch(function () { /* label only */ }); });
+  }
+  function payByCard(it, r) {
+    var cents = it.cents ? it.cents(r) : 0; if (!(cents >= 50)) { Q.toast('The amount must be at least $0.50.'); return; }
+    function go() {
+      window.VQCard.charge({ bizId: Q.S.biz.id, getToken: function () { return Q.S.user.getIdToken(); }, cents: cents, orderRef: (it.kind + '_' + r.id + '_' + cents).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64), description: it.label ? it.label(r) : 'Payment', bizName: Q.S.biz.name || '', title: 'Pay by card',
+        onPaid: function (info) { var sig = 'stripe_' + info.intentId; return it.onPaid(r, { signature: sig, card: true }, { usdCents: cents, net: 'mainnet', card: true }).then(function () { afterCard(sig, 0); if (r.payReq) return clearReq(it, r); }, function (e) { if (e && e.code === 'vq/already') return; throw e; }); } });
+    }
+    if (window.VQCard) go(); else loadScript('../shared/cardpay.js', go);
+  }
+
   // ---------- Hook the "Pay with Vyqil" button into each kind the app lists ----------
   (A.pay.items || []).forEach(function (it) {
     var kd = A.kinds[it.kind]; if (!kd) return; kd.actions = kd.actions || [];
     kd.actions.unshift({ l: it.action || 'Pay with Vyqil (QR code)', show: function (r) { return !it.show || it.show(r); }, run: function (r) {
       collect({ key: it.kind + '_' + r.id, title: 'Pay with Vyqil', label: it.label ? it.label(r) : 'Amount due', cents: it.cents ? it.cents(r) : 0, editable: !!it.editable, onPaid: function (found, req) { return it.onPaid(r, found, req).then(function () { if (r.payReq) return clearReq(it, r); }); } });
     } });
+    // Card payment with the owner's own Stripe account. Hidden until card payments are switched on (shared/cardpay-config.js).
+    kd.actions.unshift({ l: 'Pay by card (Stripe)', show: function (r) { return window.VYQIL_CARD_ENABLED === true && (!it.show || it.show(r)); }, run: function (r) { payByCard(it, r); } });
     kd.actions.unshift({ l: it.linkAction || 'Send a pay link to the customer', show: function (r) { return !it.show || it.show(r); }, run: function (r) { startLink(it, r); } });
   });
 })();
