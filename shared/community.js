@@ -20,6 +20,20 @@
   var NEED = { contractor: 'Repairs and contractors', services: 'Cleaning, lawn and other services', landlord: 'Rental space (landlords)', realtor: 'Realtor help', salon: 'Hair, nails and beauty', auto: 'Auto repair and care', photo: 'Photography and video', lessons: 'Lessons and tutoring', events: 'Event and wedding planning', caters: 'Catering and food for events' };
   var ORDER = ['contractor', 'services', 'realtor', 'landlord', 'photo', 'auto', 'salon', 'lessons', 'events', 'caters'];
   var MAX_MILES = 100;
+  // Services that more than one kind of Vyqil business offers. A request for one of them reaches every business that offers it, whichever app they use.
+  var SHARED = [
+    ['Landscaping and trees', 'Landscaping', 'Lawn care', 'Tree trimming'],
+    ['Cleaning and turnover', 'House cleaning', 'Move-out and turnover cleaning', 'Carpet cleaning'],
+    ['Pest control'], ['Handyman / general repair', 'Junk removal']
+  ];
+  function groupOf(t) { for (var i = 0; i < SHARED.length; i++) if (SHARED[i].indexOf(t) > -1) return i; return -1; }
+  // True when two service names are the same service (same name, or in the same group above). "Other" never matches.
+  function sameTrade(a, b) { if (!a || !b || a === 'Other' || b === 'Other') return false; if (a === b) return true; var g = groupOf(a); return g > -1 && g === groupOf(b); }
+  function hasTrade(list, t) { for (var i = 0; i < (list || []).length; i++) if (sameTrade(list[i], t)) return true; return false; }
+  // Is a request (trade, target app) meant for a business of this app? Same app, or a shared service this app offers.
+  function leadFitsProduct(trade, target, product) { if ((target || 'contractor') === product) return true; if (!trade || trade === 'Other') return false; return hasTrade(CATS[product] || [], trade); }
+  // Every app whose list holds this service.
+  function productsFor(cat, product) { var out = [product]; if (!cat || cat === 'Other') return out; Object.keys(CATS).forEach(function (k) { if (k !== product && hasTrade(CATS[k], cat)) out.push(k); }); return out; }
   function r2(n) { return Math.round(n * 100) / 100; }
   function cellOf(lat, lng) { return Math.floor((lat + 90) / 2) + '_' + Math.floor((lng + 180) / 2); }
   // Distance in miles between two points.
@@ -84,24 +98,36 @@
   }
   function phoneHref(p) { var d = String(p || '').replace(/[^0-9+]/g, ''); return d.length >= 7 ? 'tel:' + d : ''; }
   // Businesses of one kind (contractor, services, landlord, realtor) in the directory near a point, for one category.
+  // Saves Firebase reads: a business seen alive is remembered for 12 hours, and repeat searches reuse their answer for 5 minutes.
+  var ALIVE_TTL = 0, SEARCH_TTL = 0, memSearch = {};   // caching is switched off (0): every check reads Firebase, like before
+  function aliveMap() { try { return JSON.parse(localStorage.getItem('vq_alive') || '{}') || {}; } catch (e) { return {}; } }
+  function aliveCached(id) { var t = aliveMap()[id]; return !!t && Date.now() - t < ALIVE_TTL; }
+  function aliveNote(id) { return; try { var m = aliveMap(), now = Date.now(), ks = Object.keys(m); if (ks.length > 300) ks.forEach(function (k) { if (now - m[k] > ALIVE_TTL) delete m[k]; }); m[id] = now; localStorage.setItem('vq_alive', JSON.stringify(m)); } catch (e) { /* optional */ } }
   function findProviders(db, lat, lng, radius, cat, product) {
     product = product || 'contractor';
+    var ck = [Math.round(lat * 100), Math.round(lng * 100), radius, cat || '', product].join('|'), hit = memSearch[ck];
+    if (hit && Date.now() - hit.t < SEARCH_TTL) return Promise.resolve(hit.v.slice());
+    return findProvidersLive(db, lat, lng, radius, cat, product).then(function (v) { memSearch[ck] = { t: Date.now(), v: v }; return v.slice(); });
+  }
+  function findProvidersLive(db, lat, lng, radius, cat, product) {
     return db.collection('directory').where('cell', 'in', cellsAround(lat, lng, radius)).where('listed', '==', true).limit(100).get().then(function (s) {
-      var out = [];
-      s.docs.forEach(function (d) { var x = d.data(); x.id = d.id; if ((x.product || 'contractor') !== product) return; var mi = miles(lat, lng, x.lat, x.lng); x.miles = mi;
+      var out = [], prods = productsFor(cat, product);
+      s.docs.forEach(function (d) { var x = d.data(); x.id = d.id; if (prods.indexOf(x.product || 'contractor') < 0) return; var mi = miles(lat, lng, x.lat, x.lng); x.miles = mi;
         if (mi > radius) return; if (mi > (x.radius || MAX_MILES)) return;   // they only want work inside their own range
-        if (cat && cat !== 'Other' && (x.trades || []).indexOf(cat) < 0) return; out.push(x); });
+        if (cat && cat !== 'Other' && !((x.product || 'contractor') === product ? (x.trades || []).indexOf(cat) > -1 : hasTrade(x.trades, cat))) return; out.push(x); });
       out.sort(function (a, b) { return a.miles - b.miles; });
       // Drop listings left behind by a business that no longer exists.
-      return Promise.all(out.map(function (x) { return db.collection('alive').doc(x.id).get().then(function () { return true; }, function (e) { return !(e && e.code === 'permission-denied'); }); })).then(function (oks) { return out.filter(function (x, i) { return oks[i]; }); });
+      return Promise.all(out.map(function (x) { if (aliveCached(x.id)) return true; return db.collection('alive').doc(x.id).get().then(function () { aliveNote(x.id); return true; }, function (e) { return !(e && e.code === 'permission-denied'); }); })).then(function (oks) { return out.filter(function (x, i) { return oks[i]; }); });
     });
   }
   // Completed community jobs and average rating for a set of businesses, in one query (people only see jobs the requester marked done).
+  var statCache = {};
   function stats(db, ids) {
     ids = (ids || []).slice(0, 30); if (!ids.length) return Promise.resolve({});
+    var sk = ids.slice().sort().join(','), sh = statCache[sk]; if (sh && Date.now() - sh.t < SEARCH_TTL) return Promise.resolve(sh.v);
     return db.collection('communityLeads').where('chosen', 'in', ids).where('status', '==', 'done').get().then(function (s) {
       var out = {}; s.docs.forEach(function (d) { var x = d.data(), o = out[x.chosen] || (out[x.chosen] = { n: 0, sum: 0, rated: 0 }); o.n++; if (x.rating) { o.sum += x.rating; o.rated++; } });
-      Object.keys(out).forEach(function (k) { out[k].avg = out[k].rated ? out[k].sum / out[k].rated : 0; }); return out;
+      Object.keys(out).forEach(function (k) { out[k].avg = out[k].rated ? out[k].sum / out[k].rated : 0; }); statCache[sk] = { t: Date.now(), v: out }; return out;
     }, function () { return {}; });
   }
   function badge(st, perk) {
@@ -158,5 +184,5 @@
       }).catch(function () { /* alerts are optional */ });
     } catch (e) { return Promise.resolve(); }
   }
-  window.VQCommunity = { TRADES: TRADES, CATS: CATS, NAMES: NAMES, NOUNS: NOUNS, NEED: NEED, ORDER: ORDER, stats: stats, MAX_MILES: MAX_MILES, r2: r2, cellOf: cellOf, miles: miles, cellsAround: cellsAround, geocode: geocode, here: here, ago: ago, phoneHref: phoneHref, findProviders: findProviders, badge: badge, trust: trust, trustFor: trustFor, canPost: canPost, notePost: notePost, report: report, openThread: openThread, notify: notify, findContractors: function (db, a, b, c, d) { return findProviders(db, a, b, c, d, 'contractor'); } };
+  window.VQCommunity = { TRADES: TRADES, CATS: CATS, NAMES: NAMES, NOUNS: NOUNS, NEED: NEED, ORDER: ORDER, stats: stats, MAX_MILES: MAX_MILES, r2: r2, cellOf: cellOf, miles: miles, cellsAround: cellsAround, geocode: geocode, here: here, ago: ago, phoneHref: phoneHref, findProviders: findProviders, aliveCached: aliveCached, aliveNote: aliveNote, sameTrade: sameTrade, hasTrade: hasTrade, leadFitsProduct: leadFitsProduct, productsFor: productsFor, badge: badge, trust: trust, trustFor: trustFor, canPost: canPost, notePost: notePost, report: report, openThread: openThread, notify: notify, findContractors: function (db, a, b, c, d) { return findProviders(db, a, b, c, d, 'contractor'); } };
 })();
