@@ -30,6 +30,7 @@ button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px
 <script src="../shared/esign.js"></script>
 <script src="../shared/signedcopy.js"></script>
 <script src="../shared/physical.js"></script>
+<script src="../shared/portalnav.js"></script>
 <script>window.VYRO_HELP_APP = 'customer'; window.VYRO_HELP_CHIPS = ['How do I pay my rent?', 'How do I report a repair?', 'I forgot my password', 'How do I contact support?'];</script>
 <script src="../shared/helpbot-config.js"></script>
 <script src="../shared/helpbot.js"></script>
@@ -66,11 +67,13 @@ button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px
   function drawPortal(p, pid) {
     var box = el('div', 'card'); $('portals').appendChild(box);
     box.appendChild(el('h2', '', p.landlordName || 'Your landlord')); box.appendChild(el('div', 'mute', (p.unit || 'Your home') + (p.landlordPhone ? ' · ' + p.landlordPhone : '')));
-    var nd = nextDue(p), r = el('div', 'row'); r.appendChild(el('span', '', 'Monthly rent')); r.appendChild(el('b', '', money(p.rent))); box.appendChild(r);
-    r = el('div', 'row'); r.appendChild(el('span', '', nd.paid ? 'Next rent due' : 'Rent due')); r.appendChild(el('b', '', fmt(nd.date))); box.appendChild(r);
+    if (!(p.rent > 0)) box.appendChild(el('div', 'mute', 'Your monthly rent and due date will show here once your lease is signed.'));
+    var nd = nextDue(p), r = el('div', 'row'); if (p.rent > 0) { r.appendChild(el('span', '', 'Monthly rent')); r.appendChild(el('b', '', money(p.rent))); box.appendChild(r); }
+    if (p.rent > 0) { r = el('div', 'row'); r.appendChild(el('span', '', nd.paid ? 'Next rent due' : 'Rent due')); r.appendChild(el('b', '', fmt(nd.date))); box.appendChild(r);
     if (nd.late) box.appendChild(el('div', 'err', 'This month\'s rent has not been received yet.' + (p.lateFee ? ' A late fee of ' + money(p.lateFee) + ' may apply.' : '')));
     else if (nd.paid) box.appendChild(el('div', 'ok', 'This month\'s rent is recorded as paid.'));
     if (!nd.late && !nd.paid) { var dd = Math.round((new Date(nd.date + 'T00:00:00') - new Date(ymd(new Date()) + 'T00:00:00')) / 86400000); if (dd >= 0 && dd <= 5) box.appendChild(el('div', 'ok', 'Rent of ' + money(p.rent) + ' is due ' + (dd === 0 ? 'today' : 'in ' + dd + ' day' + (dd === 1 ? '' : 's')) + ' (' + fmt(nd.date) + ').')); }
+    }
     var lh = el('details', 'vqfold'), lsm = el('summary', '', 'Payment history'); lsm.appendChild(el('small', '', (p.ledger || []).length + ((p.ledger || []).length === 1 ? ' payment' : ' payments'))); lh.appendChild(lsm); box.appendChild(lh);
     if (!(p.ledger || []).length) lh.appendChild(el('div', 'mute', 'No payments recorded yet.'));
     (p.ledger || []).forEach(function (l) { var rr = el('div', 'row'); rr.appendChild(el('span', '', (l.m || '') + (l.y ? ' · ' + l.y : ''))); rr.appendChild(el('span', '', money(l.a) + (l.d ? ' on ' + fmt(l.d) : ''))); lh.appendChild(rr); });
@@ -174,7 +177,7 @@ button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px
   auth.onAuthStateChanged(function (u) {
     $('portals').textContent = '';
     if (!u) { $('app').style.display = 'none'; $('signin').style.display = 'block'; return; }
-    $('signin').style.display = 'none'; $('app').style.display = 'block'; $('who').textContent = 'Signed in as ' + u.email;
+    $('signin').style.display = 'none'; $('app').style.display = 'block'; $('who').textContent = 'Signed in as ' + u.email; if (window.VQPortalNav) VQPortalNav.start();
     if (!u.emailVerified) { $('aerr').textContent = 'Please open the link in the email we sent you to set your password. Then sign in again.'; return; }
     $('aerr').textContent = '';
     db.collection('tenantPortals').where('tenantEmail', '==', String(u.email).toLowerCase()).get().then(function (s) {

@@ -36,7 +36,7 @@ window.VQ_APP = {
   watch: [{ l: 'Vacant units', fn: function (rs) { return rs.filter(function (r) { return r.kind === 'unit' && r.status !== 'Occupied'; }); }, sub: function (r) { return r.status; } }]
 };
 
-// Community: find a contractor, cleaner or realtor from your records, and receive rental requests from realtors.
+// Community: find a contractor, cleaner or realtor from your records, and receive rental requests from the VyqilCommunity.
 (function () {
   var A = window.VQ_APP;
   function propOf(r) { if (!r) return null; if (r.kind === 'property') return r; if (r.property && Q.get(r.property)) return Q.get(r.property); var u = r.kind === 'unit' ? r : (r.unit ? Q.get(r.unit) : null); return u && u.property ? Q.get(u.property) : null; }
@@ -51,7 +51,7 @@ window.VQ_APP = {
     show: ['phone', 'looking'] };
   A.kinds.unit.actions = [
     { l: 'Find a cleaner for this unit', run: function (r) { Q.community.find(r, { target: 'services', cat: 'Move-out and turnover cleaning', title: 'Clean ' + (r.name || 'a unit') }); } },
-    { l: 'Find a realtor to rent it', show: function (r) { return r.status !== 'Occupied'; }, run: function (r) { Q.community.find(r, { target: 'realtor', cat: 'Lease a vacant unit', title: 'Find a tenant for ' + (r.name || 'a unit') }); } }];
+    { l: 'Find a Vyqil to rent it', show: function (r) { return r.status !== 'Occupied'; }, run: function (r) { Q.community.find(r, { target: 'realtor', cat: 'Lease a vacant unit', title: 'Find a tenant for ' + (r.name || 'a unit') }); } }];
 })();
 
 // Landlord operations: late fees, receipts, lease renewal, finishing repairs with cost, and the tenant portal.
@@ -239,9 +239,11 @@ window.VQ_APP = {
   function portalBase() { return location.origin + location.pathname.replace(/[^\/]*$/, '') + 'tenant.html'; }
   function portalData(t) {
     var invs = Q.S.recs.filter(function (p) { return p.kind === 'invoice' && p.tenant === t.id && p.status !== 'Draft' && p.status !== 'Void'; }).sort(function (a, b) { return (a.due || '') < (b.due || '') ? 1 : -1; }).slice(0, 8).map(function (p) { return { n: String(p.number || '').slice(0, 20), t: String(p.description || '').slice(0, 80), a: p.amount || 0, due: p.due || '', s: p.status === 'Paid' ? 'Paid' : 'Due', ph: (A.physMsg ? A.physMsg(p) : '').slice(0, 600) }; });
-    var cur = Q.S.recs.filter(function (l) { return l.kind === 'lease' && l.tenant === t.id && l.status !== 'Void' && l.status !== 'Ended'; }).sort(function (a, b) { return (a.start || '') < (b.start || '') ? 1 : -1; })[0] || {};
+    var mine = Q.S.recs.filter(function (l) { return l.kind === 'lease' && l.tenant === t.id && l.status !== 'Void' && l.status !== 'Ended'; }).sort(function (a, b) { return (a.start || '') < (b.start || '') ? 1 : -1; });
+    // The monthly rent shows in the portal only after the lease is marked signed. A tenant with no lease written keeps the rent on their record.
+    var cur = mine.filter(function (l) { return l.status === 'Signed'; })[0] || {}, rentOk = !!cur.id || !mine.length;
     var unit = t.unit ? Q.get(t.unit) : null, led = Q.S.recs.filter(function (p) { return p.kind === 'payment' && p.tenant === t.id; }).sort(function (a, b) { return (a.date || '') < (b.date || '') ? 1 : -1; }).slice(0, 12).map(function (p) { return { m: p.forMonth || (p.date || '').slice(0, 7), a: p.amount || 0, d: p.date || '', y: p.method || '' }; });
-    return { bizId: Q.S.biz.id, recId: t.id, tenantEmail: String(t.email || '').trim().toLowerCase(), tenantName: String(t.name || '').slice(0, 80), unit: unit ? Q.title(unit).slice(0, 120) : '', rent: cur.rent || t.rent || 0, dueDay: Math.min(28, Math.max(1, +cur.dueDay || +t.dueDay || 1)), lateFee: (cur.lateFee != null ? cur.lateFee : t.lateFee) || 0, graceDays: +(cur.graceDays != null ? cur.graceDays : t.graceDays) || 0, landlordName: bizName().slice(0, 80), landlordPhone: String((Q.S.biz && Q.S.biz.phone) || '').slice(0, 30), ledger: led, invoices: invs, payMethods: (Array.isArray(Q.S.biz.payMethods) ? Q.S.biz.payMethods : []).slice(0, 6) };
+    return { bizId: Q.S.biz.id, recId: t.id, tenantEmail: String(t.email || '').trim().toLowerCase(), tenantName: String(t.name || '').slice(0, 80), unit: unit ? Q.title(unit).slice(0, 120) : '', rent: rentOk ? (cur.rent || t.rent || 0) : 0, dueDay: Math.min(28, Math.max(1, +cur.dueDay || +t.dueDay || 1)), lateFee: (cur.lateFee != null ? cur.lateFee : t.lateFee) || 0, graceDays: +(cur.graceDays != null ? cur.graceDays : t.graceDays) || 0, landlordName: bizName().slice(0, 80), landlordPhone: String((Q.S.biz && Q.S.biz.phone) || '').slice(0, 30), ledger: led, invoices: invs, payMethods: (Array.isArray(Q.S.biz.payMethods) ? Q.S.biz.payMethods : []).slice(0, 6) };
   }
   function hashOf(d) { return JSON.stringify(d); }
   function syncOne(t, force) {
@@ -250,7 +252,19 @@ window.VQ_APP = {
     d.updatedAt = Q.FV.serverTimestamp();
     return Q.db.collection('tenantPortals').doc(t.portalId).set(d).then(function () { try { localStorage.setItem(key, h); } catch (e) { /* optional */ } });
   }
-  function syncAll() { if (!Q.S.biz) return; Q.S.recs.forEach(function (r) { if (r.kind === 'tenant' && r.portalId && isActive(r)) syncOne(r).catch(function () { /* try again later */ }); }); }
+  // When the tenant e-signs a lease that does not also need a paper copy, mark it signed here. A lease that needs a paper copy is marked signed by you, after the copy arrives.
+  var sigChecked = {};
+  function checkLeaseSigs() {
+    if (!Q.S.biz) return;
+    Q.S.recs.forEach(function (r) {
+      if (r.kind !== 'lease' || r.status !== 'Sent' || r.physReq || r.noEsign || (sigChecked[r.id] && Date.now() - sigChecked[r.id] < 180000)) return;
+      var t = r.tenant ? Q.get(r.tenant) : null; if (!t || !t.portalId) return; sigChecked[r.id] = Date.now();
+      Q.db.collection('tenantPortals').doc(t.portalId).collection('leases').doc('lease_' + r.id).get().then(function (d) {
+        if (d.exists && d.data().sig && window.VQ_LL.applyLease) window.VQ_LL.applyLease(r, true);
+      }, function () { /* try again in a few minutes */ });
+    });
+  }
+  function syncAll() { try { checkLeaseSigs(); } catch (e) { /* optional */ } if (!Q.S.biz) return; Q.S.recs.forEach(function (r) { if (r.kind === 'tenant' && r.portalId && isActive(r)) syncOne(r).catch(function () { /* try again later */ }); }); }
   function randomPassword() { var a = new Uint8Array(24); crypto.getRandomValues(a); var s = ''; for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/[^A-Za-z0-9]/g, 'x') + 'Aa1!'; }
   async function makeLogin(email) {
     var app = firebase.initializeApp(window.VYRO_FIREBASE_CONFIG, 'tenant-' + Date.now()), res = { existing: false, emailed: false, error: '' };
@@ -326,7 +340,7 @@ window.VQ_APP = {
     Q.onStart.push(function () { listenRequests(); setTimeout(syncAll, 6000); setInterval(syncAll, 45000); }); if (Q.S.biz) listenRequests();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-  window.VQ_LL = window.VQ_LL || {}; window.VQ_LL.reqCount = function () { return reqCount; }; window.VQ_LL.requests = requestsModal; window.VQ_LL.syncOne = syncOne;
+  window.VQ_LL = window.VQ_LL || {}; window.VQ_LL.syncAll = syncAll; window.VQ_LL.reqCount = function () { return reqCount; }; window.VQ_LL.requests = requestsModal; window.VQ_LL.syncOne = syncOne;
 })();
 
 // ===== VyqilLandlord full build: leases, invoices, expenses, bills, vendors, inspections, reports, messages, letters, profile =====
@@ -403,7 +417,9 @@ window.VQ_APP = {
     fields: [{ k: 'tenant', l: 'Tenant', t: 'link', to: 'tenant', req: 1 }, { k: 'unit', l: 'Unit', t: 'link', to: 'unit' }, { k: 'status', l: 'Status', t: 'select', o: ['Draft', 'Sent', 'Signed', 'Ended'], req: 1 },
       { k: 'start', l: 'Starts', t: 'date', req: 1, d: function () { return today(); } }, { k: 'end', l: 'Ends', t: 'date', req: 1 }, { k: 'rent', l: 'Monthly rent', t: 'money', req: 1 }, { k: 'dueDay', l: 'Rent due day (1 to 28)', t: 'number', d: 1 },
       { k: 'deposit', l: 'Security deposit', t: 'money' }, { k: 'lateFee', l: 'Late fee', t: 'money' }, { k: 'graceDays', l: 'Grace days', t: 'number' }, { k: 'pets', l: 'Pets allowed', t: 'text', h: 'None, or one cat under 15 lb' },
-      { k: 'utilities', l: 'Who pays utilities', t: 'text', h: 'Tenant pays electric and gas; landlord pays water' }, { k: 'terms', l: 'Extra terms', t: 'area' }],
+      { k: 'utilities', l: 'Who pays utilities', t: 'text', h: 'Tenant pays electric and gas; landlord pays water' }, { k: 'terms', l: 'Extra terms', t: 'area' },
+      { k: 'noEsign', l: 'Do NOT ask the tenant to e-sign (paper copy only)', t: 'check', drop: 'Signing' },
+      { k: 'physReq', l: 'Must submit physically signed copy', t: 'check', drop: 'Physically signed copy' }, { k: 'physEmail', l: 'Send via email', t: 'check', drop: 'Physically signed copy' }, { k: 'physMail', l: 'Send via postal service', t: 'check', drop: 'Physically signed copy' }, { k: 'physHand', l: 'Physically deliver to landlord', t: 'check', drop: 'Physically signed copy' }],
     title: function (r) { return (nameOf(r.tenant) || 'Lease') + (r.start ? ' · ' + fmt(r.start) : ''); }, amount: function (r) { return r.rent || ''; },
     sub: function (r) { return [r.unit ? title(r.unit) : '', r.end ? 'to ' + fmt(r.end) : ''].filter(Boolean).join(' '); },
     actions: [
@@ -418,7 +434,7 @@ window.VQ_APP = {
     var t = r.tenant ? Q.get(r.tenant) : null;
     if (!t) { Q.toast('Choose the tenant on this lease first.'); return; }
     if (!t.portalId) { Q.toast('Invite ' + (t.name || 'the tenant') + ' to the tenant portal first: open the tenant, then Tenant portal, then Invite.'); return; }
-    LL.portal.sendDoc(t, 'lease_' + r.id, 'Lease agreement', leaseText(r), { physicalRequired: !!r.physReq, physicalMethods: [r.physEmail ? 'email' : '', r.physMail ? 'mail' : '', r.physHand ? 'hand' : ''].filter(Boolean) }).then(function () {
+    LL.portal.sendDoc(t, 'lease_' + r.id, 'Lease agreement', leaseText(r), { noEsign: !!r.noEsign, physicalRequired: !!r.physReq, physicalMethods: [r.physEmail ? 'email' : '', r.physMail ? 'mail' : '', r.physHand ? 'hand' : ''].filter(Boolean) }).then(function () {
       var up = r.status === 'Signed' ? {} : { status: 'Sent', updatedAt: Q.FV.serverTimestamp() }; var done = Object.keys(up).length ? Q.recs().doc(r.id).update(up).catch(function () { /* optional */ }) : Promise.resolve();
       return done.then(function () { Q.toast('Lease sent to ' + (t.name || 'the tenant') + '\'s portal.'); LL.portal.after(t, 'your lease to sign'); });
     }, function (e) { console.error(e); Q.toast('Could not send: ' + LL.portal.why(e)); });
@@ -431,7 +447,7 @@ window.VQ_APP = {
       s.appendChild(el('h3', '', 'Lease saved'));
       s.appendChild(el('p', '', 'Your lease is saved in Leases. The tenant has not received it yet.'));
       s.appendChild(el('p', 'hint', 'To send it to the tenant:'));
-      ['Open this lease and tap \"Send lease to tenant portal to sign\".', 'The tenant signs in to their tenant portal and opens the lease under Lease and documents. They can read it, print it and e-sign it.', 'Tenants do not get a phone alert. After sending, tap \"Send text message\" so they know to look.', 'When they sign, the lease shows as signed and you can update the tenant record.'].forEach(function (x, i) { s.appendChild(el('p', 'hint', (i + 1) + '. ' + x)); });
+      ['Open this lease and tap \"Send lease to tenant portal to sign\".', 'The tenant signs in to their tenant portal and opens the lease under Lease and documents. They can read it, print it and e-sign it.', 'Tenants do not get a phone alert. After sending, tap \"Send text message\" so they know to look.', 'When they sign online the lease is marked signed for you. If you asked for a paper copy, mark it signed yourself once it arrives. The monthly rent shows in their portal only after the lease is signed.'].forEach(function (x, i) { s.appendChild(el('p', 'hint', (i + 1) + '. ' + x)); });
       if (!t) s.appendChild(el('p', 'note err', 'This lease has no tenant yet. Choose the tenant on the lease first.'));
       else if (!inPortal) s.appendChild(el('p', 'note err', (t.name || 'This tenant') + ' is not in the tenant portal yet. Invite them first: open the tenant, then Tenant portal, then Invite.'));
       var b = el('div', 'btns'), go = el('button', 'btn', 'Send it to the tenant portal now'), x = el('button', 'btn ghost', 'Done'); go.type = x.type = 'button'; if (inPortal) b.appendChild(go); b.appendChild(x); s.appendChild(b);
@@ -443,8 +459,9 @@ window.VQ_APP = {
     var up = { rent: r.rent || t.rent || null, leaseStart: r.start || t.leaseStart || '', leaseEnd: r.end || t.leaseEnd || '', deposit: r.deposit != null ? r.deposit : (t.deposit || null), dueDay: +r.dueDay || t.dueDay || 1, status: 'Current', leaseSigned: true };
     if (r.unit) up.unit = r.unit; if (r.lateFee != null) up.lateFee = r.lateFee; if (r.graceDays != null) up.graceDays = r.graceDays;
     Object.keys(up).forEach(function (k) { if (up[k] === undefined) delete up[k]; });
-    (sign ? upd(r.id, { status: 'Signed' }) : Promise.resolve()).then(function () { return upd(t.id, up); }).then(function () { Q.toast('Tenant record updated.'); }, function (e) { Q.toast(Q.friendly(e)); });
+    (sign ? upd(r.id, { status: 'Signed' }) : Promise.resolve()).then(function () { return upd(t.id, up); }).then(function () { Q.toast('Tenant record updated.'); setTimeout(function () { if (window.VQ_LL && window.VQ_LL.syncAll) window.VQ_LL.syncAll(); }, 1200); }, function (e) { Q.toast(Q.friendly(e)); });
   }
+  window.VQ_LL = window.VQ_LL || {}; window.VQ_LL.applyLease = applyLease;
   function leaseText(r) {
     var t = r.tenant ? Q.get(r.tenant) : null, un = r.unit ? Q.get(r.unit) : unitOf(t), pr = propOfUnit(un), where = un ? Q.title(un) : '(address)', due = Math.min(28, Math.max(1, +r.dueDay || 1));
     var L = ['RESIDENTIAL LEASE AGREEMENT', '', '(Sample template. Rental laws differ by state and city. Have a local attorney or your landlord association review it before you rely on it.)', '', letterhead(), '',
@@ -950,7 +967,7 @@ window.VQ_APP = {
       if (d.exists && d.data().sig && !confirm('This one is already signed by the tenant. Sending again replaces it and removes the signature. Continue?')) throw { message: 'Cancelled. Nothing was changed.' };
       var d5 = new Date(); d5.setDate(d5.getDate() + 5);
       var f = VQPhys.fields(phys || {}, { name: biz(), email: p.email || '', address: p.address || '', phone: p.phone || '' }, title);
-      return ref.set(Object.assign(f, { title: String(title).slice(0, 160), body: String(body).slice(0, 39000), needsSignature: true, signBy: Q.u.ymd(d5), landlordName: biz(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() }));
+      return ref.set(Object.assign(f, { title: String(title).slice(0, 160), body: String(body).slice(0, 39000), needsSignature: !(phys && phys.noEsign), signBy: Q.u.ymd(d5), landlordName: biz(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() }));
     });
   }
   // The "Send to tenant portal" button that sits next to Share / Copy / Print. A lease (docId given) goes as a signable document; other text goes as a message.
