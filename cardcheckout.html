@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#05070A">
+<meta name="referrer" content="no-referrer">
+<title>Pay by card</title>
+<style>
+  body{margin:0;background:#05070A;color:#E6EBF0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  .wrap{max-width:460px;margin:0 auto;padding:22px 16px 40px}
+  h1{font-size:1.25rem;margin:0 0 4px} .biz{color:#8B96A3;margin:0 0 14px}
+  .amt{font-size:2rem;font-weight:700;margin:6px 0 16px}
+  .card{background:#0D1218;border:1px solid rgba(201,209,217,.14);border-radius:14px;padding:16px}
+  button{width:100%;margin-top:16px;padding:14px;border:0;border-radius:12px;background:#2F7DF6;color:#fff;font-size:1rem;font-weight:600}
+  button:disabled{opacity:.5}
+  .msg{margin:12px 0 0;min-height:1.2em} .err{color:#ff8d8d} .ok{color:#7be0a0;font-weight:600}
+  .fine{color:#8B96A3;font-size:.78rem;margin-top:18px}
+</style></head><body><div class="wrap">
+<h1 id="title">Pay by card</h1><p class="biz" id="biz"></p><div class="amt" id="amt"></div>
+<div class="card" id="box"><div id="pe"></div><button id="pay" type="button" disabled>Pay</button><p class="msg" id="msg" role="status"></p></div>
+<p class="fine">Your card details go straight to Stripe, a payment company. This page and the business's software never see or store your card number. <a href="card-terms.html" style="color:#8B96A3">Card payments terms</a></p>
+</div>
+<script src="shared/cardcheckout.js"></script>
+</body></html>
