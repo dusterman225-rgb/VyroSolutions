@@ -119,6 +119,7 @@
 <script src="js/auth.js"></script>
 <script src="js/public.js"></script>
 <script src="js/states.js"></script>
+<script src="../shared/community.js"></script>
 <script>window.vstates = window.vstates || { fill: function () {}, fromAddress: function () { return ''; }, name: function (c) { return c || ''; }, code: function (c) { return c || ''; } };</script>
 <script>
   var TYPES = ['Labor', 'Materials', 'Other'];
@@ -371,7 +372,8 @@
     if (status === 'Approved') { $('bInvoice').style.display = 'block'; $('bInvoice').href = 'job.html?id=' + est.id; }
     var canSend = !est || status === 'Draft' || status === 'Sent';
     $('bSend').style.display = canSend ? 'block' : 'none';
-    $('bSend').textContent = (!est || status === 'Draft') ? 'Send to customer portal' : 'Send to portal again';
+    $('bSend').textContent = isComm ? ((!est || status === 'Draft') ? 'Send to the business that asked' : 'Send to the business again') : ((!est || status === 'Draft') ? 'Send to customer portal' : 'Send to portal again');
+    if (isComm) { $('askModal').querySelector('h2').textContent = 'Send to the business that asked'; $('askLead').textContent = 'This job came from a Vyqil Community request, so the estimate goes back to the business that asked, in their Vyqil app (Community > My requests). It does not go to a customer portal.'; $('askYes').textContent = 'Done'; }
     if (params.get('linkerr') === '1') say('The estimate was saved, but the online accept link could not be created. Make sure the new Firestore rules are published, then tap Send again.', 'err');
     if (status === 'Draft' || status === 'Sent') $('bApprove').style.display = 'block';
     if (status === 'Sent') $('bReject').style.display = 'block';
@@ -527,7 +529,20 @@
     // Every estimate goes to the customer's portal first; the email only tells them to look there.
     async function sendToPortal() {
       var m = $('portalMsg');
-      if (est && est.communityLead) { m.textContent = 'This estimate came from a Vyqil Community request, so it has no customer portal. Tap Download to email it yourself, and tap Approved here when they agree.'; m.className = 'note'; return; }
+      if (est && est.communityLead) {
+        m.textContent = 'Sending it to the business that asked...'; m.className = 'note';
+        try {
+          var ld = est.leadId ? await ctx.bizRef.collection('leads').doc(est.leadId).get() : null, cid = ld && ld.exists ? (ld.data().communityLeadId || '') : '';
+          if (!cid) { m.textContent = 'Could not find the community request this came from. Tap Download to send it yourself.'; m.className = 'note err'; return; }
+          var its = (est.lineItems || []).map(function (i) { return (i.description || 'Item') + ' ' + vutil.fmt(Math.round((Number(i.qty) || 0) * (i.unitCents || 0))); }), tail = ' TOTAL ' + vutil.fmt(est.totalCents || 0) + (est.validUntil ? '. Valid until ' + est.validUntil : '') + '. Reply here to accept.';
+          var head = 'Estimate ' + (est.number || '') + ' from ' + String(ctx.biz.name || 'us').slice(0, 40) + ': ' + (est.title ? est.title.slice(0, 40) + '. ' : ''), room = 300 - head.length - tail.length, body = '';
+          its.forEach(function (x) { if ((body + x + '; ').length <= room) body += x + '; '; });
+          await vyro.db.collection('communityLeads').doc(cid).collection('offers').doc(ctx.bizId).collection('msgs').add({ uid: ctx.user.uid, from: 'provider', kind: 'estimate', text: (head + body + tail).slice(0, 300), createdAt: vyro.stamp() });
+          if (window.VQCommunity && VQCommunity.notify) VQCommunity.notify('msg', cid, ctx.bizId);
+          m.textContent = 'Sent. They see it in their Vyqil app under Community > My requests, outlined in blue until they open it.'; m.className = 'note ok';
+        } catch (e) { m.textContent = 'Could not send it' + (e && e.code ? ' (' + e.code + ')' : '') + '. Tap Download to send it yourself.'; m.className = 'note err'; }
+        return;
+      }
       var r = await vflow.estimateToPortal(ctx, est);
       if (r.ok) { m.textContent = 'Added to the customer\'s portal. They can Approve, Request changes or Decline there.'; m.className = 'note ok'; }
       else if (r.reason === 'no-email') { m.textContent = 'This customer has no email on file, so it could not go to their portal. Add their email, then send again.'; m.className = 'note err'; }

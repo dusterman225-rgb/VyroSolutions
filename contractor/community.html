@@ -27,6 +27,7 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
 .sec.lead-new{border-color:#64bcf7!important;background:rgba(100,188,247,.12)!important;box-shadow:0 0 0 1px rgba(100,188,247,.55),0 0 18px rgba(100,188,247,.25)}
 .sec.lead-old{background:#04070a!important;border-color:rgba(255,255,255,.06)!important;opacity:.78}
 .sec.lead-new summary{color:#9fd6fb}
+.vqneon{outline:2px solid #00e5ff;outline-offset:2px;border-radius:10px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;z-index:60;background:#11283d;border:1px solid #2f7cf6;color:#fff;padding:10px 14px;border-radius:12px;max-width:90vw}
 </style>
 </head>
@@ -36,6 +37,10 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
     <a href="app.html"><img class="mark-small" src="images/logo.svg" alt="Back to dashboard"></a>
     <div class="tag">Community</div>
   </div>
+
+  <div id="vqAttn"></div>
+
+  <div class="card" id="wonCard" style="display:none"><h2>Jobs you won</h2><p>People who chose you. Message them, then make your estimate.</p><div id="won"></div></div>
 
   <details class="sec" id="nearSec">
     <summary>Nearby requests <small id="nearSum"></small></summary>
@@ -49,7 +54,6 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
     </div>
   </details>
 
-  <div class="card" id="wonCard" style="display:none"><h2>Jobs you won</h2><p>People who chose you. Message them, then make your estimate.</p><div id="won"></div></div>
 
   <details class="sec" id="needSec">
     <summary>Need A Vyqil Member</summary>
@@ -161,16 +165,16 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
     function dismissedMap() { return lget('vq_ldis_' + ctx.bizId) || {}; }
     function markSeen(ids) { var m = seenMap(); ids.forEach(function (id) { if (!m[id]) m[id] = Date.now(); }); lset('vq_lseen_' + ctx.bizId, m); }
     window.addEventListener('pagehide', function () { markSeen(shown); });
-    function inMyTrades(l) { return !me.trades.length || l.trade === 'Other' || me.trades.indexOf(l.trade) > -1; }
+    function inMyTrades(l) { return !me.trades.length || l.trade === 'Other' || V.hasTrade(me.trades, l.trade); }
     function draw() {
       var box = $('reqs'); box.textContent = '';
       var dis = dismissedMap();
       shown = [];
       var list = leads.filter(function (l) {
         if (dis[l.id]) return false;
-        if ((l.target || 'contractor') !== 'contractor') return false; if (l.to && l.to !== ctx.bizId) return false; if (l.fromBiz === ctx.bizId) return false;
+        if (l.to !== ctx.bizId && !V.leadFitsProduct(l.trade, l.target, 'contractor')) return false; if (l.to && l.to !== ctx.bizId) return false; if (l.fromBiz === ctx.bizId) return false;
         l._mi = V.miles(me.lat, me.lng, l.lat, l.lng); if (l._mi > Math.min(me.radius, l.radius || 100)) return false;
-        if (filterTrade ? l.trade !== filterTrade : !inMyTrades(l) && !l.to) return false; return true;
+        if (filterTrade ? !(l.trade === filterTrade || V.sameTrade(l.trade, filterTrade)) : !inMyTrades(l) && !l.to) return false; return true;
       }).sort(function (a, b) { var s = seenMap(); return ((s[a.id] ? 1 : 0) - (s[b.id] ? 1 : 0)) || (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || a._mi - b._mi; });
       shown = list.map(function (l) { return l.id; });
       var nNew = list.filter(function (l) { return !seenMap()[l.id]; }).length;
@@ -199,6 +203,7 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
       var box = $('won'); box.textContent = ''; $('wonCard').style.display = wonList.length ? 'block' : 'none';
       wonList.forEach(function (l) {
         var r = el('div', 'sec'); r.style.cssText = 'padding:10px;margin:8px 0;border:1px solid var(--cm-line);border-radius:12px';
+        var wsn = lget('vq_won_seen_' + ctx.bizId) || {}; if (!wsn[l.id]) { r.classList.add('vqneon'); r.addEventListener('click', function () { var w2 = lget('vq_won_seen_' + ctx.bizId) || {}; w2[l.id] = 1; lset('vq_won_seen_' + ctx.bizId, w2); r.classList.remove('vqneon'); }); }
         r.appendChild(el('b', '', l.title)); r.appendChild(el('div', 'note', l.trade + ' · ' + l.city + ' · from ' + l.fromName + ' · ' + (l.status === 'done' ? 'Done' : 'Chosen'))); if (l.details) r.appendChild(el('div', 'note', l.details));
         var th = V.phoneHref(l.phone); if (th) { var call = el('a', 'btn ghost', 'Call ' + l.phone); call.href = th; r.appendChild(call); }
         var mg = el('button', 'btn ghost', 'Messages'); mg.type = 'button'; mg.onclick = function () { V.openThread(db, l.id, ctx.bizId, ctx.user.uid, false, l.fromName); }; r.appendChild(mg);
@@ -206,7 +211,7 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
         box.appendChild(r);
       });
     }
-    function loadWon() { db.collection('communityLeads').where('chosen', '==', ctx.bizId).get().then(function (s) { wonList = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).filter(function (x) { return x.status === 'assigned' || x.status === 'done'; }); drawWon(); var wm = lget('vq_won_seen_' + ctx.bizId) || {}; wonList.forEach(function (x) { wm[x.id] = 1; }); lset('vq_won_seen_' + ctx.bizId, wm); }, function () { /* optional */ }); }
+    function loadWon() { db.collection('communityLeads').where('chosen', '==', ctx.bizId).get().then(function (s) { wonList = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).filter(function (x) { return x.status === 'assigned' || x.status === 'done'; }); drawWon(); }, function () { /* optional */ }); }
     var dirData = null;
     function drawProf() {
       var b = $('profBox'); b.textContent = ''; if (!dirData) { b.appendChild(el('div', 'note', 'Set up your listing first.')); return; }
