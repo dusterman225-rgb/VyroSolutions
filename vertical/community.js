@@ -11,6 +11,8 @@
 
   (function () { if (document.getElementById('vqNeonCss')) return; var st = document.createElement('style'); st.id = 'vqNeonCss'; st.textContent = '.vqneon{outline:2px solid #00e5ff;outline-offset:2px;border-radius:10px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}'; document.head.appendChild(st); })();
   var ests = {}, estWatch = {};
+  // Blue outlined reminder: leads only reach a business that is listed.
+  function listNote() { var n = document.createElement('div'); n.className = 'vqneon'; n.style.cssText = 'padding:10px 12px;margin:10px 0;font-size:.92rem;line-height:1.4'; var b = document.createElement('b'); b.textContent = 'Check \u201cList me\u201d to get leads. '; n.appendChild(b); n.appendChild(document.createTextNode('If it is unchecked you are hidden: no requests from other businesses will reach you, even for services you offer. Tick the services you do, tick List me, then Save.')); return n; }
   function db() { return Q.db; }
   function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* optional */ } }
@@ -291,6 +293,7 @@
       var perk = el('input'); perk.maxLength = 80; perk.placeholder = '10% off for Vyqil businesses'; perk.value = (dir && dir.perk) || ''; field(s, 'Member perk for other Vyqil businesses (optional)', perk); s.appendChild(el('div', 'hint', 'Shown next to your name when other businesses look for someone like you. You set it and you honor it.'));
       var lic = el('input'); lic.maxLength = 40; lic.placeholder = 'License number (optional)'; lic.value = (dir && dir.license) || ''; field(s, 'License (optional)', lic);
       var iw = el('div', 'chk'), ins = el('input'); ins.type = 'checkbox'; ins.id = 'cm_ins'; ins.checked = !!(dir && dir.insured); var il = el('label', '', 'I carry business insurance'); il.htmlFor = ins.id; iw.appendChild(ins); iw.appendChild(il); s.appendChild(iw); s.appendChild(el('div', 'hint', 'Shown to others as self-reported. Vyqil does not check licenses or insurance.'));
+      s.appendChild(listNote());
       var lw = el('div', 'chk'), li = el('input'); li.type = 'checkbox'; li.id = 'cm_ls'; li.checked = !!(dir && dir.listed); var ll = el('label', '', ic.listLabel || 'List me in the Vyqil community (untick to hide)'); ll.htmlFor = li.id; lw.appendChild(li); lw.appendChild(ll); s.appendChild(lw);
       var tl = el('a', 'hint', 'How sharing works and what to avoid posting'); tl.href = '../community-terms.html'; tl.target = '_blank'; tl.style.display = 'block'; tl.style.margin = '8px 0'; s.appendChild(tl);
       var msg = el('div', 'note err'); s.appendChild(msg);
@@ -323,7 +326,7 @@
     var ic = cfg.inbound;
         body.textContent = '';
         if (!dir || dir.lat == null) { body.appendChild(el('div', 'empty', 'Set up your community listing first (More > Community).')); return; }
-        if (!dir.listed) { body.appendChild(el('div', 'empty', 'You are hidden. Turn on your community listing to see requests.')); return; }
+        if (!dir.listed) { body.appendChild(listNote()); body.appendChild(el('div', 'empty', 'You are hidden. Turn on your community listing to see requests.')); return; }
         var list0 = visibleLeads(), seenNow = seenMap();
         shownLeads = list0.map(function (l) { return l.id; });
         if (!list0.length) { body.appendChild(el('div', 'empty', 'No open requests within ' + (dir.radius || 100) + ' miles right now. New ones appear here by themselves.')); return; }
@@ -394,7 +397,7 @@
       var body = el('div'); v.appendChild(body); drawInbound(body);
       // Leads shown here count as viewed once the person leaves this tab (they stay blue while it is open).
       clearInterval(leadsIv); leadsIv = setInterval(function () { if (!document.body.contains(v) && S.tab !== 'leads') { clearInterval(leadsIv); markSeen(shownLeads); refresh(); } }, 1000);
-      if (!dir || dir.lat == null || !dir.listed) { top.appendChild(block(mk('Set up my community listing', '', listing))); }
+      if (!dir || dir.lat == null || !dir.listed) { top.appendChild(listNote()); top.appendChild(block(mk('Set up my community listing', '', listing))); }
     }
   };
   Q.tabsExtra.push({ id: 'leads', l: 'Leads', i: '📥' });
@@ -462,6 +465,7 @@
     if (cfg.inbound) {
       var w = waiting();
       card.appendChild(block(mk((cfg.inbound.inboxTitle || 'Requests from the VyqilCommunity') + (w ? ' (' + w + ' waiting)' : ''), '', inbox)));
+      if (!dir || !dir.listed) card.appendChild(listNote());
       card.appendChild(block(mk(dir && dir.listed ? 'My community listing (listed)' : 'Set up my community listing', 'ghost', listing)));
     }
     var n = totalReplies(), open = myLeads.filter(function (l) { return l.status === 'open'; }).length;
