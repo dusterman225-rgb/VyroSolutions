@@ -10,6 +10,8 @@
     "FIREBASE_PROJECT_ID": "vyrocontractor",
     // Websites allowed to talk to this worker (several are separated by commas).
     "ALLOWED_ORIGIN": "https://vyrosolutions.dusterman225.workers.dev",
+   // Name of the current master key. Change it when you rotate the key (keep the old one as CARD_MASTER_KEY_PREV until all keys are re-saved).
+    "CARD_MASTER_KID": "k1",
     // The master switch. "0" = off: nothing can be connected or charged. Change to "1" only when you are ready to go live.
     "CARD_ENABLED": "1",
     // Largest single card charge, in cents.
