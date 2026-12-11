@@ -122,9 +122,10 @@ function cellsAround(lat, lng, radius) {
   return out.slice(0, 30);
 }
 // Services that more than one kind of business offers (same list as shared/community.js).
-const SHARED = [['Landscaping and trees', 'Landscaping', 'Lawn care', 'Tree trimming'], ['Cleaning and turnover', 'House cleaning', 'Move-out and turnover cleaning', 'Carpet cleaning'], ['Pest control'], ['Handyman / general repair', 'Junk removal']];
+const SHARED = [['Landscaping', 'Lawn care', 'Tree trimming'], ['House cleaning', 'Move-out and turnover cleaning', 'Carpet cleaning'], ['Pest control'], ['Handyman / general repair', 'Junk removal']];
 function sameTrade(a, b) { if (!a || !b || a === 'Other' || b === 'Other') return false; if (a === b) return true; return SHARED.some(function (g) { return g.indexOf(a) > -1 && g.indexOf(b) > -1; }); }
 function hasTrade(list, t) { return (list || []).some(function (x) { return sameTrade(x, t); }); }
+const CONTRACTOR_TRADES = ['Plumbing', 'Electrical', 'HVAC (heating and cooling)', 'Roofing', 'Painting', 'Flooring', 'Carpentry', 'Appliance repair', 'Handyman / general repair', 'Locksmith', 'Windows and doors'];
 function appUrl(product) { return product === 'contractor' ? '/contractor/community.html' : '/' + String(product || '').replace(/[^a-z]/g, '') + '/index.html'; }
 const PRODUCTS = ['contractor', 'services', 'landlord', 'realtor', 'salon', 'auto', 'photo', 'lessons'];
 async function ownerOf(env, biz, who) {
@@ -171,7 +172,7 @@ async function community(env, who, b, hub) {
       ids = list.filter(function (d) {
         if (d.id === lead.fromBiz) return false;
         const same = (d.product || 'contractor') === lead.target;
-        if (!same && !hasTrade(d.trades, lead.trade)) return false;   // a shared service also goes to other kinds of business that offer it
+        if (!same && (!hasTrade(d.trades, lead.trade) || ((d.product || 'contractor') === 'contractor' && !hasTrade(CONTRACTOR_TRADES, lead.trade)))) return false;   // a shared service also goes to other kinds of business that offer it
         const mi = miles(lead.lat, lead.lng, d.lat, d.lng); if (mi > radius || mi > (d.radius || 100)) return false;
         return !same || lead.trade === 'Other' || !(d.trades || []).length || hasTrade(d.trades, lead.trade);
       }).sort(function (x, y) { return miles(lead.lat, lead.lng, x.lat, x.lng) - miles(lead.lat, lead.lng, y.lat, y.lng); }).map(function (d) { return d.id; });
