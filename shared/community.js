@@ -3,7 +3,7 @@
 // Locations are rounded to about 0.7 miles before they are saved, and a request never contains a street address.
 (function () {
   'use strict';
-  var TRADES = ['Plumbing', 'Electrical', 'HVAC (heating and cooling)', 'Roofing', 'Painting', 'Flooring', 'Carpentry', 'Appliance repair', 'Handyman / general repair', 'Locksmith', 'Pest control', 'Landscaping and trees', 'Cleaning and turnover', 'Windows and doors', 'Other'];
+  var TRADES = ['Plumbing', 'Electrical', 'HVAC (heating and cooling)', 'Roofing', 'Painting', 'Flooring', 'Carpentry', 'Appliance repair', 'Handyman / general repair', 'Locksmith', 'Windows and doors', 'Other'];   // Landscaping, tree work and cleaning live only in VyqilServices, so each service is in one place
   var SERVICE_TYPES = ['House cleaning', 'Move-out and turnover cleaning', 'Lawn care', 'Landscaping', 'Pool service', 'Pressure washing', 'Window cleaning', 'Gutter cleaning', 'Carpet cleaning', 'Snow removal', 'Junk removal', 'Pest control', 'Pet waste removal', 'Tree trimming', 'Staging', 'Other'];
   var RENTAL_TYPES = ['Apartment', 'House', 'Room', 'Condo or townhome', 'Commercial or office', 'Storage or garage', 'Other'];
   var REALTOR_TYPES = ['Lease a vacant unit', 'Sell a property', 'Buy a property', 'Property management help', 'Commercial', 'Other'];
@@ -22,8 +22,8 @@
   var MAX_MILES = 100;
   // Services that more than one kind of Vyqil business offers. A request for one of them reaches every business that offers it, whichever app they use.
   var SHARED = [
-    ['Landscaping and trees', 'Landscaping', 'Lawn care', 'Tree trimming'],
-    ['Cleaning and turnover', 'House cleaning', 'Move-out and turnover cleaning', 'Carpet cleaning'],
+    ['Landscaping', 'Lawn care', 'Tree trimming'],
+    ['House cleaning', 'Move-out and turnover cleaning', 'Carpet cleaning'],
     ['Pest control'], ['Handyman / general repair', 'Junk removal']
   ];
   function groupOf(t) { for (var i = 0; i < SHARED.length; i++) if (SHARED[i].indexOf(t) > -1) return i; return -1; }
@@ -99,7 +99,7 @@
   function phoneHref(p) { var d = String(p || '').replace(/[^0-9+]/g, ''); return d.length >= 7 ? 'tel:' + d : ''; }
   // Businesses of one kind (contractor, services, landlord, realtor) in the directory near a point, for one category.
   // Saves Firebase reads: a business seen alive is remembered for 12 hours, and repeat searches reuse their answer for 5 minutes.
-  var ALIVE_TTL = 0, SEARCH_TTL = 0, memSearch = {};   // caching is switched off (0): every check reads Firebase, like before
+  var ALIVE_TTL = 0, SEARCH_TTL = 0, memSearch = {};   // caching is switched off (0): every check reads Firebase
   function aliveMap() { try { return JSON.parse(localStorage.getItem('vq_alive') || '{}') || {}; } catch (e) { return {}; } }
   function aliveCached(id) { var t = aliveMap()[id]; return !!t && Date.now() - t < ALIVE_TTL; }
   function aliveNote(id) { return; try { var m = aliveMap(), now = Date.now(), ks = Object.keys(m); if (ks.length > 300) ks.forEach(function (k) { if (now - m[k] > ALIVE_TTL) delete m[k]; }); m[id] = now; localStorage.setItem('vq_alive', JSON.stringify(m)); } catch (e) { /* optional */ } }
