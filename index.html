@@ -146,6 +146,7 @@
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
 <script src="shared/firebase-config.js"></script>
 <script src="js/net-config.js"></script>
+<script src="shared/community.js"></script>
 <script>
 (function () {
   var $ = function (i) { return document.getElementById(i); };
@@ -184,6 +185,11 @@
     function list(items) { var ul = document.createElement('ul'); items.forEach(function (x) { var li = document.createElement('li'); li.textContent = x; ul.appendChild(li); }); d.appendChild(ul); }
     if (a.groups) a.groups.forEach(function (g) { var h4 = document.createElement('h4'); h4.textContent = g[0]; d.appendChild(h4); list(g[1]); });
     else list(a.items);
+    // What this app lists in the VyqilCommunity (taken from the same list the apps use, so it is always current).
+    try { var V = window.VQCommunity, pk = null; Object.keys(V.NAMES).forEach(function (k) { if (V.NAMES[k] === a.name) pk = k; });
+      var cl = pk && (V.CATS[pk] || []).filter(function (x) { return x !== 'Other'; });
+      if (cl && cl.length) { var h5 = document.createElement('h4'); h5.textContent = 'In the VyqilCommunity'; d.appendChild(h5); var pc = document.createElement('p'); pc.style.cssText = 'margin:4px 0 10px;font-size:.88rem;color:var(--muted,#9fb0c4);line-height:1.45'; pc.textContent = (pk === 'landlord' ? 'Rentals: ' : pk === 'contractor' ? 'Trades: ' : 'Services: ') + cl.join(', '); d.appendChild(pc); }
+    } catch (e0) { /* optional */ }
     if (a.note) { var n = document.createElement('div'); n.className = 'soon-note'; n.textContent = a.note; d.appendChild(n); }
     if (beta && NEWID[a.name] && typeof P[NEWID[a.name]] === 'number') { var pr2 = document.createElement('div'); pr2.className = 'price'; pr2.textContent = money(P[NEWID[a.name]]); var s2 = document.createElement('small'); s2.textContent = ' per month, per business'; pr2.appendChild(s2); d.appendChild(pr2); }
     if (beta) { var n2 = document.createElement('div'); n2.className = 'soon-note'; n2.textContent = FIRST; d.appendChild(n2); }
