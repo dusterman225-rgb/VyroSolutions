@@ -74,6 +74,7 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
       <label class="field"><span>License number (optional)</span><input id="lic" type="text" maxlength="40" placeholder="Shown as self-reported, not verified"></label>
       <label class="check" style="display:flex;gap:10px;align-items:center;margin:10px 0"><input type="checkbox" id="ins" style="width:auto"><span>I carry business insurance (shown as self-reported)</span></label>
       <label class="check" style="display:flex;gap:10px;align-items:center;margin:10px 0"><input type="checkbox" id="showPhone" style="width:auto"><span>Show my business phone to landlords who look me up</span></label>
+      <div class="vqneon" style="padding:10px 12px;margin:10px 0;font-size:.92rem;line-height:1.4"><b>Check &ldquo;List me&rdquo; to get leads.</b> If it is unchecked you are hidden: no requests from other businesses will reach you, even for trades you do. Tick your trades, tick List me, then Save.</div>
       <label class="check" style="display:flex;gap:10px;align-items:center;margin:10px 0"><input type="checkbox" id="listed" style="width:auto"><span>List me in the Vyqil community (turn off to hide)</span></label>
       <button class="btn" id="save" type="button">Save</button>
       <div class="note" id="msg"></div>
@@ -226,11 +227,12 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
       if (unsub) { unsub(); unsub = null; } if (me.lat == null) { $('reqs').textContent = ''; return; }
       unsub = db.collection('communityLeads').where('cell', 'in', V.cellsAround(me.lat, me.lng, me.radius)).where('status', '==', 'open').limit(150).onSnapshot(function (s) {
         leads = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; }).filter(function (x) { return !gone[x.fromBiz]; }); drawFilters(); draw(); checkMine();
-        leads.forEach(function (l) { var b = l.fromBiz; if (!b || checked[b]) return; checked[b] = 1; db.collection('alive').doc(b).get().then(function () { /* still here */ }, function (e) { if (e && e.code === 'permission-denied') { gone[b] = true; leads = leads.filter(function (x) { return !gone[x.fromBiz]; }); draw(); } }); });
+        leads.forEach(function (l) { var b = l.fromBiz; if (!b || checked[b]) return; checked[b] = 1; if (V.aliveCached(b)) return; db.collection('alive').doc(b).get().then(function () { V.aliveNote(b); }, function (e) { if (e && e.code === 'permission-denied') { gone[b] = true; leads = leads.filter(function (x) { return !gone[x.fromBiz]; }); draw(); } }); });
       }, function (e) { $('reqMsg').className = 'note err'; $('reqMsg').textContent = vyro.friendly(e); });
     }
     function checkMine() {
-      leads.forEach(function (l) { if (mine[l.id] !== undefined) return; mine[l.id] = false; db.collection('communityLeads').doc(l.id).collection('offers').doc(ctx.bizId).get().then(function (o) { if (o.exists) { mine[l.id] = true; draw(); } }, function () { /* ignore */ }); });
+      var mk = 'vq_mine_' + ctx.bizId, kn = lget(mk) || {};   // replies already known are remembered, so they are not read again
+      leads.forEach(function (l) { if (mine[l.id] !== undefined) return; if (kn[l.id]) { mine[l.id] = true; return; } mine[l.id] = false; db.collection('communityLeads').doc(l.id).collection('offers').doc(ctx.bizId).get().then(function (o) { if (o.exists) { mine[l.id] = true; var k2 = lget(mk) || {}, ks = Object.keys(k2); if (ks.length > 300) delete k2[ks[0]]; k2[l.id] = 1; lset(mk, k2); draw(); } }, function () { /* ignore */ }); });
     }
     function reply(l) {
       var m = el('div'); m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:50;display:flex;align-items:flex-end;justify-content:center;padding:12px';
@@ -274,7 +276,7 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
       sc.onload = function () { Q.onStart.forEach(function (fn) { fn(); }); Q.render(); }; document.body.appendChild(sc);
     })();
 
-    ctx.bizRef.collection('leads').get().then(function (s) { s.docs.forEach(function (d) { var x = d.data(); if (x.communityLeadId) added[x.communityLeadId] = d.id; }); draw(); drawWon(); }, function () { /* ignore */ });
+    ctx.bizRef.collection('leads').where('communityLeadId', '>', '').get().then(function (s) { s.docs.forEach(function (d) { var x = d.data(); if (x.communityLeadId) added[x.communityLeadId] = d.id; }); draw(); drawWon(); }, function () { /* ignore */ });
     dirRef.get().then(function (d) {
       if (d.exists) { var x = d.data(); dirData = x; me = { lat: x.lat, lng: x.lng, city: x.city || '', trades: x.trades || [], radius: x.radius || 100, listed: !!x.listed };
         $('place').value = me.city; $('radius').value = String(me.radius); $('listed').checked = me.listed; $('showPhone').checked = !!x.phone; $('perk').value = x.perk || ''; $('lic').value = x.license || ''; $('ins').checked = !!x.insured;
