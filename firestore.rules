@@ -761,6 +761,11 @@ service cloud.firestore {
           && request.resource.data.respondedAt == request.time;
         // The customer may sign a contract shared for signature. Once only, with a small known signature record.
         allow update: if signedIn() && isPortalCustomer(portalDoc(p).customerEmail)
+          && resource.data.get('physicalRequired', false) == true
+          && resource.data.get('physicalReceivedOn', '') == ''
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['physicalSubmittedAt'])
+          && request.resource.data.physicalSubmittedAt == request.time;
+        allow update: if signedIn() && isPortalCustomer(portalDoc(p).customerEmail)
           && resource.data.get('needsSignature', false) == true
           && resource.data.get('sig', null) == null
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sig', 'signedAt'])
@@ -946,6 +951,11 @@ service cloud.firestore {
           && request.resource.data.body is string && request.resource.data.body.size() <= 40000;
         allow delete: if isOwnerLevel(get(/databases/$(database)/documents/tenantPortals/$(p)).data.bizId);
         allow update: if signedIn() && isPortalCustomer(get(/databases/$(database)/documents/tenantPortals/$(p)).data.tenantEmail)
+          && resource.data.get('physicalRequired', false) == true
+          && resource.data.get('physicalReceivedOn', '') == ''
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['physicalSubmittedAt'])
+          && request.resource.data.physicalSubmittedAt == request.time;
+        allow update: if signedIn() && isPortalCustomer(get(/databases/$(database)/documents/tenantPortals/$(p)).data.tenantEmail)
           && resource.data.get('needsSignature', false) == true
           && resource.data.get('sig', null) == null
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sig', 'signedAt'])
@@ -1039,6 +1049,11 @@ service cloud.firestore {
         allow create, update: if isOwnerLevel(get(/databases/$(database)/documents/custPortals/$(p)).data.bizId)
           && request.resource.data.body is string && request.resource.data.body.size() <= 40000;
         allow delete: if isOwnerLevel(get(/databases/$(database)/documents/custPortals/$(p)).data.bizId);
+        allow update: if signedIn() && isPortalCustomer(get(/databases/$(database)/documents/custPortals/$(p)).data.custEmail)
+          && resource.data.get('physicalRequired', false) == true
+          && resource.data.get('physicalReceivedOn', '') == ''
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['physicalSubmittedAt'])
+          && request.resource.data.physicalSubmittedAt == request.time;
         allow update: if signedIn() && isPortalCustomer(get(/databases/$(database)/documents/custPortals/$(p)).data.custEmail)
           && resource.data.get('needsSignature', false) == true
           && resource.data.get('sig', null) == null
