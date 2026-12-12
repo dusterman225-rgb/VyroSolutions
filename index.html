@@ -69,10 +69,27 @@
     <a class="btn" href="#apps" id="ctaBiz">Business sign up</a>
     <a class="btn ghost" href="login.html" id="ctaIn">Log in</a>
   </div>
-  <div class="cta" style="margin-top:12px"><a class="btn" href="pay/" id="useVqPay">Use VyqilPay</a><a class="btn" href="dashboard.html" id="useVqComm">Use VyqilCommunity</a></div>
+  <div class="cta" style="margin-top:12px"><a class="btn ghost" href="dashboard.html" id="useVqComm">Use VyqilCommunity</a></div>
   <div class="note" style="margin-top:10px">Free while we launch. No card needed.</div>
   <a href="https://drive.google.com/file/d/1qkNqUiOhitokRD1pupm-mup-Imsfcr4T/view?usp=drivesdk" target="_blank" rel="noopener" aria-label="Download Vyqil" style="display:block;margin:18px auto 0;width:min(86vw,340px)"><img src="images/download-vyqil.webp" alt="Download Vyqil" width="760" height="360" style="width:100%;height:auto;display:block;border-radius:18px"></a>
 </div>
+
+<section id="vqpay" class="pcard" style="margin:26px 0">
+  <h3 style="font-size:1.25rem">VyqilPay</h3>
+  <div class="about" style="margin:6px 0 10px">Vyqil makes crypto transfers seamlessly easy. Send dollars (USDC) to anyone by username, with no wallet addresses to copy and no network fees to worry about. You always approve each payment in your own wallet.</div>
+  <a class="btn open-btn" href="vyqilpay.html" style="margin-top:2px">Learn about VyqilPay</a>
+  <a class="btn ghost open-btn" href="pay/" style="margin:2px 0 0 8px">Open VyqilPay</a>
+</section>
+
+<section id="apps">
+  <h2>Our apps</h2>
+  <p class="lead">Tap an app to see what it does. One Vyqil account works for all of them.</p>
+  <div id="appList"></div>
+  <details class="dd" id="ddMore">
+    <summary><span><b>More apps</b><small id="moreCount"></small></span><i aria-hidden="true"></i></summary>
+    <div class="ddbody" id="moreList"></div>
+  </details>
+</section>
 
 <section id="about">
   <h2>About VyqilSolutions</h2>
@@ -85,19 +102,7 @@
   </div>
 </section>
 
-<section id="apps">
-  <h2>Business sign up: pick your app</h2>
-  <p class="lead">Tap the heading to see every app and what it does. One account works for all of them.</p>
-  <details class="dd" id="ddBiz">
-    <summary><span><b>For your business</b><small id="bizCount"></small></span><i aria-hidden="true"></i></summary>
-    <div class="ddbody">
-      <p class="lead">Every business app lets you download all your data. The four apps at the top also include teams and roles, scheduling and an activity log. The newer apps below them are first versions: built for one owner, with team logins and customer portals still to come.</p>
-      <div class="grid" id="appGrid"></div>
-      <h3 class="sub">Newer business apps (first version)</h3>
-      <div class="grid" id="newGrid"></div>
-    </div>
-  </details>
-</section>
+
 
 <section id="pricing">
   <h2>Packages and upgrades</h2>
@@ -197,19 +202,41 @@
     return d;
   }
   function openLink(d, href, label) { var l = document.createElement('a'); l.className = 'btn open-btn'; l.href = href; l.textContent = label; d.appendChild(l); }
-  var grid = $('appGrid');
-  APPS.forEach(function (a) {
-    var d = card(a, false);
-    var pr = document.createElement('div'); pr.className = 'price';
-    var v = P[a.id];
-    if (typeof v === 'number') { pr.textContent = money(v); var s = document.createElement('small'); s.textContent = ' per month, per business'; pr.appendChild(s); }
-    else { pr.textContent = 'Price announced at launch'; }
-    d.appendChild(pr); openLink(d, 'login.html?signup=1', 'Sign up'); grid.appendChild(d);
+  // The app list, in the order shown on the page. Each is its own dropdown with a small purchase button.
+  var CATERS = { name: 'VyqilCaters', href: 'caters/index.html?signup=1', who: 'Caterers and private chefs', items: ['Catering jobs with date, guest count and prep sheet', 'Clients, tastings and a menu', 'Staff schedule, suppliers and rentals', 'Invoices, costs and profit per job'] };
+  var CLASSIC = {}; APPS.forEach(function (a) { CLASSIC[a.id] = a; });
+  var NEWBY = {}; NEWAPPS.forEach(function (a) { NEWBY[NEWID[a.name]] = a; }); NEWBY.caters = CATERS; NEWID['VyqilCaters'] = 'caters'; P.caters = 7;
+  function dd(a, beta, buy) {
+    var det = document.createElement('details'); det.className = 'dd';
+    var sm = document.createElement('summary'), l = document.createElement('span'); var b = document.createElement('b'); b.textContent = a.name; l.appendChild(b);
+    var sl = document.createElement('small'); sl.textContent = a.who; l.appendChild(sl); sm.appendChild(l); var ic = document.createElement('i'); ic.setAttribute('aria-hidden', 'true'); sm.appendChild(ic); det.appendChild(sm);
+    var body = document.createElement('div'); body.className = 'ddbody'; var c = a.custom ? document.createElement('div') : card(a, beta);
+    if (a.custom) a.custom(c); else { c.style.cssText = 'border:0;padding:0;background:none'; var h3 = c.querySelector('h3'); if (h3) h3.parentNode.removeChild(h3); var fr = c.querySelector('.for'); if (fr) fr.parentNode.removeChild(fr); var lg = c.querySelector('img'); if (lg) lg.style.maxWidth = '200px'; }
+    body.appendChild(c);
+    if (!a.custom) {
+      var pr = document.createElement('div'); pr.className = 'price'; var v = P[a.id || NEWID[a.name]];
+      if (!beta) { if (typeof v === 'number') { pr.textContent = money(v); var s = document.createElement('small'); s.textContent = ' per month, per business'; pr.appendChild(s); c.appendChild(pr); } }
+    }
+    (buy || []).forEach(function (x, n) { var k = document.createElement('a'); k.className = 'btn open-btn' + (n ? ' ghost' : ''); k.href = x[1]; k.textContent = x[0]; k.style.cssText = 'min-height:34px;line-height:34px;padding:0 14px;font-size:.85rem;margin:10px 8px 0 0'; body.appendChild(k); });
+    det.appendChild(body); return det;
+  }
+  var PAYBIZ = { name: 'VyqilPay Business', who: 'Businesses that accept USDC payments', custom: function (c) {
+    var p = document.createElement('div'); p.className = 'about'; p.textContent = 'Accept USDC payments at your shop, truck or office. Free to join.'; c.appendChild(p);
+    var ul = document.createElement('ul'); ['Charge with a QR code or a payment link', 'Send a payment request straight to a customer\u2019s VyqilPay username', 'Refunds, staff roles (cashier, manager, owner) and monthly statements', 'Connect your own till with an API key and webhooks'].forEach(function (x) { var li = document.createElement('li'); li.textContent = x; ul.appendChild(li); }); c.appendChild(ul);
+    var pr = document.createElement('div'); pr.className = 'price'; pr.textContent = 'Free'; c.appendChild(pr); } };
+  var list = $('appList');
+  list.appendChild(dd(PAYBIZ, false, [['Sign up', 'pay/merchant.html?signup=1'], ['Sign in', 'pay/merchant.html']]));
+  [['contractor', 0], ['services', 1], ['landlord', 1], ['realtor', 1], ['events', 1], ['caters', 1], ['restaurant', 0], ['takeout', 0], ['foodtruck', 0], ['auto', 1], ['lessons', 1]].forEach(function (x) {
+    var a = x[1] ? NEWBY[x[0]] : CLASSIC[x[0]]; if (!a) return;
+    list.appendChild(dd(a, !!x[1], [['Purchase', x[1] ? a.href : 'login.html?signup=1']]));
   });
-  NEWAPPS.forEach(function (a) { var d = card(a, true); openLink(d, a.href, 'Open ' + a.name); $('newGrid').appendChild(d); });
-  $('bizCount').textContent = (APPS.length + NEWAPPS.length) + ' apps: ' + APPS.map(function (a) { return a.name.replace('Vyqil', ''); }).concat(NEWAPPS.map(function (a) { return a.name.replace('Vyqil', ''); })).join(', ');
+  var more = $('moreList'); ['retail', 'salon', 'photo'].forEach(function (id) {
+    var a = CLASSIC[id] || NEWBY[id]; if (!a) return; var beta = !!NEWBY[id] && !CLASSIC[id];
+    more.appendChild(dd(a, beta, [['Purchase', beta ? a.href : 'login.html?signup=1']]));
+  });
+  $('moreCount').textContent = 'Retail, Salon, Photo';
   // A link such as /#business opens the dropdown.
-  function openFromHash() { var h = location.hash; if (h === '#apps' || h === '#business') $('ddBiz').open = true; }
+  function openFromHash() { /* the app list is always shown */ }
   openFromHash(); window.addEventListener('hashchange', openFromHash);
   // The worked example uses the real prices above, so it can never disagree with them.
   var priced = APPS.filter(function (a) { return typeof P[a.id] === 'number'; });
