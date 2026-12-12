@@ -254,7 +254,7 @@
   }
   function inView(l) {
     if (!dir || dir.lat == null) return false;
-    if (l.fromBiz === S.biz.id) return false; if (l.to && l.to !== S.biz.id) return false;
+    if (l.fromBiz === S.biz.id) return false; if (V.publicStale(l)) return false; if (l.to && l.to !== S.biz.id) return false;
     if (l.to !== S.biz.id && !V.leadFitsProduct(l.trade, l.target, cfg.product)) return false;   // shared services reach every app that offers them
     if (V.miles(dir.lat, dir.lng, l.lat, l.lng) > Math.min(dir.radius || 100, l.radius || 100)) return false;
     return l.to === S.biz.id || l.trade === 'Other' || !(dir.trades || []).length || V.hasTrade(dir.trades, l.trade);
@@ -334,11 +334,11 @@
           var isNew = !seenNow[l.id], card = el('div', isNew ? 'card lead-new' : 'card lead-old'), h = el('div', 'row'), m = el('div', 'm'); m.appendChild(el('b', '', (isNew ? 'NEW \u00b7 ' : '') + (l.urgent ? '[Urgent] ' : '') + l.title));
           card.onclick = function () { if (card.className === 'card lead-new') { markSeen([l.id]); card.className = 'card lead-old'; var bb = card.querySelector('b'); if (bb) bb.textContent = bb.textContent.replace(/^NEW \u00b7 /, ''); } };
           m.appendChild(el('span', '', l.trade + ' · ' + Math.round(V.miles(dir.lat, dir.lng, l.lat, l.lng)) + ' mi · ' + l.city + ' · ' + V.ago(l.createdAt) + (l.to ? ' · asked you' : '') + (inReplied[l.id] ? ' · you replied' : '')));
-          m.appendChild(el('span', '', 'From ' + l.fromName + ' (VyqilCommunity)')); if (l.details) m.appendChild(el('span', '', l.details)); h.appendChild(m); card.appendChild(h);
+          m.appendChild(el('span', '', 'From ' + l.fromName + (l.source === 'public' ? ' (public request. Contact them directly.)' : ' (VyqilCommunity)'))); if (l.details) m.appendChild(el('span', '', l.details)); h.appendChild(m); card.appendChild(h);
           var th = V.phoneHref(l.phone); if (th) { var a = el('a', '', 'Call ' + l.phone); a.href = th; a.style.cssText = 'display:block;margin:6px 0'; card.appendChild(a); }
           if (l.email) { var ea = el('span', '', l.email); ea.style.cssText = 'display:block;margin:6px 0'; card.appendChild(ea); }
-          var r = btnRow(card), rp = mk(inReplied[l.id] ? 'Update my reply' : 'Reply with my details', 'sm', function () { reply(l); }); r.appendChild(rp);
-          if (inReplied[l.id]) r.appendChild(mk('Messages', 'ghost sm', function () { V.openThread(db(), l.id, S.biz.id, S.user.uid, false, l.fromName); }));
+          var r = btnRow(card), rp = mk(inReplied[l.id] ? 'Update my reply' : 'Reply with my details', 'sm', function () { reply(l); }); if (l.source !== 'public') r.appendChild(rp);
+          if (inReplied[l.id] && l.source !== 'public') r.appendChild(mk('Messages', 'ghost sm', function () { V.openThread(db(), l.id, S.biz.id, S.user.uid, false, l.fromName); }));
           r.appendChild(mk('Remove', 'ghost sm', function () { Q.ask('Remove this lead from your dashboard? Only you stop seeing it. The other business is not told.', 'Remove', function () { var dm = dismissedMap(); dm[l.id] = Date.now(); lsSet('vq_ldis_' + S.biz.id, dm); card.remove(); refresh(); }); }));
           r.appendChild(mk('Report', 'ghost sm', function () { V.report(db(), l, S.user.uid, S.biz.id).then(function (ok) { if (ok) Q.toast('Reported. Thank you.'); }, function (e) { Q.toast(Q.friendly(e)); }); }));
           if (ic.addKind || ic.addAs) { var ad = mk(ic.addLabel || 'Add to my records', 'ghost sm', null); ad.onclick = function () { ad.disabled = true; var o = ic.addAs ? ic.addAs(l) : makeRec(l); o.data.kind = o.kind; o.data.by = (S.user.email || '').split('@')[0].slice(0, 30); o.data.createdAt = Q.FV.serverTimestamp(); o.data.updatedAt = Q.FV.serverTimestamp(); Q.recs().add(o.data).then(function () { ad.textContent = 'Added'; }, function (e) { ad.disabled = false; Q.toast(Q.friendly(e)); }); }; r.appendChild(ad); }
