@@ -115,7 +115,7 @@
       $('cWarn').className = n ? 'note late' : 'note';
     }
     var esg = null, physUi = VQPhys.ui($('physBox'), { physicalRequired: !!c.physicalRequired, physicalMethods: c.physicalMethods || [] });
-    function paintNotices() { VQPhys.notices($('ntc'), { esigned: !!esg, esignedBy: esg && esg.by, esignedAt: esg && esg.at, physical: !!c.physicalReceivedOn, physicalAt: c.physicalReceivedOn, required: !!c.physicalRequired }); }
+    function paintNotices() { VQPhys.notices($('ntc'), { esigned: !!esg, esignedBy: esg && esg.by, esignedAt: esg && esg.at, physical: !!c.physicalReceivedOn, physicalAt: c.physicalReceivedOn, submittedAt: VQPhys.when(c.physicalSubmittedAt), required: !!c.physicalRequired }); }
     paintNotices();
     paint();
     // Has the customer approved this online from their portal?

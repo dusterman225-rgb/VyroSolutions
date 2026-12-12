@@ -432,7 +432,7 @@
       try {
         var pr = vyro.db.collection('portals').doc(inv.estimateId).collection('documents').doc('inv_' + inv.id), ps = await pr.get(); if (!ps.exists) return;
         var pd = ps.data(); $('sigCard').style.display = 'block';
-        function np() { VQPhys.notices($('ntc'), { esigned: !!pd.sig, esignedBy: pd.sig && pd.sig.name, esignedAt: pd.signedAt && pd.signedAt.toDate ? pd.signedAt.toDate().toLocaleDateString() : '', physical: !!pd.physicalReceivedOn, physicalAt: pd.physicalReceivedOn, required: !!pd.physicalRequired }); $('bPhysGot').style.display = pd.physicalRequired && !pd.physicalReceivedOn ? 'block' : 'none'; }
+        function np() { VQPhys.notices($('ntc'), { esigned: !!pd.sig, esignedBy: pd.sig && pd.sig.name, esignedAt: pd.signedAt && pd.signedAt.toDate ? pd.signedAt.toDate().toLocaleDateString() : '', physical: !!pd.physicalReceivedOn, physicalAt: pd.physicalReceivedOn, submittedAt: VQPhys.when(pd.physicalSubmittedAt), required: !!pd.physicalRequired }); $('bPhysGot').style.display = pd.physicalRequired && !pd.physicalReceivedOn ? 'block' : 'none'; }
         np();
         $('bPhysGot').addEventListener('click', async function () { var d = new Date(), ds = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); try { await pr.update({ physicalReceivedOn: ds, physicalReceivedAt: vyro.stamp() }); pd.physicalReceivedOn = ds; np(); } catch (e) { say(vyro.friendly(e), 'err'); } });
       } catch (e) { /* not shared or no access */ }
