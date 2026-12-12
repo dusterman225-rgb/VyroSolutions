@@ -29,6 +29,8 @@
   function groupOf(t) { for (var i = 0; i < SHARED.length; i++) if (SHARED[i].indexOf(t) > -1) return i; return -1; }
   // True when two service names are the same service (same name, or in the same group above). "Other" never matches.
   function sameTrade(a, b) { if (!a || !b || a === 'Other' || b === 'Other') return false; if (a === b) return true; var g = groupOf(a); return g > -1 && g === groupOf(b); }
+  // Requests from the public homepage form expire after 14 days (nobody closes them).
+  function publicStale(l) { if (!l || l.source !== 'public') return false; var t = l.createdAt && l.createdAt.toMillis ? l.createdAt.toMillis() : 0; return !!t && Date.now() - t > 14 * 86400000; }
   function hasTrade(list, t) { for (var i = 0; i < (list || []).length; i++) if (sameTrade(list[i], t)) return true; return false; }
   // Is a request (trade, target app) meant for a business of this app? Same app, or a shared service this app offers.
   function leadFitsProduct(trade, target, product) { if ((target || 'contractor') === product) return true; if (!trade || trade === 'Other') return false; return hasTrade(CATS[product] || [], trade); }
@@ -101,7 +103,7 @@
   // Saves Firebase reads: a business seen alive is remembered for 12 hours, and repeat searches reuse their answer for 5 minutes.
   var ALIVE_TTL = 0, SEARCH_TTL = 0, memSearch = {};   // caching is switched off (0): every check reads Firebase
   function aliveMap() { try { return JSON.parse(localStorage.getItem('vq_alive') || '{}') || {}; } catch (e) { return {}; } }
-  function aliveCached(id) { var t = aliveMap()[id]; return !!t && Date.now() - t < ALIVE_TTL; }
+  function aliveCached(id) { if (id === 'public') return true; var t = aliveMap()[id]; return !!t && Date.now() - t < ALIVE_TTL; }
   function aliveNote(id) { return; try { var m = aliveMap(), now = Date.now(), ks = Object.keys(m); if (ks.length > 300) ks.forEach(function (k) { if (now - m[k] > ALIVE_TTL) delete m[k]; }); m[id] = now; localStorage.setItem('vq_alive', JSON.stringify(m)); } catch (e) { /* optional */ } }
   function findProviders(db, lat, lng, radius, cat, product) {
     product = product || 'contractor';
@@ -184,5 +186,5 @@
       }).catch(function () { /* alerts are optional */ });
     } catch (e) { return Promise.resolve(); }
   }
-  window.VQCommunity = { TRADES: TRADES, CATS: CATS, NAMES: NAMES, NOUNS: NOUNS, NEED: NEED, ORDER: ORDER, stats: stats, MAX_MILES: MAX_MILES, r2: r2, cellOf: cellOf, miles: miles, cellsAround: cellsAround, geocode: geocode, here: here, ago: ago, phoneHref: phoneHref, findProviders: findProviders, aliveCached: aliveCached, aliveNote: aliveNote, sameTrade: sameTrade, hasTrade: hasTrade, leadFitsProduct: leadFitsProduct, productsFor: productsFor, badge: badge, trust: trust, trustFor: trustFor, canPost: canPost, notePost: notePost, report: report, openThread: openThread, notify: notify, findContractors: function (db, a, b, c, d) { return findProviders(db, a, b, c, d, 'contractor'); } };
+  window.VQCommunity = { publicStale: publicStale, TRADES: TRADES, CATS: CATS, NAMES: NAMES, NOUNS: NOUNS, NEED: NEED, ORDER: ORDER, stats: stats, MAX_MILES: MAX_MILES, r2: r2, cellOf: cellOf, miles: miles, cellsAround: cellsAround, geocode: geocode, here: here, ago: ago, phoneHref: phoneHref, findProviders: findProviders, aliveCached: aliveCached, aliveNote: aliveNote, sameTrade: sameTrade, hasTrade: hasTrade, leadFitsProduct: leadFitsProduct, productsFor: productsFor, badge: badge, trust: trust, trustFor: trustFor, canPost: canPost, notePost: notePost, report: report, openThread: openThread, notify: notify, findContractors: function (db, a, b, c, d) { return findProviders(db, a, b, c, d, 'contractor'); } };
 })();
