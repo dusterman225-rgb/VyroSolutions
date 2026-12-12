@@ -7,7 +7,7 @@
     // The Firebase project that signs people in (used to check who is asking).
     "FIREBASE_PROJECT_ID": "vyrocontractor",
     // Websites allowed to talk to this worker (several are separated by commas).
-    "ALLOWED_ORIGIN": "https://vyrosolutions.dusterman225.workers.dev,https://vyqil.com"
+    "ALLOWED_ORIGIN": "https://vyrosolutions.dusterman225.workers.dev,https://vyqil.com,https://www.vyqil.com"
   },
   "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }]
