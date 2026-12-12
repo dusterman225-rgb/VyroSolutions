@@ -27,9 +27,10 @@ function systemFor(page, app) {
   return RULES + '\n' + COMMON + '\n' + (APPS[key] || APPS.contractor) + '\nKeep every answer under about 150 words. Use at most 6 short steps. Always finish your last sentence. If the question is about a feature this text does not mention, say you are not sure and suggest the Send feedback form in the menu or contacting the business.';
 }
 
+function origins(env) { return String(env.ALLOWED_ORIGIN || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
 function cors(env, origin) {
   return {
-    'Access-Control-Allow-Origin': origin === env.ALLOWED_ORIGIN ? origin : env.ALLOWED_ORIGIN,
+    'Access-Control-Allow-Origin': origins(env).indexOf(origin) >= 0 ? origin : (origins(env)[0] || ''),
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Vary': 'Origin'
@@ -44,7 +45,7 @@ export default {
     const origin = req.headers.get('Origin') || '';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env, origin) });
     if (req.method !== 'POST') return json(env, origin, { error: 'POST only', detail: 'The helper is running. Open your site and use the chat.' }, 405);
-    if (origin !== env.ALLOWED_ORIGIN) return json(env, origin, { error: 'Not allowed', detail: 'origin-not-allowed (ALLOWED_ORIGIN in wrangler.jsonc must equal your site address exactly; this request came from ' + origin + ')' }, 403);
+    if (origins(env).indexOf(origin) < 0) return json(env, origin, { error: 'Not allowed', detail: 'origin-not-allowed (ALLOWED_ORIGIN in wrangler.jsonc must equal your site address exactly; this request came from ' + origin + ')' }, 403);
 
     let body;
     try { body = await req.json(); } catch (e) { return json(env, origin, { error: 'Bad request' }, 400); }
