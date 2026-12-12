@@ -87,7 +87,7 @@ button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px
       function draw() {
         sh.textContent = ''; sh.appendChild(el('h2', '', x.title || 'Document'));
         var pre = el('div', 'mute', x.body || ''); pre.style.cssText = 'white-space:pre-wrap;max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0'; sh.appendChild(pre);
-        if (x.physicalRequired) { var pn = el('div'); pn.innerHTML = VQPhys.customerHTML(x); sh.appendChild(pn); }
+        if (x.physicalRequired) { var pn = el('div'); pn.innerHTML = VQPhys.customerHTML(x); sh.appendChild(pn); VQPhys.wire(pn, x, ref, function (m) { return db.collection('tenantMsgs').add({ portalId: pid, bizId: p.bizId, tenantEmail: String(p.tenantEmail || '').toLowerCase(), tenantUid: auth.currentUser.uid, from: 'tenant', body: m.slice(0, 1000), status: 'new', createdAt: firebase.firestore.FieldValue.serverTimestamp() }).then(function (r2) { notifyMsg(r2.id); }); }); }
         var cb = el('button', 'ghost', 'Close'); cb.type = 'button'; cb.onclick = close;
         if (x.sig) {
           sh.appendChild(el('div', 'ok', 'Signed by ' + x.sig.name + (x.signedAt && x.signedAt.toDate ? ' on ' + x.signedAt.toDate().toLocaleString() : '') + '.'));
@@ -184,7 +184,7 @@ button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px
       if (s.empty) { $('portals').appendChild(el('div', 'card', 'No tenant portal is set up for this email yet. Ask your landlord to invite you.')); return; }
       // A portal only shows while its business still exists. "alive/<business>" can be read only until the business is deleted.
       var docs = s.docs, shown = 0;
-      Promise.all(docs.map(function (d) { return db.collection('alive').doc(d.data().bizId).get().then(function () { return true; }, function (e) { return !(e && e.code === 'permission-denied'); }); })).then(function (oks) {
+      Promise.all(docs.map(function (d) { var bz = d.data().bizId; try { var t0 = (JSON.parse(localStorage.getItem('vq_alive') || '{}') || {})[bz]; if (t0 && Date.now() - t0 < 43200000) return true; } catch (e0) { /* optional */ } return db.collection('alive').doc(bz).get().then(function () { try { var m0 = JSON.parse(localStorage.getItem('vq_alive') || '{}') || {}; m0[bz] = Date.now(); localStorage.setItem('vq_alive', JSON.stringify(m0)); } catch (e1) { /* optional */ } return true; }, function (e) { return !(e && e.code === 'permission-denied'); }); })).then(function (oks) {
         docs.forEach(function (d, i) { if (oks[i]) { shown++; drawPortal(d.data(), d.id); } });
         if (!shown) $('portals').appendChild(el('div', 'card', 'This landlord is no longer using Vyqil, so this portal has been closed.'));
       });

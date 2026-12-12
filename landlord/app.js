@@ -193,8 +193,18 @@ window.VQ_APP = {
       '13. Other terms. [ANYTHING ELSE YOU AGREE ON].', '',
       'By signing electronically, Landlord and Tenant agree to this lease and to use electronic records and signatures.'].join('\n');
   }
+  // Puts the tenant in the tenant portal automatically (when they have an email) so leases and invoices can go straight there.
+  function withPortal(t, again, fallbackMsg) {
+    var em = String(t.email || '').trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { Q.toast('Add ' + (t.name || 'the tenant') + '\'s email first so the lease can go to their portal.'); return; }
+    Q.toast('Setting up ' + (t.name || 'the tenant') + '\'s portal...');
+    quietInvite(t).then(function (res) {
+      if (res && res.ok) { Q.toast('Portal ready. ' + (res.mailError ? 'The invite email could not be sent, so share their link.' : 'They were emailed a link to set their password.')); again(); }
+      else Q.toast((res && res.error) || fallbackMsg);
+    }, function (e) { Q.toast(Q.friendly(e)); });
+  }
   function leaseModal(t) {
-    if (!t.portalId) { Q.toast('Invite ' + (t.name || 'the tenant') + ' to the tenant portal first, so they can sign it there.'); return; }
+    if (!t.portalId) { withPortal(t, function () { leaseModal(t); }, 'Could not set up the tenant portal.'); return; }
     var U2 = Q.u, el = U2.el, ref = Q.db.collection('tenantPortals').doc(t.portalId).collection('leases').doc('current');
     Q.modal(function (s, close) {
       s.appendChild(el('h3', '', 'Lease agreement'));
@@ -221,7 +231,7 @@ window.VQ_APP = {
       ref.get().then(function (d) {
         if (!d.exists) return; var x = d.data(); ta.value = x.body || ta.value;
         PU.ui = VQPhys.ui(pbx, { physicalRequired: !!x.physicalRequired, physicalMethods: x.physicalMethods || [] });
-        NS = { esigned: !!x.sig, esignedBy: x.sig && x.sig.name, esignedAt: x.signedAt && x.signedAt.toDate ? x.signedAt.toDate().toLocaleDateString() : '', physical: !!x.physicalReceivedOn, physicalAt: x.physicalReceivedOn, required: !!x.physicalRequired }; paintN();
+        NS = { esigned: !!x.sig, esignedBy: x.sig && x.sig.name, esignedAt: x.signedAt && x.signedAt.toDate ? x.signedAt.toDate().toLocaleDateString() : '', physical: !!x.physicalReceivedOn, physicalAt: x.physicalReceivedOn, submittedAt: VQPhys.when(x.physicalSubmittedAt), required: !!x.physicalRequired }; paintN();
         if (x.physicalRequired && !x.physicalReceivedOn) mk.style.display = 'inline-block';
         if (x.sig) {
           ref._signed = true; hashTxt(x.body || '').then(function (h) {
@@ -433,7 +443,7 @@ window.VQ_APP = {
     var LL = window.VQ_LL = window.VQ_LL || {}; LL.leaseSending = r.id; setTimeout(function () { if (LL.leaseSending === r.id) LL.leaseSending = null; }, 2000);
     var t = r.tenant ? Q.get(r.tenant) : null;
     if (!t) { Q.toast('Choose the tenant on this lease first.'); return; }
-    if (!t.portalId) { Q.toast('Invite ' + (t.name || 'the tenant') + ' to the tenant portal first: open the tenant, then Tenant portal, then Invite.'); return; }
+    if (!t.portalId) { withPortal(t, function () { sendLease(r); }, 'Could not set up the tenant portal.'); return; }
     LL.portal.sendDoc(t, 'lease_' + r.id, 'Lease agreement', leaseText(r), { noEsign: !!r.noEsign, physicalRequired: !!r.physReq, physicalMethods: [r.physEmail ? 'email' : '', r.physMail ? 'mail' : '', r.physHand ? 'hand' : ''].filter(Boolean) }).then(function () {
       var up = r.status === 'Signed' ? {} : { status: 'Sent', updatedAt: Q.FV.serverTimestamp() }; var done = Object.keys(up).length ? Q.recs().doc(r.id).update(up).catch(function () { /* optional */ }) : Promise.resolve();
       return done.then(function () { Q.toast('Lease sent to ' + (t.name || 'the tenant') + '\'s portal.'); LL.portal.after(t, 'your lease to sign'); });
@@ -984,7 +994,7 @@ window.VQ_APP = {
   LL.sendInvoiceById = function (id) { var r = Q.get(id); if (r) sendInvoice(r); };
   function sendInvoice(r) {
     LL.invSending = r.id; setTimeout(function () { if (LL.invSending === r.id) LL.invSending = null; }, 2000);
-    var t = tenantOf(r); if (!t) { Q.toast('Choose who to bill first.'); return; } if (!t.portalId) { Q.toast('Invite ' + (t.name || 'the tenant') + ' to the tenant portal first (open the tenant, then Tenant portal).'); return; }
+    var t = tenantOf(r); if (!t) { Q.toast('Choose who to bill first.'); return; } if (!t.portalId) { withPortal(t, function () { sendInvoice(r); }, 'Could not set up the tenant portal.'); return; }
     var txt = 'INVOICE ' + (r.number || '') + '\n' + (r.description || '') + '\nAmount due: ' + Q.u.money(r.amount) + (r.due ? '\nDue: ' + Q.u.fmtDate(r.due) : '') + (r.notes ? '\n' + r.notes : '');
     var go = function () {
       // The invoice also goes into the portal as a document the tenant can open, print and e-sign.
