@@ -122,7 +122,7 @@ function cellsAround(lat, lng, radius) {
   return out.slice(0, 30);
 }
 // Services that more than one kind of business offers (same list as shared/community.js).
-const SHARED = [['Landscaping', 'Lawn care', 'Tree trimming'], ['House cleaning', 'Move-out and turnover cleaning', 'Carpet cleaning'], ['Pest control'], ['Handyman / general repair', 'Junk removal']];
+const SHARED = [['Landscaping', 'Lawn care', 'Tree trimming'], ['House cleaning', 'Move-out and turnover cleaning', 'Carpet cleaning'], ['Pest control'], ['Junk removal']];
 function sameTrade(a, b) { if (!a || !b || a === 'Other' || b === 'Other') return false; if (a === b) return true; return SHARED.some(function (g) { return g.indexOf(a) > -1 && g.indexOf(b) > -1; }); }
 function hasTrade(list, t) { return (list || []).some(function (x) { return sameTrade(x, t); }); }
 const CONTRACTOR_TRADES = ['Plumbing', 'Electrical', 'HVAC (heating and cooling)', 'Roofing', 'Painting', 'Flooring', 'Carpentry', 'Appliance repair', 'Handyman / general repair', 'Locksmith', 'Windows and doors'];
