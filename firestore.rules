@@ -882,6 +882,24 @@ service cloud.firestore {
         && request.resource.data.phone is string && request.resource.data.phone.size() <= 30;
       allow delete: if signedIn() && (isOwnerLevel(b) || isAdmin());
     }
+    // One request per phone number per week from the public homepage form. The document is named after the 10 digit phone number.
+    // `ids` lists the (up to 8) requests created in the same save, so one phone number can never create more than 8 requests a week.
+    match /publicLeadPhones/{k} {
+      allow read: if false;
+      allow create: if signedIn() && isAnon() && k.matches('^[0-9]{10}$')
+        && request.resource.data.keys().hasOnly(['at', 'ids'])
+        && request.resource.data.at == request.time
+        && request.resource.data.ids is list && request.resource.data.ids.size() >= 1 && request.resource.data.ids.size() <= 8
+        && existsAfter(/databases/$(database)/documents/communityLeads/$(request.resource.data.ids[0]));
+      allow update: if signedIn() && isAnon() && k.matches('^[0-9]{10}$')
+        && request.resource.data.keys().hasOnly(['at', 'ids'])
+        && resource.data.at < request.time - duration.value(7, 'd')
+        && request.resource.data.at == request.time
+        && request.resource.data.ids is list && request.resource.data.ids.size() >= 1 && request.resource.data.ids.size() <= 8
+        && existsAfter(/databases/$(database)/documents/communityLeads/$(request.resource.data.ids[0]));
+      allow delete: if false;
+    }
+
     match /communityLeads/{l} {
       allow read: if isBizUser() || isAdmin();
       allow create: if signedIn() && !isAnon() && isOwnerLevel(request.resource.data.fromBiz)
@@ -905,6 +923,29 @@ service cloud.firestore {
         && request.resource.data.toName is string && request.resource.data.toName.size() <= 80
         && request.resource.data.phone is string && request.resource.data.phone.size() <= 30
         && request.resource.data.recId is string && request.resource.data.recId.size() <= 64;
+      // A request from the public homepage form: no Vyqil account, one phone number can send once a week (see publicLeadPhones above).
+      allow create: if signedIn() && isAnon()
+        && request.resource.data.keys().hasOnly(['fromBiz', 'fromUid', 'fromProduct', 'target', 'fromName', 'trade', 'title', 'details', 'urgent', 'city', 'lat', 'lng', 'cell', 'to', 'toName', 'radius', 'status', 'phone', 'email', 'recId', 'createdAt', 'source', 'phoneKey'])
+        && request.resource.data.source == 'public' && request.resource.data.fromBiz == 'public'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.fromUid == request.auth.uid && request.resource.data.status == 'open'
+        && request.resource.data.fromProduct == request.resource.data.target
+        && request.resource.data.target in ['contractor', 'services', 'landlord', 'realtor', 'salon', 'auto', 'photo', 'lessons', 'events', 'caters']
+        && request.resource.data.to == '' && request.resource.data.toName == '' && request.resource.data.recId == '' && request.resource.data.urgent == false
+        && request.resource.data.radius == 100
+        && request.resource.data.fromName is string && request.resource.data.fromName.size() >= 2 && request.resource.data.fromName.size() <= 60
+        && request.resource.data.trade is string && request.resource.data.trade.size() >= 2 && request.resource.data.trade.size() <= 40
+        && request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 100
+        && request.resource.data.details is string && request.resource.data.details.size() >= 5 && request.resource.data.details.size() <= 150
+        && request.resource.data.city is string && request.resource.data.city.size() <= 60
+        && request.resource.data.lat is number && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
+        && request.resource.data.lng is number && request.resource.data.lng >= -180 && request.resource.data.lng <= 180
+        && request.resource.data.cell is string && request.resource.data.cell.size() <= 12
+        && request.resource.data.email is string && request.resource.data.email.size() <= 80 && request.resource.data.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
+        && request.resource.data.phoneKey is string && request.resource.data.phoneKey.matches('^[0-9]{10}$')
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 30 && request.resource.data.phone.replace('[^0-9]', '') == request.resource.data.phoneKey
+        && l in getAfter(/databases/$(database)/documents/publicLeadPhones/$(request.resource.data.phoneKey)).data.ids
+        && getAfter(/databases/$(database)/documents/publicLeadPhones/$(request.resource.data.phoneKey)).data.at == request.time;
       allow update: if signedIn() && isOwnerLevel(resource.data.fromBiz)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'chosen', 'chosenName', 'closedAt', 'rating'])
         && request.resource.data.status in ['open', 'closed', 'assigned', 'done']

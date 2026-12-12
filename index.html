@@ -52,13 +52,24 @@
   h3.sub{margin:22px 0 8px;font-size:1.02rem}
   .badge-new{flex:0 0 auto;font-size:.72rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#05070A;background:var(--blue);border-radius:999px;padding:3px 10px;white-space:nowrap}
   .open-btn{display:inline-block;margin-top:10px;text-decoration:none;min-height:40px;line-height:40px;padding:0 18px}
+  .fv{display:grid;gap:10px;margin-top:12px}
+  .fv label{display:block;font-size:.85rem;color:var(--dim);margin-bottom:3px}
+  .fv input,.fv textarea{width:100%;box-sizing:border-box;background:#05070A;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;font:inherit}
+  .fv .two{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:560px){.fv .two{grid-template-columns:1fr 1fr}}
+  .svcs{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:560px){.svcs{grid-template-columns:1fr 1fr}}
+  .svcs fieldset{border:1px solid var(--line);border-radius:12px;padding:8px 12px 10px;margin:0;min-width:0}
+  .svcs legend{font-size:.82rem;font-weight:700;color:var(--blue);padding:0 6px}
+  .svcs label{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:.9rem;color:var(--text)}
+  .svcs input{width:auto;margin:0}
+  #fvMsg{font-size:.92rem;min-height:1.2em}
+  #fvMsg.err{color:#ff8a80}#fvMsg.ok{color:#7be0a8}
   footer{border-top:1px solid var(--line);padding:18px 0;color:var(--dim);font-size:.85rem;text-align:center}
   footer a{color:var(--dim)}
 </style>
 </head><body><div class="wrap">
 
 <div class="nav"><a class="brand" href="/"><img src="icons/icon-192.png" alt="VyqilSolutions" style="height:38px;width:38px;border-radius:9px;display:block"></a>
-  <span><a class="btn ghost" id="navIn" href="login.html">Log in</a></span></div>
+  <span><a class="btn" id="navIn" href="dashboard.html?go=1">Open Dashboard</a></span></div>
 
 <div class="hero">
   <img src="images/vyqil-solutions.png" alt="VyqilSolutions - One Vision. Endless Possibilities." style="width:min(92vw,460px);height:auto;display:block;margin:0 auto 14px">
@@ -69,9 +80,7 @@
     <a class="btn" href="#apps" id="ctaBiz">Business sign up</a>
     <a class="btn ghost" href="login.html" id="ctaIn">Log in</a>
   </div>
-  <div class="cta" style="margin-top:12px"><a class="btn ghost" href="dashboard.html" id="useVqComm">Use VyqilCommunity</a></div>
   <div class="note" style="margin-top:10px">Free while we launch. No card needed.</div>
-  <a href="https://drive.google.com/file/d/1qkNqUiOhitokRD1pupm-mup-Imsfcr4T/view?usp=drivesdk" target="_blank" rel="noopener" aria-label="Download Vyqil" style="display:block;margin:18px auto 0;width:min(86vw,340px)"><img src="images/download-vyqil.webp" alt="Download Vyqil" width="760" height="360" style="width:100%;height:auto;display:block;border-radius:18px"></a>
 </div>
 
 <section id="vqpay" class="pcard" style="margin:26px 0">
@@ -89,6 +98,22 @@
     <summary><span><b>More apps</b><small id="moreCount"></small></span><i aria-hidden="true"></i></summary>
     <div class="ddbody" id="moreList"></div>
   </details>
+</section>
+
+<section id="findvyqil">
+  <h2>Find a Vyqil</h2>
+  <p class="lead">Need a contractor, a cleaner, a place to rent or another local service? Tell us what you need and tick every service that applies. Your request goes to Vyqil businesses near you, and they contact you directly.</p>
+  <form class="fv" id="fvForm" novalidate>
+    <div class="two"><div><label for="fvName">Name</label><input id="fvName" maxlength="60" autocomplete="name" required></div>
+    <div><label for="fvEmail">Email</label><input id="fvEmail" type="email" maxlength="80" autocomplete="email" required></div></div>
+    <div class="two"><div><label for="fvPhone">Phone number</label><input id="fvPhone" type="tel" maxlength="20" autocomplete="tel" placeholder="(555) 123-4567" required></div>
+    <div><label for="fvZip">ZIP code</label><input id="fvZip" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="5 digits" required></div></div>
+    <div><label for="fvDesc">What do you need? <span id="fvCount">0/150</span></label><textarea id="fvDesc" rows="3" maxlength="150" required></textarea></div>
+    <div><label>Services you need (tick all that apply, up to 8)</label><div class="svcs" id="fvSvcs"></div></div>
+    <div class="soon-note">Your name, phone, email and request are shared with Vyqil businesses near you that offer the services you tick, and they contact you. We keep your phone number to allow one request per number each week. Please do not include card numbers, passwords or other sensitive details. See our <a href="privacy.html">privacy notice</a>.</div>
+    <div id="fvMsg" role="status"></div>
+    <button class="btn" type="submit" id="fvGo">Send my request</button>
+  </form>
 </section>
 
 <section id="about">
@@ -150,6 +175,7 @@
 </div>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
 <script src="shared/firebase-config.js"></script>
 <script src="js/net-config.js"></script>
 <script src="shared/community.js"></script>
@@ -254,14 +280,73 @@
     if (window.firebase && window.VYRO_FIREBASE_CONFIG) {
       var app = firebase.apps.length ? firebase.app() : firebase.initializeApp(window.VYRO_FIREBASE_CONFIG);
       firebase.auth().onAuthStateChanged(function (u) {
-        if (!u) return;
-        ['ctaUp', 'ctaUp2'].forEach(function (i) { var el = $(i); if (el) { el.textContent = 'Open your dashboard'; el.href = 'dashboard.html?go=1'; } });
+        if (!u || u.isAnonymous) return;
+        ['ctaUp', 'ctaUp2'].forEach(function (i) { var el = $(i); if (el) el.style.display = 'none'; });
         ['ctaBiz', 'ctaBiz2'].forEach(function (i) { var el = $(i); if (el) el.style.display = 'none'; });
         ['ctaIn', 'ctaIn2'].forEach(function (i) { var el = $(i); if (el) el.style.display = 'none'; });
-        $('navIn').textContent = 'Dashboard'; $('navIn').href = 'dashboard.html?go=1';
+        
       });
     }
   } catch (e) { /* the buttons still work without it */ }
+})();
+</script>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); }, V = window.VQCommunity, form = $('fvForm');
+  if (!form) return;
+  if (!V || !window.firebase || !window.VYRO_FIREBASE_CONFIG) { $('findvyqil').style.display = 'none'; return; }
+  var box = $('fvSvcs');
+  V.ORDER.forEach(function (p) {
+    var cats = (V.CATS[p] || []).filter(function (x) { return x !== 'Other'; }); if (!cats.length) return;
+    var fs = document.createElement('fieldset'), lg = document.createElement('legend'); lg.textContent = V.NEED[p] || V.NAMES[p]; fs.appendChild(lg);
+    cats.forEach(function (c) { var l = document.createElement('label'), i = document.createElement('input'); i.type = 'checkbox'; i.value = p + '|' + c; l.appendChild(i); l.appendChild(document.createTextNode(c)); fs.appendChild(l); });
+    box.appendChild(fs);
+  });
+  $('fvDesc').addEventListener('input', function () { $('fvCount').textContent = $('fvDesc').value.length + '/150'; });
+  function msg(t, k) { var m = $('fvMsg'); m.textContent = t; m.className = k || ''; }
+  var pubApp = null;
+  function pub() {
+    if (!pubApp) { try { pubApp = firebase.app('public'); } catch (e) { pubApp = firebase.initializeApp(window.VYRO_FIREBASE_CONFIG, 'public'); } }
+    var a = pubApp.auth();
+    // In memory only, so a visitor is never left "signed in" to the Vyqil apps.
+    return a.setPersistence(firebase.auth.Auth.Persistence.NONE).then(function () { return a.signInAnonymously(); }).then(function (c) { return { app: pubApp, uid: c.user.uid }; });
+  }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault(); msg('');
+    var name = $('fvName').value.trim(), email = $('fvEmail').value.trim(), zip = $('fvZip').value.trim(), desc = $('fvDesc').value.trim();
+    var digits = $('fvPhone').value.replace(/\D/g, ''); if (digits.length === 11 && digits[0] === '1') digits = digits.slice(1);
+    var picked = [].slice.call(box.querySelectorAll('input:checked')).map(function (i) { return i.value.split('|'); });
+    var seen = []; picked = picked.filter(function (x) { for (var k = 0; k < seen.length; k++) if (V.sameTrade ? V.sameTrade(seen[k], x[1]) : seen[k] === x[1]) return false; seen.push(x[1]); return true; });
+    if (name.length < 2 || !email || !digits || !zip || !desc) { msg('Please fill in every field.', 'err'); return; }
+    if (!/^[^@ ]+@[^@ ]+\.[^@ ]+$/.test(email)) { msg('That email address does not look right.', 'err'); return; }
+    if (digits.length !== 10) { msg('Enter a 10 digit US phone number.', 'err'); return; }
+    if (!/^\d{5}$/.test(zip)) { msg('Enter a 5 digit ZIP code.', 'err'); return; }
+    if (desc.length < 5) { msg('Please describe what you need.', 'err'); return; }
+    if (!picked.length) { msg('Tick at least one service.', 'err'); return; }
+    if (picked.length > 8) { msg('Please choose up to 8 services.', 'err'); return; }
+    var go = $('fvGo'); go.disabled = true; msg('Sending...');
+    var phone = '(' + digits.slice(0, 3) + ') ' + digits.slice(3, 6) + '-' + digits.slice(6);
+    V.geocode(zip).then(function (place) {
+      return pub().then(function (s) {
+        var db = s.app.firestore(), FV = firebase.firestore.FieldValue, batch = db.batch(), refs = picked.map(function () { return db.collection('communityLeads').doc(); });
+        var lat = V.r2(place.lat), lng = V.r2(place.lng);
+        picked.forEach(function (x, i) {
+          batch.set(refs[i], { fromBiz: 'public', fromUid: s.uid, fromProduct: x[0], target: x[0], fromName: name.slice(0, 60), trade: x[1], title: (x[1] + ' request').slice(0, 100), details: desc.slice(0, 150), urgent: false,
+            city: String(place.city || '').slice(0, 60), lat: lat, lng: lng, cell: V.cellOf(lat, lng), to: '', toName: '', radius: 100, status: 'open', phone: phone, email: email.slice(0, 80), recId: '', createdAt: FV.serverTimestamp(), source: 'public', phoneKey: digits });
+        });
+        batch.set(db.collection('publicLeadPhones').doc(digits), { at: FV.serverTimestamp(), ids: refs.map(function (r) { return r.id; }) });
+        return batch.commit().then(function () { try { pubApp.auth().signOut(); } catch (e1) { /* ignore */ } });
+      });
+    }).then(function () {
+      form.reset(); $('fvCount').textContent = '0/150'; go.disabled = false;
+      msg('Sent. Vyqil businesses near you will contact you by phone or email.', 'ok');
+    }, function (err) {
+      go.disabled = false; var c = err && err.code || '';
+      if (c === 'permission-denied') msg('This phone number has already sent a request in the last 7 days. You can send another one next week.', 'err');
+      else if (c === 'auth/operation-not-allowed' || c === 'auth/admin-restricted-operation') msg('This form is not available right now. Please try again later.', 'err');
+      else msg((err && err.message && !/firebase|firestore/i.test(err.message)) ? err.message : 'Sorry, that did not send. Please check your connection and try again.', 'err');
+    });
+  });
 })();
 </script>
 <script>(function(){function op(){var d=document.getElementById('ddBiz');if(d)d.open=true;}['ctaBiz','ctaBiz2'].forEach(function(i){var a=document.getElementById(i);if(a)a.addEventListener('click',op);});if(location.hash==='#apps')op();})();</script>

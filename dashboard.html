@@ -86,7 +86,7 @@ async function loadNotices(){
       var d=await db.collection('directory').doc(w.id).get(); if(!d.exists) return; var x=d.data(); if(!x.listed||x.lat==null) return;
       var seen=+lsGet('vq_leads_seen_'+w.id)||0, rad=x.radius||100;
       var q=await db.collection('communityLeads').where('cell','in',V.cellsAround(x.lat,x.lng,rad)).where('status','==','open').get(), n=0, cand=[];
-      q.docs.forEach(function(k){ var l=k.data(); if((l.target||'contractor')!==x.product||l.fromBiz===w.id) return; if(l.to&&l.to!==w.id) return; if(V.miles(x.lat,x.lng,l.lat,l.lng)>Math.min(rad,l.radius||100)) return;
+      q.docs.forEach(function(k){ var l=k.data(); if((l.target||'contractor')!==x.product||l.fromBiz===w.id||V.publicStale(l)) return; if(l.to&&l.to!==w.id) return; if(V.miles(x.lat,x.lng,l.lat,l.lng)>Math.min(rad,l.radius||100)) return;
         if(!l.to&&(x.trades||[]).length&&l.trade!=='Other'&&x.trades.indexOf(l.trade)<0) return; var t=l.createdAt&&l.createdAt.toMillis?l.createdAt.toMillis():0; if(t>seen) cand.push(k.id); });
       for(var i=0;i<cand.length&&i<20;i++){ var o=await db.collection('communityLeads').doc(cand[i]).collection('offers').doc(w.id).get(); if(!o.exists) n++; }
       if(n) leads[w.id]=n;
