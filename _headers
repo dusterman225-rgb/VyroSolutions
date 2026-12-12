@@ -6,3 +6,13 @@
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Permissions-Policy: camera=(self), geolocation=(self), microphone=(self), payment=(), usb=(), bluetooth=()
   Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://cdn.jsdelivr.net https://js.stripe.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https: wss:; frame-src 'self' https://*.firebaseapp.com https://www.google.com https://js.stripe.com https://hooks.stripe.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'self'; manifest-src 'self'
+
+# VyqilPay lives at /pay. It loads scripts from unpkg.com (Solana, WalletConnect, QR reader), which the site-wide policy above does not allow,
+# so this section removes the site-wide policy for /pay/* and uses VyqilPay's own.
+/pay/*
+  ! Content-Security-Policy
+  ! Permissions-Policy
+  ! Referrer-Policy
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'; upgrade-insecure-requests
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), serial=()
+  Referrer-Policy: strict-origin-when-cross-origin
