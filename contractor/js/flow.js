@@ -112,12 +112,26 @@
     });
   }
 
+  // The job an invoice without a job should live under: the customer's most recent job that is not cancelled, else a standalone "Invoices" job.
+  async function jobForInvoice(ctx, inv, email) {
+    var cid = inv.customerId || '', jobs = [];
+    try { if (cid || email) jobs = (cid ? await vportal.findJobs(ctx, cid, email, email) : []).filter(function (d) { return d.data().status !== 'Cancelled' && !d.data().communityLead; }); } catch (e) { jobs = []; }
+    if (jobs.length) { jobs.sort(function (a, b) { var x = a.data().createdAt, y = b.data().createdAt; return (y && y.toMillis ? y.toMillis() : 0) - (x && x.toMillis ? x.toMillis() : 0); }); return jobs[0].id; }
+    var key = 'cinv_' + (cid || String(email).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40)), ref = ctx.bizRef.collection('jobs').doc(key), s = await ref.get();
+    if (!s.exists) await ref.set({ estimateId: key, estimateNumber: '', customerId: cid, customerName: inv.customerName || '', customerEmail: email, customerPhone: inv.customerPhone || '', address: inv.address || '', title: 'Invoices (not tied to a job)', contractCents: 0, depositPct: 0, status: 'Completed', startDate: '', targetEndDate: '', internalNotes: 'Created automatically to hold invoices made from the Customer page.', createdAt: vyro.stamp(), createdBy: ctx.user.uid, updatedAt: vyro.stamp() });
+    return key;
+  }
+
   // Updates the portal copy of the job and its invoices after an invoice is sent.
   async function invoiceToPortal(ctx, inv) {
     try {
       var email = String(inv.customerEmail || '').trim(), jid = inv.estimateId;
-      if (!email || !jid) return { ok: false, reason: !email ? 'no-email' : 'no-job' };
+      if (!email) return { ok: false, reason: 'no-email' };
       if (!(await loadPortalJs())) return { ok: false, reason: 'no-portal-code' };
+      if (!jid) {   // an invoice made from the Customer page has no job: attach it to this customer's job, or make a small "Invoices" job
+        jid = await jobForInvoice(ctx, inv, email); if (!jid) return { ok: false, reason: 'no-job' };
+        inv.estimateId = jid; try { if (inv.id) await ctx.bizRef.collection('invoices').doc(inv.id).update({ estimateId: jid }); } catch (ue) { /* optional */ }
+      }
       var js = await ctx.bizRef.collection('jobs').doc(jid).get();
       if (!js.exists) return { ok: false, reason: 'no-job' };
       if (js.data().communityLead) return { ok: false, reason: 'community' };

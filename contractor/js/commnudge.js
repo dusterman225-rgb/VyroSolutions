@@ -54,9 +54,21 @@
         });
         redHost.insertBefore(wrap, redRef);
       }, function () { /* optional */ });
+      // A business you chose replied with an estimate: show it on the dashboard until the Community page marks it seen.
+      db.collection('communityLeads').where('fromBiz', '==', ctx.bizId).where('status', '==', 'assigned').get().then(function (s) {
+        var m = lj('vq_est_seen_' + ctx.bizId) || {}, got = 0, left = s.docs.length, first = '';
+        s.docs.forEach(function (d) { var l = d.data(); if (!l.chosen) { left--; return; }
+          d.ref.collection('offers').doc(l.chosen).collection('msgs').where('kind', '==', 'estimate').get().then(function (ms) {
+            ms.docs.forEach(function (e) { if (!m[e.id]) { got++; if (!first) first = l.title || 'your request'; } });
+          }, function () { /* optional */ }).then(function () {
+            if (--left || !got) return;
+            var w = document.createElement('div'); w.appendChild(noteEl('red', String(got), got === 1 ? 'New estimate' : 'New estimates', 'A business you chose sent an estimate for ' + first + '. Tap to see it.')); redHost.insertBefore(w, redRef);
+          });
+        });
+      }, function () { /* optional */ });
       db.collection('communityLeads').where('fromBiz', '==', ctx.bizId).where('status', '==', 'open').get().then(function (s) {
         var n = 0, pend = s.docs.length, counts = {}; if (!pend) return;
-        s.docs.forEach(function (d) { db.collection('communityLeads').doc(d.id).collection('offers').get().then(function (o) { var seen = 0; try { seen = +JSON.parse(localStorage.getItem('vq_rep_seen_' + d.id) || '0') || 0; } catch (e) { /* optional */ } var cnt = o.size != null ? o.size : o.docs.length; counts[d.id] = cnt; if (cnt > seen) n += cnt - seen; if (--pend === 0 && n) { var red = noteEl('red', String(n), 'New ' + (n === 1 ? 'reply' : 'replies'), (n === 1 ? 'A business replied' : n + ' businesses replied') + ' to your requests'); red.onclick = function (ev) { ev.preventDefault(); red.remove(); s.docs.forEach(function (q) { try { localStorage.setItem('vq_rep_seen_' + q.id, JSON.stringify(counts[q.id] || 0)); } catch (e) { /* optional */ } }); location.href = 'community.html'; }; redHost.insertBefore(red, redRef); } }, function () { pend--; }); });
+        s.docs.forEach(function (d) { var rc = null; try { rc = JSON.parse(sessionStorage.getItem('vq_rc_' + d.id) || 'null'); } catch (e0) { rc = null; } var offP = rc && Date.now() - rc.t < 120000 ? Promise.resolve({ size: rc.n, docs: [] }) : db.collection('communityLeads').doc(d.id).collection('offers').get().then(function (o2) { try { sessionStorage.setItem('vq_rc_' + d.id, JSON.stringify({ t: Date.now(), n: o2.size != null ? o2.size : o2.docs.length })); } catch (e1) { /* optional */ } return o2; }); offP.then(function (o) { var seen = 0; try { seen = +JSON.parse(localStorage.getItem('vq_rep_seen_' + d.id) || '0') || 0; } catch (e) { /* optional */ } var cnt = o.size != null ? o.size : o.docs.length; counts[d.id] = cnt; if (cnt > seen) n += cnt - seen; if (--pend === 0 && n) { var red = noteEl('red', String(n), 'New ' + (n === 1 ? 'reply' : 'replies'), (n === 1 ? 'A business replied' : n + ' businesses replied') + ' to your requests'); red.onclick = function (ev) { ev.preventDefault(); red.remove(); s.docs.forEach(function (q) { try { localStorage.setItem('vq_rep_seen_' + q.id, JSON.stringify(counts[q.id] || 0)); } catch (e) { /* optional */ } }); location.href = 'community.html'; }; redHost.insertBefore(red, redRef); } }, function () { pend--; }); });
       }, function () { /* optional */ });
     }
     function show(t, s) { h.textContent = t; p.textContent = s; card.style.display = 'block'; }
