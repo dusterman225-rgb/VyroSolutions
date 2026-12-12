@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VyqilPay API</title>
+<style>body{font:16px/1.5 system-ui,Arial,sans-serif;max-width:760px;margin:0 auto;padding:18px;background:#05080c;color:#eef3f8}@media(prefers-color-scheme:light){body{background:#fff;color:#10202f}}
+pre{background:rgba(127,127,127,.15);padding:12px;border-radius:10px;overflow:auto;font-size:.85rem}h1,h2{letter-spacing:.04em}code{background:rgba(127,127,127,.15);padding:1px 5px;border-radius:5px}</style></head><body>
+<h1>VyqilPay API</h1>
+<p>Keep your register or website exactly as it is. Add VyqilPay as one more way to pay: your system asks VyqilPay for a payment request, shows the customer the QR or link, and gets a signed message when the payment is confirmed on the Solana network. VyqilPay never holds your money. Customers pay USDC straight to your wallet. The 2% Vyqil fee comes out of the sale amount, so the customer pays exactly the amount you charge.</p>
+<h2>1. Get an API key</h2><p>Sign in at <code>merchant.html</code> → Connect → Create API key. Keep it secret. It can create and read requests. It cannot change your wallet or settings.</p>
+<h2>2. Create a payment request</h2>
+<pre>POST {MERCHANT_URL}/m/request
+Authorization: Bearer vqk_live_...
+Content-Type: application/json
+
+{ "amount": "42.50", "invoice": "ORDER-1001", "note": "Table 4", "idempotencyKey": "ORDER-1001", "expiresMin": 15 }</pre>
+<p>Response: <code>request.link</code> (show it as a QR or send it to the customer), <code>request.id</code>, <code>units</code>, <code>fee</code>, <code>net</code>. Sending the same <code>idempotencyKey</code> again returns the same request, so retries are safe. Amounts are USD from 0.50 to 100,000.00 with up to 2 decimals.</p>
+<h2>3. Check a request</h2>
+<pre>GET {MERCHANT_URL}/m/r?id=REQUEST_ID      →  status: open | confirmed | finalized | expired | cancelled | failed | mismatch
+GET {MERCHANT_URL}/m/list                (with your key)  last 100 requests
+POST {MERCHANT_URL}/m/cancel {"id": "..."}  cancel an unpaid request</pre>
+<p><code>paid</code> is true when the status reaches the level you chose in Connect (confirmed by default). Never mark an order paid because a customer says so: only <code>paid: true</code> or a verified webhook.</p>
+<h2>4. Webhooks</h2><p>Set an https address in Connect. We send <code>payment.confirmed</code> and later <code>payment.finalized</code>, retried with backoff (1 min, 5 min, 30 min, 2 h, 12 h) until you answer 2xx. Use <code>id</code> to ignore duplicates. Each call has a header <code>Vyqil-Signature: t=UNIX_TIME,v1=HEX</code> where HEX is HMAC-SHA256 of <code>t + "." + rawBody</code> with your signing secret.</p>
+<pre>// Node.js
+const crypto = require('crypto');
+function verify(rawBody, header, secret) {
+  const m = /t=(\d+),v1=([0-9a-f]{64})/.exec(header || ''); if (!m) return false;
+  if (Math.abs(Date.now() / 1000 - Number(m[1])) &gt; 300) return false;           // reject old (replayed) calls
+  const want = crypto.createHmac('sha256', secret).update(m[1] + '.' + rawBody).digest('hex');
+  return crypto.timingSafeEqual(Buffer.from(want), Buffer.from(m[2]));
+}</pre>
+<pre>{ "id": "evt_..._confirmed", "type": "payment.confirmed", "created": 1760000000,
+  "data": { "request_id": "...", "order_id": "ORDER-1001", "status": "confirmed", "gross_usdc": "42.50",
+            "vyqil_fee_usdc": "0.85", "merchant_net_usdc": "41.65", "transaction_signature": "...", "network": "solana", "asset": "USDC" } }</pre>
+<h2>Platforms</h2><p>Square, Shopify, Stripe and PayPal do not let outside payment methods appear inside their checkout without partner approval. Until then, use VyqilPay next to them: show the QR from your own page or register, and mark the order paid in that system (for example as “Other / external payment”) when you get the webhook.</p>
+</body></html>

@@ -1,0 +1,2620 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    >
+
+    <meta
+        name="theme-color"
+        content="#05070A"
+    >
+
+    <meta
+        name="apple-mobile-web-app-capable"
+        content="yes"
+    >
+
+    <meta
+        name="apple-mobile-web-app-status-bar-style"
+        content="black-translucent"
+    >
+
+    <title>VYQIL</title>
+
+    <link
+        rel="stylesheet"
+        href="css/style.css"
+    >
+
+    <link rel="stylesheet" href="css/bizpay.css">
+
+<style>
+/* Receive button: glowing blue outline */
+#receive-btn{border:2px solid #2f8bff!important;box-shadow:0 0 0 2px rgba(47,139,255,.28),0 0 16px 3px rgba(47,139,255,.65)!important}
+/* Pending request: bright */
+#home-requests-btn.has-pending{background:#1a7cff!important;color:#fff!important;border:2px solid #7cc0ff!important;box-shadow:0 0 18px 4px rgba(47,139,255,.8)!important;font-weight:800}
+/* New message button */
+.message-alert{display:block;width:100%;margin-top:12px;background:#1a7cff!important;color:#fff!important;border:2px solid #7cc0ff!important;box-shadow:0 0 18px 4px rgba(47,139,255,.8)!important;font-weight:800;letter-spacing:.04em}
+.message-alert[hidden]{display:none!important}
+/* Loading screen shown while VyqilPay decides what to show first */
+#boot-screen{position:fixed;inset:0;z-index:99999;background:#050a14;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#fff;font-family:inherit;transition:opacity .25s}
+#boot-screen.done{opacity:0;pointer-events:none}
+#boot-screen .bt{font-size:1.6rem;font-weight:800;letter-spacing:.14em}
+#boot-screen .bs{width:38px;height:38px;border:4px solid rgba(47,139,255,.25);border-top-color:#2f8bff;border-radius:50%;animation:bspin .9s linear infinite}
+#boot-screen .bm{font-size:.9rem;opacity:.7}
+@keyframes bspin{to{transform:rotate(360deg)}}
+#view-requests-btn[hidden],#copy-username-btn[hidden],#copy-receive-btn[hidden],#change-receiving-wallet-btn[hidden]{display:none!important}
+</style>
+</head>
+
+<body>
+
+<div id="boot-screen"><div class="bt">VYQILPAY</div><div class="bs"></div><div class="bm" id="boot-msg">Loading…</div></div>
+<script>
+window.vqBootDone=function(){var b=document.getElementById('boot-screen');if(!b||b.dataset.d)return;b.dataset.d='1';b.classList.add('done');setTimeout(function(){if(b.parentNode)b.parentNode.removeChild(b);},400);};
+window.vqBootMsg=function(t){var m=document.getElementById('boot-msg');if(m)m.textContent=t;};
+setTimeout(function(){window.vqBootDone();},12000);
+</script>
+
+<main id="app">
+
+<!-- VYQIL logo: one button, top centre, returns to Home. -->
+<button id="global-logo-btn" class="global-logo-btn" type="button" aria-label="VYQIL home">
+    <span class="logo-crop" aria-hidden="true"></span>
+</button>
+
+<!-- Profile avatar: one button, pinned top-right, shown on every screen after login. -->
+<div id="global-profile-menu" class="global-profile-menu">
+    <div class="profile-menu">
+
+        <button
+            id="profile-menu-btn"
+            class="profile-avatar-button"
+            type="button"
+            aria-expanded="false"
+            aria-label="Open profile menu"
+        >
+            <span id="profile-avatar-initial">V</span>
+        </button>
+
+        <div
+            id="profile-dropdown"
+            class="profile-dropdown"
+        >
+
+            <div class="profile-dropdown-header">
+                <span id="profile-menu-username">
+                    @username
+                </span>
+            </div>
+
+            <button
+                id="profile-menu-profile"
+                class="profile-menu-item"
+                type="button"
+            >
+                PROFILE
+            </button>
+
+            <button
+                id="profile-menu-settings"
+                class="profile-menu-item"
+                type="button"
+            >
+                SETTINGS
+            </button>
+
+            <button
+                id="profile-menu-security"
+                class="profile-menu-item"
+                type="button"
+            >
+                SECURITY
+            </button>
+
+            <button
+                id="profile-menu-wallets"
+                class="profile-menu-item"
+                type="button"
+            >
+                WALLETS
+            </button>
+
+            <button
+                id="profile-menu-favorites"
+                class="profile-menu-item"
+                type="button"
+            >
+                FAVORITES
+            </button>
+
+            <button
+                id="profile-menu-business"
+                class="profile-menu-item"
+                type="button"
+            >
+                BUSINESS
+            </button>
+
+            <button
+                id="profile-menu-history"
+                class="profile-menu-item"
+                type="button"
+            >
+                RECENT TRANSACTIONS
+            </button>
+
+            <div class="profile-menu-divider"></div>
+
+            <button
+                id="logout-btn"
+                class="profile-menu-item logout"
+                type="button"
+            >
+                LOG OUT
+            </button>
+
+        </div>
+
+    </div>
+</div>
+
+
+
+<!-- =========================================================
+     WELCOME
+     ========================================================= -->
+
+<section id="welcome-screen" class="screen active">
+
+    <div class="logo">
+        VYQIL
+    </div>
+
+    <div class="welcome-content">
+
+        <p>
+            Send and receive crypto using a username.
+        </p>
+
+        <button
+            id="get-started-btn"
+            class="primary-button"
+            type="button"
+        >
+            GET STARTED
+        </button>
+
+        <button
+            id="login-btn"
+            class="secondary-button"
+            type="button"
+        >
+            LOG IN
+        </button>
+
+        <div id="business-card" style="margin:16px 0 0;padding:16px;border:1px solid #4b9cd3;border-radius:16px;background:rgba(75,156,211,.10);text-align:center">
+            <div style="font-weight:700;letter-spacing:.12em;font-size:.95rem">VYQILPAY BUSINESS</div>
+            <div style="font-size:.82rem;opacity:.8;margin:4px 0 12px">Accept USDC payments at your business.</div>
+            <div style="display:flex;gap:10px">
+                <button id="business-signup-btn" class="secondary-button" type="button" style="flex:1;min-height:42px;font-size:.8rem;margin:0" onclick="location.href='merchant.html?signup=1'">SIGN UP</button>
+                <button id="business-signin-btn" class="secondary-button" type="button" style="flex:1;min-height:42px;font-size:.8rem;margin:0" onclick="location.href='merchant.html'">SIGN IN</button>
+            </div>
+        </div>
+
+        <p style="margin:14px 0 0;text-align:center;font-size:13px;line-height:1.7"><a href="guide.html" style="color:#7cc0ff">User guide</a> &middot; <a href="legal.html" style="color:#7cc0ff">Legal and risk notices</a></p>
+
+    </div>
+
+    <div class="welcome-footer">
+
+        <span>NON-CUSTODIAL</span>
+
+        <span>•</span>
+
+        <span>YOUR WALLET</span>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     CREATE ACCOUNT
+     ========================================================= -->
+
+<section id="create-account-screen" class="screen">
+
+    <div class="auth-header">
+
+        <button
+            id="create-account-back"
+            class="back-button"
+            type="button"
+        >
+            ‹
+        </button>
+
+        <div class="auth-logo">
+            VYQIL
+        </div>
+
+    </div>
+
+
+    <div class="auth-content">
+
+        <h1>
+            Create Account
+        </h1>
+
+        <p class="auth-subtitle">
+            Create your VYQIL account.
+        </p>
+
+
+        <div class="form-group">
+
+            <label for="username">
+                VYQIL USERNAME
+            </label>
+
+            <input
+                id="username"
+                type="text"
+                placeholder="@username"
+                autocomplete="username"
+                autocapitalize="none"
+                spellcheck="false"
+            >
+
+            <p id="username-status" class="field-status" aria-live="polite"></p>
+
+        </div>
+
+
+        <div class="form-group">
+
+            <label for="email">
+                EMAIL
+            </label>
+
+            <input
+                id="email"
+                type="email"
+                placeholder="you@example.com"
+                autocomplete="email"
+            >
+
+        </div>
+
+
+        <div class="form-group">
+
+            <label for="password">
+                PASSWORD
+            </label>
+
+            <input
+                id="password"
+                type="password"
+                placeholder="Create a password"
+                autocomplete="new-password"
+            >
+
+        </div>
+
+
+        <div class="form-group">
+
+            <label for="verification-word">
+                VERIFICATION WORD
+            </label>
+
+            <input
+                id="verification-word"
+                type="text"
+                placeholder="Choose a verification word"
+                autocomplete="off"
+                autocapitalize="none"
+                spellcheck="false"
+            >
+
+        </div>
+
+
+        <div id="agree-box" style="margin:0 0 14px;font-size:13px;line-height:1.5;color:#9fb3cc">
+            <label style="display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;cursor:pointer"><input type="checkbox" id="agree-tos" style="margin-top:3px;flex:0 0 auto;width:18px;height:18px"><span>I have read and agree to the <a href="legal.html#terms" target="_blank" rel="noopener" style="color:#7cc0ff">Terms of Service</a>.</span></label>
+            <label style="display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;cursor:pointer"><input type="checkbox" id="agree-risk" style="margin-top:3px;flex:0 0 auto;width:18px;height:18px"><span>I have read and agree to the <a href="legal.html#risks" target="_blank" rel="noopener" style="color:#7cc0ff">Crypto Risk Disclosure</a>. I understand crypto payments cannot be reversed.</span></label>
+            <label style="display:flex;gap:10px;align-items:flex-start;margin:0 0 6px;cursor:pointer"><input type="checkbox" id="agree-priv" style="margin-top:3px;flex:0 0 auto;width:18px;height:18px"><span>I have read and agree to the <a href="legal.html#privacy" target="_blank" rel="noopener" style="color:#7cc0ff">Privacy Agreement</a>.</span></label>
+            <div id="agree-msg" style="min-height:18px;color:#ff9c9c"></div>
+        </div>
+
+        <button
+            id="continue-registration-btn"
+            class="primary-button auth-button"
+            type="button"
+        >
+            CONTINUE
+        </button>
+
+    </div>
+
+
+    <div class="auth-footer">
+
+        <span>YOUR WALLET</span>
+
+        <span>•</span>
+
+        <span>YOUR CRYPTO</span>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     LOGIN
+     ========================================================= -->
+
+<section id="login-screen" class="screen">
+
+    <div class="auth-header">
+
+        <button
+            id="login-back"
+            class="back-button"
+            type="button"
+        >
+            ‹
+        </button>
+
+        <div class="auth-logo">
+            VYQIL
+        </div>
+
+    </div>
+
+
+    <div class="auth-content">
+
+        <h1>
+            Welcome Back
+        </h1>
+
+        <p class="auth-subtitle">
+            Log in to your VYQIL account.
+        </p>
+
+
+        <div class="form-group">
+
+            <label for="login-email">
+                Email
+            </label>
+
+            <input
+                id="login-email"
+                type="email"
+                placeholder="you@example.com"
+                autocomplete="email"
+            >
+
+        </div>
+
+
+        <div class="form-group">
+
+            <label for="login-password">
+                Password
+            </label>
+
+            <input
+                id="login-password"
+                type="password"
+                placeholder="Your password"
+                autocomplete="current-password"
+            >
+
+        </div>
+
+
+        <button
+            id="login-submit-btn"
+            class="primary-button auth-button"
+            type="button"
+        >
+            LOG IN
+        </button>
+
+
+        <button
+            id="forgot-password-btn"
+            class="text-button"
+            type="button"
+        >
+            Forgot password?
+        </button>
+
+    </div>
+
+
+    <div class="auth-footer">
+
+        <span>SECURE</span>
+
+        <span>•</span>
+
+        <span>NON-CUSTODIAL</span>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     EMAIL VERIFICATION
+     ========================================================= -->
+
+<section id="email-verification-screen" class="screen">
+
+    <div class="auth-header">
+
+        <button
+            id="email-verification-back"
+            class="back-button"
+            type="button"
+        >
+            ‹
+        </button>
+
+        <div class="auth-logo">
+            VYQIL
+        </div>
+
+    </div>
+
+
+    <div class="auth-content">
+
+        <h1>
+            Check Your Email
+        </h1>
+
+        <p class="auth-subtitle">
+            We sent a verification link to your email address.
+        </p>
+
+
+        <div class="verification-message">
+
+            <div class="verification-icon">
+                ✉
+            </div>
+
+            <h2>
+                Verify Your Email
+            </h2>
+
+            <p>
+                Open the email from VYQIL and tap
+                <strong>VERIFY EMAIL</strong>
+                to verify your account.
+            </p>
+
+            <p class="verification-spam">
+
+                <strong>
+                    Don't see the email?
+                </strong>
+
+                <br>
+
+                Check your spam or junk folder.
+
+            </p>
+
+        </div>
+
+
+        <button
+            id="verify-email-btn"
+            class="primary-button auth-button"
+            type="button"
+        >
+            I'VE VERIFIED MY EMAIL
+        </button>
+
+
+        <button
+            id="resend-email-btn"
+            class="text-button"
+            type="button"
+        >
+            RESEND EMAIL
+        </button>
+
+    </div>
+
+
+    <div class="auth-footer">
+
+        <span>SECURE</span>
+
+        <span>•</span>
+
+        <span>NON-CUSTODIAL</span>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     TWO-FACTOR AUTHENTICATION
+     ========================================================= -->
+
+<!-- =========================================================
+     2FA CHOICE SCREEN
+========================================================= -->
+
+<section
+    id="two-factor-screen"
+    class="screen"
+>
+
+    <div class="auth-top">
+        <button
+            id="two-factor-back"
+            class="back-button"
+            type="button"
+        >
+            ←
+        </button>
+    </div>
+
+
+    <div class="auth-content">
+
+        <h1>Secure Your Account</h1>
+
+        <p class="auth-subtitle">
+            Two-factor authentication adds an extra layer of
+            security to your VYQIL account.
+        </p>
+
+
+        <div class="auth-card">
+
+            <div class="auth-card-title">
+                TWO-FACTOR AUTHENTICATION
+            </div>
+
+            <p class="auth-card-text">
+                You can enable two-factor authentication using
+                your VYQIL email address. No authenticator app
+                is required.
+            </p>
+
+
+            <button
+                id="enable-two-factor-btn"
+                class="primary-button"
+                type="button"
+            >
+                ENABLE 2FA
+            </button>
+
+
+            <button
+                id="skip-two-factor-btn"
+                class="secondary-button"
+                type="button"
+            >
+                SKIP FOR NOW
+            </button>
+
+        </div>
+
+    </div>
+
+</section>
+
+<!-- =========================================================
+     2FA CODE SCREEN
+========================================================= -->
+
+<section
+    id="two-factor-code-screen"
+    class="screen"
+>
+
+    <div class="auth-top">
+
+        <button
+            id="two-factor-code-back"
+            class="back-button"
+            type="button"
+        >
+            ←
+        </button>
+
+    </div>
+
+
+    <div class="auth-content">
+
+        <h1>Enter Security Code</h1>
+
+        <p class="auth-subtitle">
+            Enter the 6-digit code sent to your VYQIL email address.
+        </p>
+
+
+        <div class="auth-card">
+
+            <div class="auth-card-title">
+                EMAIL VERIFICATION CODE
+            </div>
+
+            <p class="auth-card-text">
+                The code will expire after a short period of time.
+            </p>
+
+
+            <input
+                id="two-factor-code"
+                class="auth-input"
+                type="text"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="6"
+                placeholder="000000"
+            >
+
+
+            <button
+                id="verify-two-factor-code-btn"
+                class="primary-button"
+                type="button"
+            >
+                VERIFY CODE
+            </button>
+
+
+            <button
+                id="resend-two-factor-code-btn"
+                class="secondary-button"
+                type="button"
+            >
+                RESEND CODE
+            </button>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     HOME
+     ========================================================= -->
+
+<section id="home-screen" class="screen">
+
+<div class="home-header">
+
+    <div class="home-brand">
+        VYQIL
+    </div>
+
+
+</div>
+
+
+    <div class="home-content">
+
+        <div id="home-balances" class="home-balances"></div>
+
+        <p class="balance-label">
+            TOTAL BALANCE
+        </p>
+
+
+        <h1 class="balance-amount">
+            $0.00
+        </h1>
+
+
+        <p class="balance-subtitle">
+            USDC
+        </p>
+
+
+        <div class="home-actions">
+
+            <button
+                id="send-btn"
+                class="primary-button"
+                type="button"
+            >
+                SEND
+            </button>
+
+
+            <button
+                id="receive-btn"
+                class="secondary-button"
+                type="button"
+            >
+                RECEIVE
+            </button>
+
+        </div>
+
+        <button
+            id="home-scan-btn"
+            class="secondary-button requests-link"
+            type="button"
+        >
+            SCAN TO PAY A BUSINESS
+        </button>
+
+        <button
+            id="home-message-btn"
+            class="primary-button message-alert"
+            type="button"
+            hidden
+        >
+            NEW TRANSACTION WITH MESSAGE
+        </button>
+
+        <button
+            id="home-requests-btn"
+            class="secondary-button requests-link"
+            type="button"
+        >
+            PAYMENT REQUESTS
+            <span id="home-requests-badge" class="requests-badge" hidden>0</span>
+        </button>
+
+        <div class="verification-box" id="home-reminder" style="margin-top:22px;border:2px solid #ffcf5a;background:rgba(255,207,90,.10)">
+            <p style="margin:0;font-weight:800;color:#ffcf5a;letter-spacing:.02em">IMPORTANT: The wallet connected to Vyqil must be the same wallet that is selected and displayed in Trust Wallet. If they are different, payments will fail or time out.</p>
+        </div>
+
+        <div class="verification-box" id="home-info" style="margin-top:22px">
+            <div class="verification-title">HOW VYQILPAY WORKS</div>
+            <p style="margin:8px 0 0"><strong>One coin, one network.</strong> VyqilPay uses USDC (a digital dollar) on Solana only. $1 of USDC is always worth about $1.</p>
+            <p style="margin:8px 0 0"><strong>No gas fees.</strong> You never need SOL or any other coin. Vyqil pays the network fee on every payment.</p>
+            <p style="margin:8px 0 0"><strong>One simple fee.</strong> Sending to a person adds a 1% Vyqil fee on top. Send $100 and you need $101 in your wallet. Send $50 and you need $50.50. The person you pay receives the full amount.</p>
+            <p style="margin:8px 0 0"><strong>Businesses:</strong> when you pay a Vyqil business, you pay exactly the amount on the invoice. The business covers a 2% Vyqil fee out of that payment.</p>
+            <p style="margin:8px 0 0"><strong>First payment to a new wallet:</strong> a brand-new wallet needs a one-time account setup. Vyqil pays for it, and about $0.40 is taken from that person's first payment to cover it. It only happens once.</p>
+            <p style="margin:8px 0 0"><strong>Smallest payment:</strong> $1.00.</p>
+            <p style="margin:12px 0 0"><a href="guide.html" style="color:#7cc0ff">Read the full guide</a> &middot; <a href="legal.html" style="color:#7cc0ff">Legal and risk notices</a></p>
+        </div>
+
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     SEND
+     ========================================================= -->
+
+<section id="send-screen" class="screen">
+
+    <div class="internal-header">
+
+        <button
+            id="send-back-btn"
+            class="back-button"
+            type="button"
+        >
+            ‹
+        </button>
+
+
+        <button
+            id="send-home-logo-btn"
+            class="home-logo-button"
+            type="button"
+        >
+            VYQIL
+        </button>
+
+    </div>
+
+
+    <div class="send-content">
+
+        <h1>
+            Send
+        </h1>
+
+        <p class="auth-subtitle">
+            Send crypto to another VYQIL user.
+        </p>
+
+
+        <div class="form-group">
+
+            <label for="send-wallet">
+                SEND FROM
+            </label>
+
+            <select id="send-wallet">
+                <option value="">
+                    Select wallet
+                </option>
+            </select>
+
+        </div>
+
+
+        <div class="form-group" hidden>
+            <select id="send-asset"><option value="USDC">USDC</option></select>
+            <p class="min-note" id="send-coin-note"></p>
+            <select id="send-network" disabled><option value="solana">Solana</option></select>
+        </div>
+
+        <p class="auth-card-text" style="margin:0 0 14px">Paying in <strong>USDC on Solana</strong>. No network fee: Vyqil pays it.</p>
+
+        <div class="form-group">
+
+            <label for="send-recipient">
+                Recipient
+            </label>
+
+
+            <div class="input-wrapper">
+
+                <span class="input-prefix">
+                    @
+                </span>
+
+                <input
+                    id="send-recipient"
+                    type="text"
+                    placeholder="username"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                >
+
+            </div>
+
+            <div id="recipient-suggestions" class="suggestions" role="listbox"></div>
+
+
+            <div
+                id="recipient-result"
+                class="recipient-result"
+            >
+
+                <div class="recipient-status">
+                    VYQIL USER
+                </div>
+
+                <strong id="recipient-display">
+                    @username
+                </strong>
+
+                <small>
+                    Recipient found
+                </small>
+
+                <div class="recipient-word">
+                    <span>VERIFICATION WORD</span>
+                    <strong id="recipient-word">—</strong>
+                </div>
+
+                <small class="recipient-word-hint">
+                    Check that this matches what the recipient sees in their VYQIL profile.
+                </small>
+
+            </div>
+
+        </div>
+
+
+        <div class="form-group">
+
+            <label for="send-amount">
+                Amount <span id="send-amount-unit">(USD)</span>
+            </label>
+
+            <input
+                id="send-amount"
+                type="number"
+                inputmode="decimal"
+                placeholder="0.00"
+                min="0"
+                step="any"
+            >
+
+            <p class="min-note" id="send-usd-preview"></p>
+
+            <p class="min-note" id="send-min-note">
+                Enter dollars. Minimum payment: $1.00. VYQIL adds a 1% service fee on top.
+            </p>
+
+        </div>
+
+
+        <div class="form-group">
+
+            <label for="send-note">
+                Message (optional)
+            </label>
+
+            <input
+                id="send-note"
+                type="text"
+                maxlength="140"
+                autocomplete="off"
+                placeholder="Add a short message, e.g. Rent for November"
+            >
+
+            <p class="min-note">
+                Up to 140 characters. The person you pay can see it in their transactions.
+            </p>
+
+        </div>
+
+
+        <button
+            id="continue-send-btn"
+            class="primary-button auth-button"
+            type="button"
+        >
+            CONTINUE
+        </button>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     CONFIRM PAYMENT
+     ========================================================= -->
+
+<section id="confirm-payment-screen" class="screen">
+
+    <div class="internal-header">
+
+        <button
+            id="confirm-back-btn"
+            class="back-button"
+            type="button"
+        >
+            ‹
+        </button>
+
+
+        <button
+            id="confirm-home-logo-btn"
+            class="home-logo-button"
+            type="button"
+        >
+            VYQIL
+        </button>
+
+    </div>
+
+
+    <div class="confirm-content">
+
+        <h1>
+            Confirm Payment
+        </h1>
+
+        <p class="auth-subtitle">
+            Review the payment before continuing.
+        </p>
+
+
+        <div class="payment-summary">
+
+            <div class="summary-row">
+
+                <span>
+                    SEND TO
+                </span>
+
+                <strong id="confirm-recipient">
+                    @username
+                </strong>
+
+            </div>
+
+
+            <div class="summary-row">
+
+                <span>
+                    AMOUNT
+                </span>
+
+                <strong id="confirm-amount">
+                    0.00 USDC
+                </strong>
+
+            </div>
+
+
+            <div class="summary-row" id="confirm-fee-row">
+
+                <span>
+                    VYQIL FEE
+                </span>
+
+                <strong id="confirm-fee">
+                    0.00 USDC
+                </strong>
+
+            </div>
+
+
+            <div class="summary-row" id="confirm-total-row">
+
+                <span>
+                    YOU PAY IN TOTAL
+                </span>
+
+                <strong id="confirm-total">
+                    0.00 USDC
+                </strong>
+
+            </div>
+
+
+            <div class="summary-row">
+
+                <span>
+                    NETWORK
+                </span>
+
+                <strong id="confirm-network">
+                    Solana
+                </strong>
+
+            </div>
+
+            <div class="summary-row">
+
+                <span>
+                    FROM WALLET
+                </span>
+
+                <strong id="confirm-wallet">
+                    External Wallet
+                </strong>
+
+            </div>
+
+        </div>
+
+
+        <p id="confirm-fee-note" class="auth-card-text"></p>
+
+        <p id="confirm-disclaimer" class="auth-card-text"></p>
+
+        <div class="verification-box">
+
+            <div class="verification-title">
+                RECIPIENT VERIFICATION WORD
+            </div>
+
+            <strong id="confirm-word" class="confirm-word">—</strong>
+
+            <p>
+                Make sure this matches the word the recipient sees in their
+                VYQIL profile before you confirm.
+            </p>
+
+        </div>
+
+
+        <button
+            id="confirm-payment-btn"
+            class="primary-button auth-button"
+            type="button"
+        >
+            CONFIRM PAYMENT
+        </button>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     RECEIVE
+     ========================================================= -->
+
+<!-- =========================================================
+     PAY A BUSINESS (scan a Vyqil Business invoice QR)
+     ========================================================= -->
+
+<section id="bizpay-screen" class="screen">
+
+    <div class="internal-header">
+        <button id="bizpay-back-btn" class="back-button" type="button">‹</button>
+        <button id="bizpay-logo-btn" class="home-logo-button" type="button">VYQIL</button>
+    </div>
+
+    <div class="send-content">
+
+        <div id="bizpay-scan">
+            <h1>Pay a business</h1>
+            <p class="auth-subtitle">Scan the QR code on the business's invoice.</p>
+
+            <video id="bizpay-video" class="bizpay-video" playsinline muted hidden></video>
+            <button id="bizpay-cam-btn" class="primary-button auth-button" type="button">SCAN QR CODE</button>
+
+            <div class="form-group">
+                <label for="bizpay-paste">OR PASTE THE PAYMENT LINK</label>
+                <input id="bizpay-paste" class="auth-input" type="text" placeholder="vyro://pay?..." autocomplete="off" autocapitalize="off" spellcheck="false">
+            </div>
+            <button id="bizpay-paste-btn" class="secondary-button" type="button">USE THIS LINK</button>
+            <p id="bizpay-scan-msg" class="bizpay-msg"></p>
+        </div>
+
+        <div id="bizpay-confirm" hidden>
+            <h1>Confirm Payment</h1>
+            <p class="auth-subtitle">Check the details before you approve.</p>
+            <div class="payment-summary">
+                <div class="summary-row"><span>PAY</span><strong id="bizpay-biz">-</strong></div>
+                <div class="summary-row"><span>INVOICE</span><strong id="bizpay-inv">-</strong></div>
+                <div class="summary-row"><span>YOU PAY</span><strong id="bizpay-amount">-</strong></div>
+                <div class="summary-row"><span>BUSINESS WALLET</span><strong id="bizpay-to">-</strong></div>
+                <div class="summary-row"><span>FROM</span><strong id="bizpay-wallet">-</strong></div>
+            </div>
+            <p id="bizpay-note" class="auth-card-text"></p>
+            <p class="auth-card-text">Your wallet will open a request, and the payment only happens if you approve and sign it there. VYQIL cannot move your funds without your approval. Blockchain payments cannot be reversed.</p>
+            <button id="bizpay-pay-btn" class="primary-button auth-button" type="button">CONFIRM PAYMENT</button>
+            <button id="bizpay-cancel-btn" class="secondary-button" type="button">CANCEL</button>
+            <p id="bizpay-confirm-msg" class="bizpay-msg"></p>
+        </div>
+
+        <div id="bizpay-done" hidden>
+            <h1>Payment sent</h1>
+            <p id="bizpay-done-text" class="auth-subtitle"></p>
+            <a id="bizpay-done-link" class="secondary-button bizpay-link" target="_blank" rel="noopener" hidden>VIEW ON SOLSCAN</a>
+            <button id="bizpay-done-btn" class="primary-button auth-button" type="button">DONE</button>
+        </div>
+
+    </div>
+
+</section>
+
+
+<section id="receive-screen" class="screen">
+
+    <div class="internal-header">
+
+        <button
+            id="receive-back-btn"
+            class="back-button"
+            type="button"
+        >
+            ‹
+        </button>
+
+
+        <button
+            id="receive-home-logo-btn"
+            class="home-logo-button"
+            type="button"
+        >
+            VYQIL
+        </button>
+
+    </div>
+
+
+    <div class="receive-content">
+
+        <h1>
+            Receive
+        </h1>
+
+        <p class="auth-subtitle">
+            Share your VYQIL username. Payments arrive in your receiving wallet.
+        </p>
+
+        <div class="receive-card">
+
+            <div class="receive-label">
+                YOUR VYQIL USERNAME
+            </div>
+
+            <div id="receive-username" class="receive-username">
+                @username
+            </div>
+
+            <div class="receive-divider"></div>
+
+            <div class="receive-label">
+                RECEIVING WALLET
+            </div>
+
+            <strong id="receive-wallet-provider" class="receive-asset">
+                —
+            </strong>
+
+            <p id="receive-wallet-address" class="wallet-address-display receive-address">
+                No receiving wallet set yet.
+            </p>
+
+            <div class="receive-label receive-network-label">
+                RECEIVING
+            </div>
+
+            <div id="receive-coins" class="receive-coins">—</div>
+
+        </div>
+
+        <p class="receive-note min-note" id="receive-min-note">
+            Choose which wallet receives your USDC payments under Wallets.
+        </p>
+
+        <p class="receive-note">
+            To get paid, give people your username. They send to it inside VYQIL
+            and their wallet signs the payment to the address above.
+        </p>
+
+        <button
+            id="request-money-btn"
+            class="primary-button auth-button"
+            type="button"
+        >
+            REQUEST MONEY
+        </button>
+
+        <button
+            id="view-requests-btn"
+            hidden
+            class="secondary-button auth-button"
+            type="button"
+        >
+            VIEW PAYMENT REQUESTS
+        </button>
+
+        <button
+            id="copy-username-btn"
+            hidden
+            class="secondary-button auth-button"
+            type="button"
+        >
+            COPY MY USERNAME
+        </button>
+
+        <button
+            id="copy-receive-btn"
+            hidden
+            class="secondary-button auth-button"
+            type="button"
+        >
+            COPY WALLET ADDRESS
+        </button>
+
+        <button
+            id="change-receiving-wallet-btn"
+            hidden
+            class="secondary-button auth-button"
+            type="button"
+        >
+            CHOOSE WHAT I RECEIVE
+        </button>
+
+    </div>
+
+</section>
+
+<!-- =========================================================
+     FINISH SETUP (Google sign-in: choose a username and verification word)
+     ========================================================= -->
+
+<section id="profile-setup-screen" class="screen">
+
+    <div class="auth-header"></div>
+
+    <div class="auth-content">
+
+        <h1>
+            Almost there
+        </h1>
+
+        <p class="auth-subtitle">
+            Choose your VYQIL username and verification word to finish creating your account.
+        </p>
+
+        <div class="form-group">
+
+            <label for="setup-username">
+                VYQIL USERNAME
+            </label>
+
+            <input
+                id="setup-username"
+                type="text"
+                placeholder="@username"
+                autocomplete="off"
+                autocapitalize="none"
+                spellcheck="false"
+            >
+
+            <p id="setup-username-status" class="field-status" aria-live="polite"></p>
+
+        </div>
+
+        <div class="form-group">
+
+            <label for="setup-verification-word">
+                VERIFICATION WORD
+            </label>
+
+            <input
+                id="setup-verification-word"
+                type="text"
+                placeholder="Choose a verification word"
+                autocomplete="off"
+                autocapitalize="none"
+                spellcheck="false"
+            >
+
+        </div>
+
+        <button
+            id="setup-continue-btn"
+            class="primary-button auth-button"
+            type="button"
+        >
+            CONTINUE
+        </button>
+
+        <button
+            id="setup-cancel-btn"
+            class="text-button"
+            type="button"
+        >
+            Use a different account
+        </button>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     REQUEST MONEY
+     ========================================================= -->
+
+<section id="request-money-screen" class="screen">
+
+    <div class="internal-header">
+
+        <button id="request-back-btn" class="back-button" type="button">
+            ‹
+        </button>
+
+        <button id="request-home-logo-btn" class="home-logo-button" type="button">
+            VYQIL
+        </button>
+
+    </div>
+
+    <div class="send-content">
+
+        <h1>
+            Request Money
+        </h1>
+
+        <p class="auth-subtitle">
+            Ask another VYQIL user to pay you. They get the request in VYQIL and only
+            need to approve it in their wallet.
+        </p>
+
+        <div class="form-group">
+
+            <label for="request-username">
+                Request from
+            </label>
+
+            <div class="input-wrapper">
+
+                <span class="input-prefix">
+                    @
+                </span>
+
+                <input
+                    id="request-username"
+                    type="text"
+                    placeholder="username"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                >
+
+            </div>
+
+            <div id="request-suggestions" class="suggestions" role="listbox"></div>
+
+        </div>
+
+        <div class="form-group">
+
+            <select id="request-asset" hidden><option value="USDC">USDC</option></select>
+            <label for="request-amount" style="margin-top:14px;display:block">
+                Amount <span id="request-amount-unit">(USD)</span>
+            </label>
+
+            <input
+                id="request-amount"
+                type="number"
+                inputmode="decimal"
+                placeholder="0.00"
+                min="0"
+                step="any"
+            >
+
+            <p class="min-note" id="request-usd-preview"></p>
+
+            <label for="request-note" style="margin-top:14px;display:block">Message (optional)</label>
+            <input id="request-note" type="text" maxlength="140" placeholder="What is this for?" autocomplete="off">
+
+            <p class="min-note">
+                <span id="request-min-note">Minimum request: $1.00.</span> You are paid in USDC, in the wallet you chose to receive.
+            </p>
+
+        </div>
+
+        <button
+            id="send-request-btn"
+            class="primary-button auth-button"
+            type="button"
+        >
+            SEND REQUEST
+        </button>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     PAYMENT REQUESTS
+     ========================================================= -->
+
+<section id="requests-screen" class="screen">
+
+    <div class="internal-header">
+
+        <button id="requests-back-btn" class="back-button" type="button">
+            ‹
+        </button>
+
+        <button id="requests-home-logo-btn" class="home-logo-button" type="button">
+            VYQIL
+        </button>
+
+    </div>
+
+    <div class="send-content">
+
+        <h1>
+            Requests
+        </h1>
+
+        <p class="auth-subtitle">
+            Money other people asked you for, and requests you sent.
+        </p>
+
+        <div class="requests-section-title">
+            ASKED OF YOU
+        </div>
+        <div id="requests-incoming" class="requests-list"></div>
+        <p id="requests-incoming-empty" class="requests-empty">No requests for you.</p>
+
+        <div class="requests-section-title">
+            YOU REQUESTED
+        </div>
+        <div id="requests-outgoing" class="requests-list"></div>
+        <p id="requests-outgoing-empty" class="requests-empty">You have not requested anything yet.</p>
+
+    </div>
+
+</section>
+
+
+<section id="favorites-screen" class="screen">
+
+    <div class="internal-header">
+        <button id="favorites-back-btn" class="back-button" type="button">‹</button>
+        <button id="favorites-home-logo-btn" class="home-logo-button" type="button">VYQIL</button>
+    </div>
+
+    <div class="send-content">
+
+        <h1>Favorites</h1>
+        <p class="requests-empty" style="display:block">Save the usernames you send to most. Tap SEND to start a payment to one.</p>
+
+        <div class="form-group">
+            <label for="favorites-input">Username</label>
+            <div class="input-wrapper">
+                <span class="input-prefix">@</span>
+                <input id="favorites-input" type="text" placeholder="username" autocomplete="off" autocapitalize="none" spellcheck="false">
+            </div>
+            <div id="favorites-suggestions" class="suggestions" role="listbox"></div>
+        </div>
+        <button id="favorites-add-btn" class="primary-button" type="button">ADD FAVORITE</button>
+        <p id="favorites-msg" class="requests-empty" style="display:block"></p>
+
+        <div id="favorites-list" class="requests-list"></div>
+        <p id="favorites-empty" class="requests-empty">No favorites yet.</p>
+
+    </div>
+
+</section>
+
+
+<section id="business-screen" class="screen">
+
+    <div class="internal-header">
+        <button id="business-back-btn" class="back-button" type="button">‹</button>
+        <button id="business-home-logo-btn" class="home-logo-button" type="button">VYQIL</button>
+    </div>
+
+    <div class="send-content">
+
+        <h1>Business</h1>
+
+        <button id="business-scan-btn" class="secondary-button" type="button">SCAN TO PAY A BUSINESS</button>
+
+        <div class="requests-section-title">REQUESTS FROM BUSINESSES</div>
+        <div id="business-requests" class="requests-list"></div>
+        <p id="business-requests-empty" class="requests-empty">No business has asked you for payment.</p>
+
+        <p id="business-diag" class="requests-empty" style="display:block;font-size:.72rem;opacity:.7"></p>
+
+        <div class="requests-section-title">PAYMENTS TO BUSINESSES</div>
+        <div id="business-payments" class="requests-list"></div>
+        <p id="business-payments-empty" class="requests-empty">You have not paid a business yet.</p>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     PROFILE SCREEN
+     ========================================================= -->
+
+<section
+    id="profile-screen"
+    class="screen"
+>
+
+    <div class="auth-top">
+        <button
+            id="profile-back-btn"
+            class="back-button"
+            type="button"
+        >
+            ←
+        </button>
+    </div>
+
+    <div class="auth-content">
+
+        <h1>Profile</h1>
+
+        <p class="auth-subtitle">
+            Manage your VYQIL profile.
+        </p>
+
+        <div class="auth-card">
+
+            <div class="auth-card-title">
+                USERNAME
+            </div>
+
+            <p
+                id="profile-username-display"
+                class="auth-card-text"
+            >
+                @username
+            </p>
+
+            <div class="auth-card-title">
+                EMAIL
+            </div>
+
+            <p
+                id="profile-email-display"
+                class="auth-card-text"
+            >
+                —
+            </p>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     SETTINGS SCREEN
+     ========================================================= -->
+
+<section
+    id="settings-screen"
+    class="screen"
+>
+
+    <div class="auth-top">
+        <button
+            id="settings-back-btn"
+            class="back-button"
+            type="button"
+        >
+            ←
+        </button>
+    </div>
+
+    <div class="auth-content">
+
+        <h1>Settings</h1>
+
+        <p class="auth-subtitle">
+            Manage your VYQIL account settings.
+        </p>
+
+        <div class="auth-card">
+
+            <div class="auth-card-title">
+                ACCOUNT SETTINGS
+            </div>
+
+            <button
+                id="change-email-btn"
+                class="secondary-button"
+                type="button"
+            >
+                CHANGE EMAIL
+            </button>
+
+            <button
+                id="change-password-btn"
+                class="secondary-button"
+                type="button"
+            >
+                CHANGE PASSWORD
+            </button>
+
+            <button
+                id="delete-account-btn"
+                class="secondary-button"
+                type="button"
+            >
+                DELETE ACCOUNT
+            </button>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     SECURITY SCREEN
+     ========================================================= -->
+
+<section
+    id="security-screen"
+    class="screen"
+>
+
+    <div class="auth-top">
+        <button
+            id="security-back-btn"
+            class="back-button"
+            type="button"
+        >
+            ←
+        </button>
+    </div>
+
+    <div class="auth-content">
+
+        <h1>Security</h1>
+
+        <p class="auth-subtitle">
+            Manage your VYQIL account security.
+        </p>
+
+        <div class="auth-card">
+
+            <div class="auth-card-title">
+                TWO-FACTOR AUTHENTICATION
+            </div>
+
+            <p class="auth-card-text">
+                Protect your VYQIL account with email-based
+                two-factor authentication.
+            </p>
+
+            <button
+                id="security-2fa-btn"
+                class="primary-button"
+                type="button"
+            >
+                MANAGE 2FA
+            </button>
+
+            <div class="auth-card-title">
+                VERIFICATION WORD
+            </div>
+
+            <button
+                id="change-verification-word-btn"
+                class="secondary-button"
+                type="button"
+            >
+                CHANGE VERIFICATION WORD
+            </button>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     WALLETS SCREEN
+     ========================================================= -->
+
+<section
+    id="wallets-screen"
+    class="screen"
+>
+
+    <div class="auth-top">
+        <button
+            id="wallets-back-btn"
+            class="back-button"
+            type="button"
+            aria-label="Back"
+        >
+            ←
+        </button>
+    </div>
+
+    <div class="auth-content">
+
+        <h1>Wallets</h1>
+
+        <p class="auth-subtitle">
+            Manage the external wallets connected to VYQIL.
+        </p>
+
+        <div id="wallet-list" class="wallet-list">
+            <div id="no-wallet-connected" class="auth-card">
+                <div class="auth-card-title">NO WALLET CONNECTED</div>
+                <p class="auth-card-text">Connect an external wallet. VYQIL never receives your private keys or seed phrase.</p>
+            </div>
+        </div>
+
+        <button
+            id="connect-wallet-btn"
+            class="primary-button auth-button"
+            type="button"
+        >
+            CONNECT WALLET
+        </button>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     TRANSACTION HISTORY SCREEN
+     ========================================================= -->
+
+<section
+    id="transaction-history-screen"
+    class="screen"
+>
+
+    <div class="auth-top">
+
+        <button
+            id="transaction-history-back-btn"
+            class="back-button"
+            type="button"
+        >
+            ←
+        </button>
+
+    </div>
+
+
+    <div class="auth-content">
+
+        <h1>
+            Activity
+        </h1>
+
+        <p class="auth-subtitle">
+            View your VYQIL transaction history.
+        </p>
+
+
+        <div
+            id="transaction-list"
+            class="auth-card"
+        >
+
+            <div class="auth-card-title">
+                RECENT TRANSACTIONS
+            </div>
+
+
+            <div
+                id="transaction-empty"
+                class="auth-card-text"
+            >
+                No transactions yet.
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     TRANSACTION DETAILS SCREEN
+     ========================================================= -->
+
+<section
+    id="transaction-details-screen"
+    class="screen"
+>
+
+    <div class="auth-top">
+
+        <button
+            id="transaction-details-back-btn"
+            class="back-button"
+            type="button"
+        >
+            ←
+        </button>
+
+    </div>
+
+
+    <div class="auth-content">
+
+        <h1>
+            Transaction
+        </h1>
+
+        <p class="auth-subtitle">
+            Transaction details.
+        </p>
+
+
+        <div class="auth-card">
+
+            <div class="auth-card-title">
+                STATUS
+            </div>
+
+            <p
+                id="transaction-detail-status"
+                class="auth-card-text"
+            >
+                —
+            </p>
+
+
+            <div class="auth-card-title">
+                TYPE
+            </div>
+
+            <p
+                id="transaction-detail-type"
+                class="auth-card-text"
+            >
+                —
+            </p>
+
+
+            <div id="transaction-detail-note-label" class="auth-card-title" style="display:none">
+                MESSAGE
+            </div>
+
+            <p
+                id="transaction-detail-note"
+                class="auth-card-text"
+                style="display:none"
+            >
+            </p>
+
+
+            <div id="transaction-detail-party-label" class="auth-card-title">
+                RECIPIENT
+            </div>
+
+            <p
+                id="transaction-detail-recipient"
+                class="auth-card-text"
+            >
+                —
+            </p>
+
+
+            <div class="auth-card-title">
+                AMOUNT
+            </div>
+
+            <p
+                id="transaction-detail-amount"
+                class="auth-card-text"
+            >
+                —
+            </p>
+
+
+            <div class="auth-card-title">
+                ASSET
+            </div>
+
+            <p
+                id="transaction-detail-asset"
+                class="auth-card-text"
+            >
+                —
+            </p>
+
+
+            <div class="auth-card-title">
+                NETWORK
+            </div>
+
+            <p
+                id="transaction-detail-network"
+                class="auth-card-text"
+            >
+                —
+            </p>
+
+
+            <div class="auth-card-title">
+                TRANSACTION ID
+            </div>
+
+            <p id="transaction-detail-id" class="auth-card-text" style="word-break:break-all">—</p>
+            <a id="transaction-detail-link" class="explorer-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none">View on Solscan</a>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     CHANGE EMAIL SCREEN
+     ========================================================= -->
+
+<section
+    id="change-email-screen"
+    class="screen"
+>
+
+    <div class="auth-top">
+
+        <button
+            id="change-email-back-btn"
+            class="back-button"
+            type="button"
+        >
+            ←
+        </button>
+
+    </div>
+
+
+    <div class="auth-content">
+
+        <h1>
+            Change Email
+        </h1>
+
+        <p class="auth-subtitle">
+            Update the email address associated with your VYQIL account.
+        </p>
+
+
+        <div class="auth-card">
+
+            <div class="form-group">
+
+                <label for="new-email">
+                    NEW EMAIL
+                </label>
+
+                <input
+                    id="new-email"
+                    type="email"
+                    placeholder="new@email.com"
+                    autocomplete="email"
+                >
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="current-password-email">
+                    CURRENT PASSWORD
+                </label>
+
+                <input
+                    id="current-password-email"
+                    type="password"
+                    placeholder="Enter your current password"
+                    autocomplete="current-password"
+                >
+
+            </div>
+
+
+            <button
+                id="save-email-btn"
+                class="primary-button"
+                type="button"
+            >
+                UPDATE EMAIL
+            </button>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     CHANGE PASSWORD SCREEN
+     ========================================================= -->
+
+<section
+    id="change-password-screen"
+    class="screen"
+>
+
+    <div class="auth-top">
+
+        <button
+            id="change-password-back-btn"
+            class="back-button"
+            type="button"
+        >
+            ←
+        </button>
+
+    </div>
+
+
+    <div class="auth-content">
+
+        <h1>
+            Change Password
+        </h1>
+
+        <p class="auth-subtitle">
+            Update your VYQIL account password securely.
+        </p>
+
+
+        <div class="auth-card">
+
+            <div class="form-group">
+
+                <label for="current-password">
+                    CURRENT PASSWORD
+                </label>
+
+                <input
+                    id="current-password"
+                    type="password"
+                    placeholder="Current password"
+                    autocomplete="current-password"
+                >
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="new-password">
+                    NEW PASSWORD
+                </label>
+
+                <input
+                    id="new-password"
+                    type="password"
+                    placeholder="New password"
+                    autocomplete="new-password"
+                >
+
+            </div>
+
+
+            <div class="form-group">
+
+                <label for="confirm-new-password">
+                    CONFIRM NEW PASSWORD
+                </label>
+
+                <input
+                    id="confirm-new-password"
+                    type="password"
+                    placeholder="Confirm new password"
+                    autocomplete="new-password"
+                >
+
+            </div>
+
+
+            <button
+                id="save-password-btn"
+                class="primary-button"
+                type="button"
+            >
+                UPDATE PASSWORD
+            </button>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     CHANGE VERIFICATION WORD SCREEN
+     ========================================================= -->
+
+<section
+    id="change-verification-word-screen"
+    class="screen"
+>
+
+    <div class="auth-top">
+
+        <button
+            id="change-verification-word-back-btn"
+            class="back-button"
+            type="button"
+        >
+            ←
+        </button>
+
+    </div>
+
+
+    <div class="auth-content">
+
+        <h1>
+            Verification Word
+        </h1>
+
+        <p class="auth-subtitle">
+            Change the word used to verify recipients before payments.
+        </p>
+
+
+        <div class="auth-card">
+
+            <div class="form-group">
+
+                <label for="new-verification-word">
+                    NEW VERIFICATION WORD
+                </label>
+
+                <input
+                    id="new-verification-word"
+                    type="text"
+                    placeholder="Enter a new word"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                >
+
+            </div>
+
+
+            <button
+                id="save-verification-word-btn"
+                class="primary-button"
+                type="button"
+            >
+                SAVE VERIFICATION WORD
+            </button>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     DELETE ACCOUNT SCREEN
+     ========================================================= -->
+
+<section
+    id="delete-account-screen"
+    class="screen"
+>
+
+    <div class="auth-top">
+
+        <button
+            id="delete-account-back-btn"
+            class="back-button"
+            type="button"
+        >
+            ←
+        </button>
+
+    </div>
+
+
+    <div class="auth-content">
+
+        <h1>
+            Delete Account
+        </h1>
+
+        <p class="auth-subtitle">
+            Permanently delete your VYQIL account.
+        </p>
+
+
+        <div class="auth-card">
+
+            <div class="auth-card-title">
+                IMPORTANT
+            </div>
+
+            <p class="auth-card-text">
+                Account deletion is permanent. Make sure you have
+                secured any wallet information before continuing.
+            </p>
+
+
+            <button
+                id="confirm-delete-account-btn"
+                class="secondary-button"
+                type="button"
+            >
+                DELETE MY ACCOUNT
+            </button>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     CONNECT WALLET SCREEN
+     ========================================================= -->
+
+<section
+    id="connect-wallet-screen"
+    class="screen"
+>
+
+    <div class="auth-top">
+
+        <button
+            id="connect-wallet-back-btn"
+            class="back-button"
+            type="button"
+        >
+            ←
+        </button>
+
+    </div>
+
+
+    <div class="auth-content">
+
+        <h1>
+            Connect Wallet
+        </h1>
+
+        <p class="auth-subtitle">
+            Pick the wallet you already use, or get one below.
+        </p>
+
+
+        <div class="auth-card wallet-page">
+
+            <div class="wallet-group-label">CHOOSE YOUR WALLET</div>
+            <button class="primary-button wallet-reco" type="button" data-wallet-connect="trust-wallet">TRUST WALLET<span class="reco-tag">RECOMMENDED</span></button>
+
+            <div class="get-wallet-card">
+                <span class="get-wallet-title">New to crypto? Get Trust Wallet, free:</span>
+                <div class="get-wallet-buttons">
+                    <a class="secondary-button" href="https://play.google.com/store/apps/details?id=com.wallet.crypto.trustapp" target="_blank" rel="noopener">Download from Google Play</a>
+                    <a class="secondary-button" href="https://apps.apple.com/app/trust-crypto-bitcoin-wallet/id1288339409" target="_blank" rel="noopener">Download from the App Store</a>
+                </div>
+            </div>
+
+            <details class="more-wallets">
+            <summary>Other wallets</summary>
+            <div class="more-wallets-list">
+                <button class="secondary-button" type="button" data-wallet-connect="backpack">Backpack</button>
+                <button class="secondary-button" type="button" data-wallet-connect="phantom">Phantom</button>
+                <button class="secondary-button" type="button" data-wallet-connect="walletconnect" data-wallet-label="Solflare">Solflare</button>
+                <button class="secondary-button" type="button" data-wallet-connect="walletconnect" data-wallet-label="MetaMask">MetaMask</button>
+                <button class="secondary-button" type="button" data-wallet-connect="walletconnect" data-wallet-label="Coinbase Wallet">Coinbase Wallet</button>
+                <button class="secondary-button" type="button" data-wallet-connect="walletconnect" data-wallet-label="Rainbow">Rainbow</button>
+                <button class="secondary-button" type="button" data-wallet-connect="walletconnect" data-wallet-label="Zerion">Zerion</button>
+                <button class="secondary-button" type="button" data-wallet-connect="walletconnect" data-wallet-label="SafePal">SafePal</button>
+                <button class="secondary-button" type="button" data-wallet-connect="walletconnect" data-wallet-label="Binance Wallet">Binance Wallet</button>
+                <button class="secondary-button" type="button" data-wallet-connect="walletconnect" data-wallet-label="Ledger Live">Ledger Live</button>
+                <button class="secondary-button" type="button" data-wallet-connect="walletconnect" data-wallet-label="Uniswap Wallet">Uniswap Wallet</button>
+                <button class="secondary-button" type="button" data-wallet-connect="walletconnect" data-wallet-label="Exodus">Exodus</button>
+                <button class="secondary-button" type="button" data-wallet-connect="walletconnect" data-wallet-label="OKX Wallet">OKX Wallet</button>
+                <button class="secondary-button" type="button" data-wallet-connect="walletconnect" data-wallet-label="Bitget Wallet">Bitget Wallet</button>
+                <button class="secondary-button" type="button" data-wallet-connect="walletconnect" data-wallet-label="TokenPocket">TokenPocket</button>
+                <button class="secondary-button" type="button" data-wallet-connect="walletconnect" data-wallet-label="OneKey">OneKey</button>
+            </div>
+            </details>
+
+            <p id="wallet-connect-status" class="auth-card-text wallet-connect-status"></p>
+
+            <p class="wallet-fineprint">VYQIL never holds your keys or seed phrase. Approve the connection in your wallet, then return here. If your phone shows an "Open with" list, choose your wallet and tap "Just once".</p>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     WALLET CONNECTED SCREEN
+     ========================================================= -->
+
+<section
+    id="wallet-connected-screen"
+    class="screen"
+>
+
+    <div class="auth-top">
+
+        <button
+            id="wallet-connected-back-btn"
+            class="back-button"
+            type="button"
+        >
+            ←
+        </button>
+
+    </div>
+
+
+    <div class="auth-content">
+
+        <h1>
+            My Wallets
+        </h1>
+
+        <p class="auth-subtitle">
+            Connect as many wallets as you like. Choose which one SENDS and which one RECEIVES.
+        </p>
+
+        <div id="connected-wallet-list"></div>
+
+        <p id="connected-wallet-address" class="auth-card-text" hidden></p>
+        <p id="connected-wallet-provider" class="auth-card-text" hidden></p>
+
+        <button id="connect-another-btn" class="primary-button connect-another-btn" type="button">+ CONNECT ANOTHER WALLET</button>
+
+        <button id="disconnect-wallet-btn" class="secondary-button connect-another-btn" type="button">DISCONNECT SENDING WALLET</button>
+
+        <button id="reset-wc-btn" class="secondary-button connect-another-btn" type="button" style="margin-top:22px">WALLET STUCK ON "CONNECTING"? RESET CONNECTIONS</button>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     PAYMENT SUCCESS SCREEN
+     ========================================================= -->
+
+<section
+    id="payment-success-screen"
+    class="screen"
+>
+
+    <div class="auth-content">
+
+        <div class="verification-message">
+
+            <div class="verification-icon">
+                ✓
+            </div>
+
+            <h2>
+                Payment Sent
+            </h2>
+
+            <p>
+                Your payment has been submitted successfully.
+            </p>
+
+            <p id="payment-success-summary" class="auth-card-text"></p>
+            <a id="payment-success-link" class="explorer-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none">View on Solscan</a>
+
+        </div>
+
+
+        <button
+            id="payment-success-home-btn"
+            class="primary-button auth-button"
+            type="button"
+        >
+            BACK TO HOME
+        </button>
+
+    </div>
+
+</section>
+
+
+<!-- =========================================================
+     PAYMENT FAILED SCREEN
+     ========================================================= -->
+
+<section
+    id="payment-failed-screen"
+    class="screen"
+>
+
+    <div class="auth-content">
+
+        <div class="verification-message">
+
+            <div class="verification-icon">
+                !
+            </div>
+
+            <h2>
+                Payment Failed
+            </h2>
+
+            <p id="payment-failed-message" class="auth-card-text"></p>
+            <a id="payment-failed-link" class="explorer-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none">View on Solscan</a>
+
+        </div>
+
+
+        <button
+            id="payment-failed-back-btn"
+            class="primary-button auth-button"
+            type="button"
+        >
+            BACK TO SEND
+        </button>
+
+
+        <button
+            id="payment-failed-home-btn"
+            class="secondary-button auth-button"
+            type="button"
+        >
+            BACK TO HOME
+        </button>
+
+    </div>
+
+</section>
+
+
+</main>
+
+
+<!-- =========================================================
+     VYQIL / FIREBASE SCRIPTS
+     ========================================================= -->
+
+<script src="js/config.js"></script>
+
+
+<!-- Firebase -->
+
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
+
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
+
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
+
+
+<!-- Firebase Configuration -->
+
+<script src="js/firebase-config.js"></script>
+
+
+<!-- Solana library: builds the UNSIGNED transfer; the user's wallet signs it.
+     Version is pinned. See README -> "Locking down third-party scripts" to add an integrity hash. -->
+<script src="https://unpkg.com/@solana/web3.js@1.98.4/lib/index.iife.min.js" crossorigin="anonymous"></script>
+
+<!-- Optional WalletConnect SignClient (exposes window["@walletconnect/sign-client"]). -->
+
+<!-- VYQIL Files -->
+
+<script src="js/nacl-fast.min.js"></script>
+<script src="js/transfer.js"></script>
+<script src="js/sponsor.js"></script>
+<script src="js/coins.js"></script>
+<script src="js/price.js"></script>
+
+<script src="js/wc-ui.js"></script>
+<script src="js/deeplink-wallets.js"></script>
+<script src="js/wallet.js"></script>
+<script src="js/wallet-roles.js"></script>
+
+<script src="js/payments.js"></script>
+<script src="js/bizpay.js"></script>
+
+<script src="js/app.js"></script>
+
+<script src="js/auth.js"></script>
+
+
+<script>
+/* Account creation needs all three agreements ticked. */
+(function () {
+    var ids = ["agree-tos", "agree-risk", "agree-priv"], btns = ["continue-registration-btn"];
+    function all() { return ids.every(function (i) { var e = document.getElementById(i); return e && e.checked; }); }
+    function paint() { var ok = all(); btns.forEach(function (b) { var e = document.getElementById(b); if (e) { e.style.opacity = ok ? "" : "0.5"; e.setAttribute("aria-disabled", ok ? "false" : "true"); } }); if (ok) { var m = document.getElementById("agree-msg"); if (m) m.textContent = ""; } }
+    function block(ev) { if (all()) return; ev.stopImmediatePropagation(); ev.preventDefault(); var m = document.getElementById("agree-msg"); if (m) m.textContent = "Please tick all three boxes to create your account."; }
+    document.addEventListener("DOMContentLoaded", function () {
+        ids.forEach(function (i) { var e = document.getElementById(i); if (e) e.addEventListener("change", paint); });
+        btns.forEach(function (b) { var e = document.getElementById(b); if (e) e.addEventListener("click", block, true); });
+        paint();
+    });
+})();
+</script>
+</body>
+
+</html>

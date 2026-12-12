@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#050a14"><title>User guide - VyqilPay</title><style>
+:root{--bg:#050a14;--card:#0b1624;--line:rgba(120,170,230,.22);--tx:#e8f0fb;--mu:#9fb3cc;--ac:#1a7cff;--ac2:#7cc0ff;--warn:#ffcf5a}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:18px 16px 60px}
+h1{font-size:26px;margin:10px 0 6px;line-height:1.2}h2{font-size:20px;margin:30px 0 8px;padding-top:14px;border-top:1px solid var(--line);color:var(--ac2)}h3{font-size:16px;margin:18px 0 4px}
+p,li{color:var(--tx)}li{margin:5px 0}.mu{color:var(--mu);font-size:14px}
+a{color:var(--ac2)}.top{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;margin:4px 0 10px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:14px 0}
+.warn{border-color:var(--warn);background:rgba(255,207,90,.08)}.ok{border-color:#2fbf71;background:rgba(47,191,113,.08)}
+.steps{counter-reset:s;list-style:none;padding:0}.steps li{counter-increment:s;position:relative;padding:8px 0 8px 42px;margin:6px 0}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:30px;height:30px;border-radius:50%;background:var(--ac);color:#fff;font-weight:700;text-align:center;line-height:30px;font-size:15px}
+.btn{display:inline-block;background:var(--ac);color:#fff;border-radius:10px;padding:10px 16px;text-decoration:none;font-weight:700}
+@media print{body{background:#fff;color:#000}h2{color:#000}.box{border-color:#999;background:#fff}p,li{color:#000}}
+</style></head><body><div class="wrap"><div class="top"><a href="index.html">&larr; Back to VyqilPay</a><a href="guide.html">User guide</a><a href="legal.html">Legal and risk notices</a></div>
+<h1>VyqilPay User Guide</h1>
+<p class="mu">Simple steps for sending and receiving money with a username. No crypto experience needed.</p>
+<p class="top"><a href="#basics">The basics</a><a href="#usdc">What is USDC?</a><a href="#buy">Buy USDC</a><a href="#account">Create account</a><a href="#connect">Connect wallet</a><a href="#send">Send</a><a href="#receive">Receive</a><a href="#messages">Messages</a><a href="#business">Pay a business</a><a href="#safe">Stay safe</a><a href="#help">Fix problems</a></p>
+
+<h2 id="basics">The basics in one minute</h2>
+<ul>
+<li><b>VyqilPay lets you send and receive money using a username</b>, like @sam, instead of a long wallet address.</li>
+<li><b>Your money stays in your own wallet app</b> (we recommend Trust Wallet). VyqilPay never holds it and cannot move it. Every payment needs your OK inside your wallet.</li>
+<li><b>One coin, one network:</b> USDC on Solana. That is all VyqilPay uses.</li>
+<li><b>No gas fees.</b> You never need SOL or any other coin. Vyqil pays the network fee.</li>
+<li><b>One simple fee:</b> sending to a person adds 1% on top. Smallest payment is $1.00.</li>
+</ul>
+
+<h2 id="usdc">What is USDC? What is Solana? What is "gas"?</h2>
+<h3>USDC</h3>
+<p>USDC is a "digital dollar." One USDC is designed to always be worth about one US dollar. It is a type of crypto called a stablecoin, so its price does not jump around like Bitcoin. It is made by a company called Circle, not by Vyqil. It is not a bank account and is not insured, so only hold what you are comfortable with.</p>
+<h3>Solana</h3>
+<p>Solana is the network (the "road") your USDC travels on. Payments on it are fast, usually a few seconds, and cheap. USDC exists on many networks, and they are not interchangeable, so you must always pick <b>Solana</b>.</p>
+<h3>Gas fees</h3>
+<p>Most crypto networks charge a small "gas" fee every time you send something, and you normally need a bit of the network's own coin (SOL on Solana) to pay it. <b>With VyqilPay you do not.</b> Vyqil pays the network fee on every payment, so you only need USDC. The only cost to you is the 1% Vyqil fee when you send to a person, and it is shown before you confirm.</p>
+<div class="box">Your wallet app may still show a warning like "not enough SOL." That is the wallet's own check. Vyqil pays the fee. If a wallet will not let you continue, see "Fix problems" at the bottom.</div>
+
+<h2 id="buy">Step 1: Get a wallet and buy USDC on Solana</h2>
+<h3>Install Trust Wallet (recommended)</h3>
+<ol class="steps">
+<li>Download <b>Trust Wallet</b> from the Apple App Store or Google Play. Only use the official app.</li>
+<li>Open it and tap <b>Create a new wallet</b>. It shows you 12 secret words, your <b>recovery phrase</b>.</li>
+<li><b>Write the 12 words on paper, in order, and keep the paper somewhere safe.</b> Do not take a screenshot. Do not store them in notes, email or photos. Never tell anyone, and never type them into any website. VyqilPay and Trust Wallet will never ask for them. If you lose them, nobody can recover your money.</li>
+<li>Set the passcode when the app asks.</li>
+</ol>
+<h3>Buy USDC (Option A: inside Trust Wallet)</h3>
+<ol class="steps">
+<li>In Trust Wallet, tap <b>Buy</b> (or the Buy / Add crypto button).</li>
+<li>Search for <b>USDC</b>. Pick the one on the <b>Solana</b> network. It may be shown as "USDC (Solana)" or "USDC (SPL)". If you do not see Solana, search "USDC" in the wallet's token list and add the Solana one first.</li>
+<li>Enter how much you want in dollars. Remember to leave 1% extra for the Vyqil fee when you send, so for $100 buy about $102 to be safe.</li>
+<li>Choose a payment provider and pay with your card or bank. The provider will ask you to confirm your identity (name, ID, address). That is normal and comes from the provider, not VyqilPay. Providers charge their own fees, so compare the total before you confirm.</li>
+<li>Wait a few minutes. Your USDC shows up in Trust Wallet under the Solana network.</li>
+</ol>
+<h3>Buy USDC (Option B: on an exchange, then send it to your wallet)</h3>
+<ol class="steps">
+<li>Buy USDC on an exchange you already use (for example Coinbase).</li>
+<li>In Trust Wallet, tap <b>Receive</b>, search <b>USDC</b>, choose the <b>Solana</b> one, and copy the address.</li>
+<li>In the exchange, choose <b>Send / Withdraw</b>, pick <b>USDC</b>, and choose <b>Solana</b> as the network. Paste the address.</li>
+<li><b>Send a small test first</b> (for example $5). Wait until it arrives, then send the rest.</li>
+</ol>
+<div class="box warn"><b>Triple-check the network.</b> If you send USDC on the wrong network (for example Ethereum or Base) to your Solana address, it can be lost forever. The network must say <b>Solana</b> every time. Screens look different between apps and change over time, so go slowly and test with a small amount.</div>
+
+<h2 id="account">Step 2: Create your VyqilPay account</h2>
+<ol class="steps">
+<li>Open VyqilPay and tap <b>GET STARTED</b>.</li>
+<li>Choose a <b>username</b> (this is what people will use to pay you), your <b>email</b> and a <b>password</b>. Or tap <b>Continue with Google</b>.</li>
+<li>Choose a <b>verification word</b>. It is a word only you pick. When someone is about to pay you, they see your word and check that it matches what you tell them, so they know they found the real you. Pick something you can easily say out loud. It is not your password.</li>
+<li>Tap <b>CONTINUE</b>. We email you a link. Open the email, tap <b>Verify email</b>, then tap <b>I'VE VERIFIED MY EMAIL</b>. If you do not see it, check spam or junk.</li>
+<li>Strongly recommended: tap the <b>circle with your initial</b> at the top right, then <b>SECURITY</b>, then <b>MANAGE 2FA</b>, and turn on <b>two-factor authentication</b>. It protects your account if someone learns your password.</li>
+</ol>
+
+<h2 id="connect">Step 3: Connect your wallet</h2>
+<ol class="steps">
+<li>Tap the <b>circle with your initial</b> at the top right of any screen, tap <b>WALLETS</b>, then tap <b>CONNECT WALLET</b>.</li>
+<li>Pick your wallet. <b>Trust Wallet</b> is at the top and marked Recommended. Other wallets are listed under it. If you do not have a wallet yet, there are download buttons for Trust Wallet on this screen.</li>
+<li>Your wallet app opens and asks you to <b>approve the connection</b>. Tap approve or connect.</li>
+<li>Go back to VyqilPay. You should see your wallet listed as connected.</li>
+<li>If your phone shows an "Open with" list, choose your wallet and tap <b>Just once</b>.</li>
+</ol>
+<div class="box warn"><b>Important:</b> the wallet you connected to VyqilPay must be the same wallet that is selected and shown in Trust Wallet. If they are different, payments will fail or time out.</div>
+<h3>Several wallets? Choose which one sends and which one receives</h3>
+<p>You can connect as many wallets as you like. In <b>WALLETS</b>, choose which wallet is your <b>sending wallet</b> (the money comes out of it) and which is your <b>receiving wallet</b> (the money goes into it). They can be the same wallet or different ones. Tap <b>+ CONNECT ANOTHER WALLET</b> to add more, or <b>DISCONNECT</b> to remove one.</p>
+<h3>Stuck on "Connecting"?</h3>
+<p>In WALLETS tap <b>RESET CONNECTIONS</b>, then connect again. Make sure Trust Wallet is open and up to date.</p>
+
+<h2 id="send">Step 4: Send money</h2>
+<ol class="steps">
+<li>On Home, tap <b>SEND</b>.</li>
+<li>Check <b>Send from</b>. Pick the wallet you want to pay from. The screen says <b>USDC on Solana</b>.</li>
+<li>Type the person's username after the @. As you type, matching usernames appear. Tap the right one. You will see "Recipient found."</li>
+<li><b>Check the verification word.</b> It appears under their name. Ask the person (in person or by phone call) what their word is. If it does not match, <b>stop</b>. You may have the wrong person.</li>
+<li>Enter the <b>amount in dollars</b>. The smallest payment is $1.00.</li>
+<li>Add a <b>message</b> if you want (up to 140 characters), like "Rent for November." See the Messages section.</li>
+<li>Tap <b>CONTINUE</b>. The <b>Confirm Payment</b> screen shows who gets paid, the amount, the 1% Vyqil fee, and <b>You pay in total</b>. Example: send $100, the fee is $1, you pay $101 in total. The person receives the full $100.</li>
+<li>Check everything, then tap <b>CONFIRM PAYMENT</b>.</li>
+<li>Your wallet opens a request. <b>Read it and approve it in your wallet.</b> The payment only happens if you approve. (Trust Wallet opens by itself. If it does not, open it by hand.)</li>
+<li>When VyqilPay says <b>Payment Sent</b>, you are done. Tap <b>View on Solscan</b> if you want to see it on the public blockchain. It is also saved under <b>RECENT TRANSACTIONS</b> (top-right circle menu).</li>
+</ol>
+<div class="box">Before you send, make sure your wallet has enough USDC for the amount plus 1%. For $50 you need $50.50.</div>
+<div class="box"><b>First payment to a brand-new wallet:</b> a new wallet needs a one-time account setup on Solana. Vyqil pays for it, and about $0.40 is taken from the receiver's first payment to cover it. It happens once. If you are paying someone who has never received USDC, tell them so they are not surprised.</div>
+<div class="box warn"><b>Payments cannot be reversed.</b> There is no undo button and no one at VyqilPay can take it back. Always check the name, the verification word and the amount. For a big payment to someone new, send $1 first.</div>
+
+<h2 id="receive">Step 5: Receive money</h2>
+<ol class="steps">
+<li>First choose where your money lands. Tap the top-right circle, then <b>WALLETS</b>, and pick your <b>receiving wallet</b>. If you have just one wallet, it is used for both.</li>
+<li>On Home, tap <b>RECEIVE</b>. You see your username and your receiving wallet.</li>
+<li>Tell people your username. They send to it inside VyqilPay, and the money goes straight into your receiving wallet. You do not have to do anything else.</li>
+<li>Tap <b>COPY MY USERNAME</b> to paste it into a text. <b>COPY WALLET ADDRESS</b> is there too if you ever need it.</li>
+<li>When you tell them your username, also tell them your <b>verification word</b>, so they can check they have the right person.</li>
+</ol>
+<h3>Ask someone to pay you: Request Money</h3>
+<ol class="steps">
+<li>On the Receive screen tap <b>REQUEST MONEY</b>.</li>
+<li>Type the username of the person you are asking. Enter the dollar amount (minimum $1.00) and a message if you like, for example "Dinner last night."</li>
+<li>Tap <b>SEND REQUEST</b>. They get the request in VyqilPay. They only need to approve it in their wallet.</li>
+<li>See your requests under <b>PAYMENT REQUESTS</b> on Home or <b>VIEW PAYMENT REQUESTS</b> on the Receive screen. You see money asked of you, and money you requested.</li>
+</ol>
+<h3>When someone requests money from you</h3>
+<p>A bright blue <b>PAYMENT REQUESTS</b> button with a number appears on Home. Tap it, open the request, check the amount and who it is from, and pay it or ignore it. A request is never forced. Nothing happens unless you approve it in your wallet.</p>
+
+<h2 id="messages">Messages</h2>
+<ul>
+<li>When you send money you can add a short note (up to 140 characters). The person you pay can see it in their transaction.</li>
+<li>When you receive a payment that has a note, a bright blue button appears on Home: <b>NEW TRANSACTION WITH MESSAGE</b>. Tap it to read the note and see the payment. Once you open it, the button goes away.</li>
+<li>You can find every payment and its note later under <b>RECENT TRANSACTIONS</b> in the top-right circle menu. Tap a payment to see the status, amount, message, recipient and transaction ID.</li>
+<li>Do not put private information in a note, such as passwords, card numbers or recovery phrases. Messages are saved with the payment record.</li>
+</ul>
+
+<h2 id="business">Pay a Vyqil business</h2>
+<ol class="steps">
+<li>On Home tap <b>SCAN TO PAY A BUSINESS</b>.</li>
+<li>Scan the QR code on the business's invoice. Or paste the payment link and tap <b>USE THIS LINK</b>.</li>
+<li>Check the business name, the invoice number and the amount.</li>
+<li>Tap <b>CONFIRM PAYMENT</b> and approve it in your wallet.</li>
+</ol>
+<p>You pay exactly the invoice amount. There is no extra Vyqil fee for you. The business covers a 2% fee out of the payment.</p>
+
+<h2 id="safe">Stay safe</h2>
+<ul>
+<li><b>Never share your recovery phrase.</b> Not with VyqilPay, Trust Wallet, a friend, or "support." Anyone who asks is a scammer.</li>
+<li>Always match the <b>verification word</b> by voice or in person.</li>
+<li>Turn on <b>two-factor authentication</b> (top-right circle, then SECURITY).</li>
+<li>Be careful with strangers, urgent requests, and "you won" or "double your money" offers. Those are scams.</li>
+<li>Test with a small amount first.</li>
+<li>Change your email or password under <b>SETTINGS</b>, and your verification word under <b>SECURITY</b>, any time (top-right circle menu).</li>
+<li>You can delete your account under SETTINGS. That does not change past payments, which stay on the blockchain.</li>
+</ul>
+
+<h2 id="help">Fix problems</h2>
+<h3>"Waiting" or stuck on "Connecting"</h3>
+<p>Open your wallet app and look for a waiting request. In VyqilPay go to WALLETS and tap <b>RESET CONNECTIONS</b>. Then connect again.</p>
+<h3>Payment failed or timed out</h3>
+<p>Check that the wallet connected in VyqilPay is the same wallet selected in Trust Wallet. Check your USDC balance covers the amount plus 1%. Tap <b>BACK TO SEND</b> and try again. Check RECENT TRANSACTIONS before you retry to make sure it did not go through.</p>
+<h3>My wallet says "not enough SOL"</h3>
+<p>You do not need SOL. Vyqil pays the network fee. A few wallet apps show this warning on their own. If your wallet will not let you approve, try a different wallet such as Phantom, or contact support.</p>
+<h3>My balance looks wrong or my USDC is missing</h3>
+<p>Make sure your USDC is the Solana kind. Check the wallet shows the Solana network. If you sent USDC on the wrong network, VyqilPay cannot recover it.</p>
+<h3>I paid the wrong person</h3>
+<p>Payments cannot be reversed. Contact the person and ask them to send it back. VyqilPay cannot take it back for you.</p>
+<h3>Need help?</h3>
+<p class="mu">Support email: [SUPPORT EMAIL]</p>
+<div class="box mu">VyqilPay is not a bank. Crypto is risky. Read the <a href="legal.html">Legal and risk notices</a> before you use it. This guide is not financial or tax advice.</div>
+</div></body></html>

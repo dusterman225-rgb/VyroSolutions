@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pay a business · VyqilPay</title>
+<style>
+:root{--bg:#05080c;--card:#0d141c;--line:#1f2e3f;--tx:#eef3f8;--mut:#9fb0c4;--blue:#4b9cd3;--ok:#2fbf8b;--err:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#f3f6fa;--card:#fff;--line:#d5dee8;--tx:#10202f;--mut:#51667b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,Arial,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px}
+.c{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}
+h1{font-size:1.05rem;letter-spacing:.14em;margin:0 0 14px;color:var(--blue)}
+.biz{font-size:1.4rem;font-weight:700;margin:4px 0}.badge{display:inline-block;border:1px solid var(--ok);color:var(--ok);border-radius:999px;padding:2px 10px;font-size:.72rem;letter-spacing:.08em}
+.h{font-family:ui-monospace,Menlo,monospace;color:var(--mut);font-size:.85rem;margin:2px 0 14px}
+label{display:block;color:var(--mut);font-size:.8rem;font-weight:700;margin:12px 0 4px}
+input{width:100%;font:700 1.6rem system-ui;padding:12px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--tx)}
+button{width:100%;margin-top:16px;min-height:50px;border-radius:12px;border:1px solid var(--blue);background:rgba(75,156,211,.2);color:var(--tx);font:700 .9rem system-ui;letter-spacing:.1em;cursor:pointer}
+button:disabled{opacity:.5}.m{color:var(--mut);font-size:.82rem;margin-top:12px}.e{color:var(--err);margin-top:10px;font-size:.9rem}
+</style></head><body>
+<div class="c"><h1>VYQILPAY</h1><div id="v">Loading…</div></div>
+<script src="js/config.js"></script>
+<script>
+(function () {
+  var base = String((window.VYRO_CONFIG || {}).merchantUrl || '').replace(/\/+$/, ''), v = document.getElementById('v');
+  var h = (new URLSearchParams(location.search).get('m') || '').toLowerCase().replace(/[^a-z0-9_.]/g, '').slice(0, 40);
+  function mk(t, c, x) { var n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; }
+  function fail(t) { v.textContent = ''; v.appendChild(mk('div', 'e', t)); }
+  if (!h) return fail('This payment code is not complete. Ask the business for their code again.');
+  fetch(base + '/m/pub?u=' + encodeURIComponent(h)).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j.ok) throw new Error(j.detail || 'No verified business has that name.'); return j; }); }).then(function (m) {
+    v.textContent = '';
+    v.appendChild(mk('span', 'badge', 'VERIFIED BUSINESS')); v.appendChild(mk('div', 'biz', m.name)); v.appendChild(mk('div', 'h', m.handle));
+    v.appendChild(mk('label', '', 'AMOUNT TO PAY (USD, paid in USDC)'));
+    var a = mk('input'); a.inputMode = 'decimal'; a.placeholder = '0.00'; a.autocomplete = 'off'; v.appendChild(a);
+    var b = mk('button', '', 'CONTINUE'), e = mk('div', 'e'); b.type = 'button'; v.appendChild(b); v.appendChild(e);
+    v.appendChild(mk('div', 'm', 'Next you review the payment and approve it in your own wallet. VyqilPay never holds your money or your keys.'));
+    b.onclick = function () {
+      e.textContent = ''; b.disabled = true;
+      fetch(base + '/m/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ u: m.handle, amount: a.value.replace(/[$,\s]/g, '') }) })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok || !j.ok) throw new Error(j.detail || 'Could not start this payment.'); return j; }); })
+        .then(function (j) { location.href = 'index.html?pay=' + encodeURIComponent(j.request.id); })
+        .catch(function (x) { b.disabled = false; e.textContent = x.message; });
+    };
+  }).catch(function (x) { fail(x.message || 'Could not load this business.'); });
+})();
+</script></body></html>
