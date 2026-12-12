@@ -77,7 +77,7 @@
   }
   function pack(q) { return { r: q.reference, u: q.usdCents, a: q.amountBase, f: q.feeBase, n: q.net, w: q.wallet, fw: q.feeWallet, m: q.mint, at: q.at }; }
   function unpack(p) { return { reference: p.r, net: p.n, coin: 'USDC', usdCents: p.u, amountBase: p.a, feeBase: p.f, bizBase: p.a - p.f, decimals: 6, wallet: p.w, feeWallet: p.fw, mint: p.m, at: p.at }; }
-  function payLink(q, label) { return location.origin + '/pay.html#' + b64({ v: 1, n: q.net, w: q.wallet, fw: q.feeWallet, m: q.mint, a: q.amountBase, f: q.feeBase, d: 6, r: q.reference, u: q.usdCents, l: label || '', b: (Q.S.biz && Q.S.biz.name) || '' }); }
+  function payLink(q, label) { return location.origin + '/paylink.html#' + b64({ v: 1, n: q.net, w: q.wallet, fw: q.feeWallet, m: q.mint, a: q.amountBase, f: q.feeBase, d: 6, r: q.reference, u: q.usdCents, l: label || '', b: (Q.S.biz && Q.S.biz.name) || '' }); }
   function msgText(it, r, q, link) { return 'Hi, here is your payment link for ' + ((it.label && it.label(r)) || 'your balance') + ' (' + usd(q.usdCents) + ') from ' + ((Q.S.biz && Q.S.biz.name) || 'us') + ':\n' + link; }
   function clearReq(it, r) { return Q.recs().doc(r.id).update({ payReq: Q.FV.delete() }).catch(function () { /* ignore */ }); }
 
