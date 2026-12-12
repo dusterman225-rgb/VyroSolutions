@@ -11,8 +11,8 @@
     if (document.getElementById('vqphcss')) return;
     var s = document.createElement('style'); s.id = 'vqphcss';
     s.textContent = '.vqph{border:1px solid rgba(120,140,170,.35);border-radius:12px;padding:12px;margin:12px 0}.vqph label.ck{display:flex;gap:10px;align-items:flex-start;margin:6px 0;font-size:.95rem;cursor:pointer}.vqph input[type=checkbox]{width:20px;height:20px;flex:none;margin-top:1px}.vqph .sub{margin:4px 0 0 28px}.vqph .hint{font-size:.8rem;opacity:.75;margin:6px 0 0 0}'
-      + '.vqnote{display:flex;gap:10px;align-items:center;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:.92rem;border:1px solid rgba(120,140,170,.4)}.vqnote.on{border-color:#2ecc71;background:rgba(46,204,113,.12)}.vqnote.off{opacity:.8}.vqnote b{display:block}.vqnote small{display:block;opacity:.8}'
-      + '.vqphc{border:1px solid #00b3ff;border-radius:12px;padding:12px;margin:12px 0;font-size:.93rem;line-height:1.45}.vqphc b{display:block;margin-bottom:4px}.vqphc ul{margin:6px 0 0 18px;padding:0}';
+      + '.vqnote{display:flex;gap:10px;align-items:center;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:.92rem;border:1px solid rgba(120,140,170,.4)}.vqnote.on{border-color:#2ecc71;background:rgba(46,204,113,.12)}.vqnote.off{opacity:.8}.vqnote.red{border:2px solid #ff4d4d;box-shadow:0 0 10px rgba(255,77,77,.55);opacity:1}.vqphc button.vqsub{margin-top:12px;width:100%;background:#ff4d4d;color:#fff;font-weight:700;border:0;border-radius:10px;padding:12px;font-size:1rem}.vqnote b{display:block}.vqnote small{display:block;opacity:.8}'
+      + '.vqphc{border:2px solid #ff4d4d;box-shadow:0 0 10px rgba(255,77,77,.55);border-radius:12px;padding:12px;margin:12px 0;font-size:.93rem;line-height:1.45}.vqphc b{display:block;margin-bottom:4px}.vqphc ul{margin:6px 0 0 18px;padding:0}';
     document.head.appendChild(s);
   }
   function message(methods, biz, title) {
@@ -52,7 +52,12 @@
     css(); o = o || {};
     function row(on, t, sub) { return '<div class="vqnote ' + (on ? 'on' : 'off') + '"><span style="font-size:1.3rem">' + (on ? '✅' : '○') + '</span><span><b>' + esc(t) + '</b><small>' + esc(sub) + '</small></span></div>'; }
     el.innerHTML = row(!!o.esigned, 'Contract e-signed', o.esigned ? 'Signed electronically' + (o.esignedBy ? ' by ' + o.esignedBy : '') + (o.esignedAt ? ' on ' + o.esignedAt : '') + '.' : 'Not e-signed yet.')
-      + row(!!o.physical, 'Contract physically signed', o.physical ? 'Physically signed copy received' + (o.physicalAt ? ' on ' + o.physicalAt : '') + '.' : (o.required ? 'Physically signed copy required, not received yet.' : 'No physically signed copy received.'));
+      + (function () {
+        if (o.physical) return row(true, 'Contract physically signed', 'Physically signed copy received' + (o.physicalAt ? ' on ' + o.physicalAt : '') + '.');
+        if (o.required && o.submittedAt) return row(false, 'Customer delivered contract', 'Customer says it was delivered on ' + o.submittedAt + '. Tap Received once you have it.').replace('vqnote off', 'vqnote red');
+        if (o.required) return row(false, 'Contract physically signed', 'Physically signed copy required, not received yet.').replace('vqnote off', 'vqnote red');
+        return row(false, 'Contract physically signed', 'No physically signed copy received.');
+      })();
   }
   function customerHTML(d) {
     d = d || {}; if (!d.physicalRequired) return '';
@@ -60,7 +65,26 @@
     if (d.physicalReceivedAt || d.physicalReceivedOn) return '<div class="vqnote on"><span style="font-size:1.3rem">✅</span><span><b>Physically signed copy received</b><small>' + esc(d.physicalReceivedOn || '') + '</small></span></div>';
     var lines = String(d.physicalMessage || '').split(/\n\s*\n|\n/).filter(function (l) { return l.trim(); }), h = '<div class="vqphc"><b>Physically signed copy required</b>' + esc(lines[0] || '');
     lines.slice(1).forEach(function (l) { h += '<div style="margin-top:12px">' + esc(l) + '</div>'; });
+    if (d.physicalSubmittedAt) {
+      var at = ''; try { at = (d.physicalSubmittedAt.toDate ? d.physicalSubmittedAt.toDate() : new Date()).toLocaleDateString(); } catch (e) { at = ''; }
+      h += '<div style="margin-top:12px"><b>Marked as submitted' + (at ? ' on ' + esc(at) : '') + '</b>This outline stays red until the business confirms they received it.</div>';
+    } else h += '<button type="button" class="vqsub" data-vqph-submit="1">Submitted</button>';
     return h + '</div>';
+  }
+  // Wires the Submitted button inside el. ref = Firestore doc ref of the document, notify(text) tells the business.
+  function wire(el, d, ref, notify, repaint) {
+    var b = el && el.querySelector('[data-vqph-submit]'); if (!b) return;
+    b.onclick = function () {
+      b.disabled = true;
+      ref.update({ physicalSubmittedAt: firebase.firestore.FieldValue.serverTimestamp() }).then(function () {
+        d.physicalSubmittedAt = new Date(); 
+        var o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px';
+        o.innerHTML = '<div style="background:#0b1f33;color:#fff;border:2px solid #ff4d4d;border-radius:14px;max-width:420px;width:100%;padding:18px;font:15px/1.45 system-ui,Arial,sans-serif"><h2 style="margin:0 0 8px;font-size:1.15rem">Marked as submitted</h2><p>The outline will remain red until the business clicks Received.</p><button type="button" style="width:100%;background:#ff4d4d;color:#fff;font-weight:700;border:0;border-radius:10px;padding:12px;font-size:1rem">OK</button></div>';
+        document.body.appendChild(o); o.querySelector('button').onclick = function () { o.remove(); };
+        try { if (notify) notify('Customer delivered contract: ' + (d.title || 'document')); } catch (e) { /* ignore */ }
+        if (repaint) repaint(); else { el.innerHTML = customerHTML(d); }
+      }).catch(function () { b.disabled = false; alert('Could not mark it submitted. Please try again.'); });
+    };
   }
   // Pop-up for the customer: shows once per document (until they tap OK) that a physically signed copy is required and how to deliver it.
   // items: [{id, title, d}] where d is the document (needs physicalRequired, physicalMessage, physicalReceivedOn).
@@ -77,5 +101,6 @@
     b.innerHTML = h; o.appendChild(b); document.body.appendChild(o);
     b.querySelector('button').onclick = function () { todo.forEach(function (it) { seen[it.id + ':' + String(it.d.physicalMessage).length] = 1; }); try { localStorage.setItem('vqPhysAck', JSON.stringify(seen)); } catch (e) { /* ignore */ } o.remove(); };
   }
-  window.VQPhys = { popup: popup, missing: missing, ui: ui, fields: fields, message: message, notices: notices, customerHTML: customerHTML };
+  function when(t) { try { return t ? (t.toDate ? t.toDate() : new Date(t)).toLocaleDateString() : ''; } catch (e) { return ''; } }
+  window.VQPhys = { when: when, popup: popup, missing: missing, ui: ui, fields: fields, message: message, notices: notices, customerHTML: customerHTML, wire: wire };
 })();

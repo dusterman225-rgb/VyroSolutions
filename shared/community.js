@@ -24,7 +24,7 @@
   var SHARED = [
     ['Landscaping', 'Lawn care', 'Tree trimming'],
     ['House cleaning', 'Move-out and turnover cleaning', 'Carpet cleaning'],
-    ['Pest control'], ['Handyman / general repair', 'Junk removal']
+    ['Pest control'], ['Junk removal']
   ];
   function groupOf(t) { for (var i = 0; i < SHARED.length; i++) if (SHARED[i].indexOf(t) > -1) return i; return -1; }
   // True when two service names are the same service (same name, or in the same group above). "Other" never matches.
@@ -139,8 +139,8 @@
   var tcache = {};
   function trustFor(db, id) { if (!tcache[id]) tcache[id] = db.collection('directory').doc(id).get().then(function (d) { return d.exists ? trust(d.data()) : ''; }, function () { return ''; }); return tcache[id]; }
   // Posting limits (this device only) so one account cannot flood the neighborhood by accident.
-  function canPost() { try { var a = JSON.parse(localStorage.getItem('vq_post_log') || '[]').filter(function (t) { return Date.now() - t < 864e5; }); if (a.length && Date.now() - a[a.length - 1] < 60000) return 'Please wait a minute before posting again.'; if (a.length >= 10) return 'You have posted 10 requests today. Try again tomorrow.'; } catch (e) { /* no limit if storage is blocked */ } return ''; }
-  function notePost() { try { var a = JSON.parse(localStorage.getItem('vq_post_log') || '[]').filter(function (t) { return Date.now() - t < 864e5; }); a.push(Date.now()); localStorage.setItem('vq_post_log', JSON.stringify(a)); } catch (e) { /* optional */ } }
+  function canPost(biz) { try { var a = JSON.parse(localStorage.getItem('vq_post_log' + (biz ? '_' + biz : '')) || '[]').filter(function (t) { return Date.now() - t < 864e5; }); if (a.length && Date.now() - a[a.length - 1] < 60000) return 'Please wait a minute before posting again.'; if (a.length >= 15) return 'You have posted 15 requests today. Try again tomorrow.'; } catch (e) { /* no limit if storage is blocked */ } return ''; }
+  function notePost(biz) { try { var k = 'vq_post_log' + (biz ? '_' + biz : ''); var a = JSON.parse(localStorage.getItem(k) || '[]').filter(function (t) { return Date.now() - t < 864e5; }); a.push(Date.now()); localStorage.setItem(k, JSON.stringify(a)); } catch (e) { /* optional */ } }
   // Tells the Vyqil team a request is spam or abusive. Only the team can read reports.
   function report(db, l, uid, bizId) {
     var r = window.prompt('What is wrong with this request? (spam, fake, abusive, wrong place...)'); if (!r || !r.trim()) return Promise.resolve(false);

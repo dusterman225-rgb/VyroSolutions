@@ -12,7 +12,9 @@
   }, start: function (ctx, signOutFn) {
     if (!ctx || ctx.role === 'kiosk') return;
     var limit = window.vyroIdle.limitFor(ctx.role) * 60000, last = now(), done = false;
-    var stored = read(); if (stored && now() - stored > limit) { out(); return; }
+    // Only count idle time from this same sign-in: a stale time left from an earlier session must not sign someone out right after they log in again.
+    var stored = read(), li = 0; try { li = Date.parse(ctx.user.metadata.lastSignInTime) || 0; } catch (e) { li = 0; }
+    if (stored && stored > li && now() - stored > limit) { out(); return; }
     function out() { if (done) return; done = true; try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } Promise.resolve(signOutFn()).catch(function () { }); }
     function touch() { var t = now(); if (t - last > 5000) { last = t; write(); } }
     ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach(function (ev) { window.addEventListener(ev, touch, { passive: true, capture: true }); });
