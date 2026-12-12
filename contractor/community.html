@@ -173,7 +173,7 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
       shown = [];
       var list = leads.filter(function (l) {
         if (dis[l.id]) return false;
-        if (l.to !== ctx.bizId && !V.leadFitsProduct(l.trade, l.target, 'contractor')) return false; if (l.to && l.to !== ctx.bizId) return false; if (l.fromBiz === ctx.bizId) return false;
+        if (l.to !== ctx.bizId && !V.leadFitsProduct(l.trade, l.target, 'contractor')) return false; if (l.to && l.to !== ctx.bizId) return false; if (l.fromBiz === ctx.bizId) return false; if (V.publicStale(l)) return false;
         l._mi = V.miles(me.lat, me.lng, l.lat, l.lng); if (l._mi > Math.min(me.radius, l.radius || 100)) return false;
         if (filterTrade ? !(l.trade === filterTrade || V.sameTrade(l.trade, filterTrade)) : !inMyTrades(l) && !l.to) return false; return true;
       }).sort(function (a, b) { var s = seenMap(); return ((s[a.id] ? 1 : 0) - (s[b.id] ? 1 : 0)) || (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0) || a._mi - b._mi; });
@@ -193,7 +193,7 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
 
         var rpt = el('button', 'btn ghost', 'Report this request'); rpt.type = 'button'; rpt.onclick = function () { V.report(db, l, ctx.user.uid, ctx.bizId).then(function (ok) { if (ok) { rpt.textContent = 'Reported. Thank you.'; rpt.disabled = true; } }, function (e) { $('reqMsg').className = 'note err'; $('reqMsg').textContent = vyro.friendly(e); }); };
         if (mine[l.id]) { var mg = el('button', 'btn ghost', 'Messages'); mg.type = 'button'; mg.onclick = function () { V.openThread(db, l.id, ctx.bizId, ctx.user.uid, false, l.fromName); }; inn.appendChild(mg); }
-        var rb = el('button', 'btn', mine[l.id] ? 'Update my reply' : 'Reply with my details'); rb.type = 'button'; rb.onclick = function () { reply(l); }; inn.appendChild(rb);
+        var rb = el('button', 'btn', mine[l.id] ? 'Update my reply' : 'Reply with my details'); rb.type = 'button'; rb.onclick = function () { reply(l); }; if (l.source !== 'public') inn.appendChild(rb);
         if (added[l.id]) { var ce = el('a', 'btn', 'Create estimate'); ce.href = 'estimate.html?lead=' + added[l.id] + '&tpl=' + encodeURIComponent(l.trade || ''); inn.appendChild(ce); inn.appendChild(el('div', 'note ok', 'In your Leads.')); }
         else { var ab = el('button', 'btn ghost', 'Add to my Leads'); ab.type = 'button'; ab.onclick = function () { addLead(l, ab); }; inn.appendChild(ab); }
         var rm = el('button', 'btn ghost', 'Remove from my dashboard'); rm.type = 'button'; rm.onclick = function () { if (confirm('Remove this lead from your dashboard? Only you stop seeing it. The other business is not told.')) { var dm = dismissedMap(); dm[l.id] = Date.now(); lset('vq_ldis_' + ctx.bizId, dm); draw(); } };
