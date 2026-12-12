@@ -153,9 +153,9 @@
           city: String(place.city || '').slice(0, 60), lat: V.r2(place.lat), lng: V.r2(place.lng), cell: V.cellOf(V.r2(place.lat), V.r2(place.lng)), to: to || '', toName: (toName || '').slice(0, 80), radius: +rad.value, status: 'open', phone: shp.checked ? ph.value.trim().slice(0, 30) : '', email: emIn.value.trim().slice(0, 80), recId: rec && rec.id ? rec.id : '', createdAt: Q.FV.serverTimestamp() };
       }
       function post(to, toName, btn, prod) {
-        var d = build(to, toName); if (!d) return; if (to && prod && prod !== d.target) d.target = prod; var cw = V.canPost(); if (cw) { msg.textContent = cw; return; } msg.textContent = ''; btn.disabled = true;
+        var d = build(to, toName); if (!d) return; if (to && prod && prod !== d.target) d.target = prod; var cw = V.canPost(S.biz.id); if (cw) { msg.textContent = cw; return; } msg.textContent = ''; btn.disabled = true;
         db().collection('communityLeads').add(d).then(function (ref) {
-          V.notePost(); V.notify('lead', ref.id);
+          V.notePost(S.biz.id); V.notify('lead', ref.id);
           if (rec && rec.id) { var up = { updatedAt: Q.FV.serverTimestamp() }; up[cidKey(d.target)] = ref.id; Q.recs().doc(rec.id).update(up).catch(function () { /* request is still sent */ }); }
           close(); Q.toast(to ? 'Request sent to ' + toName + '.' : 'Request sent to every matching Vyqil business near you. Replies show in More > Community.');
         }, function (e) { btn.disabled = false; msg.textContent = Q.friendly(e); });

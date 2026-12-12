@@ -12,6 +12,8 @@
   function friendly(e) { var m = { 'auth/invalid-credential': 'That email and password do not match.', 'auth/wrong-password': 'That email and password do not match.', 'auth/user-not-found': 'That email and password do not match.', 'auth/too-many-requests': 'Too many tries. Wait a few minutes and try again.', 'permission-denied': 'That was not allowed. Please sign in again.', unavailable: 'No connection. Try again.' }; return m[e && (e.code || '')] || (e && e.message) || 'Something went wrong. Try again.'; }
   // ---- new-item outline, dropdowns, red 7-day border and the Download PDF button (same as the Contractor portal) ----
   (function () { var st = document.createElement('style'); st.textContent = '.vqneon{outline:2px solid #00e5ff;outline-offset:2px;border-radius:10px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}.vqurgent{border:2px solid #ff4d4f!important;border-radius:12px;box-shadow:0 0 10px rgba(255,77,79,.45);margin:8px 0}details.vqfold{margin:10px 0;border:1px solid var(--line,#27405c);border-radius:12px;padding:0 10px}details.vqfold>summary{cursor:pointer;font-weight:700;padding:12px 0;list-style:none;display:flex;justify-content:space-between;color:#fff}details.vqfold>summary small{color:#9fb0c4;font-weight:400}'; document.head.appendChild(st); })();
+  function aliveOk(id) { try { var t = (JSON.parse(localStorage.getItem('vq_alive') || '{}') || {})[id]; return !!t && Date.now() - t < 43200000; } catch (e) { return false; } }
+  function aliveSet(id) { try { var m = JSON.parse(localStorage.getItem('vq_alive') || '{}') || {}; m[id] = Date.now(); localStorage.setItem('vq_alive', JSON.stringify(m)); } catch (e) { /* optional */ } }
   function seenKey(pid) { return 'vqSeenItems_' + pid; }
   function seenGet(pid) { try { return JSON.parse(localStorage.getItem(seenKey(pid)) || '{}') || {}; } catch (e) { return {}; } }
   function seenMark(pid, k) { try { var m = seenGet(pid); m[k] = 1; localStorage.setItem(seenKey(pid), JSON.stringify(m)); } catch (e) { /* optional */ } }
@@ -133,8 +135,15 @@
         }
         var portals = []; db.collection('custPortals').where('custEmail', '==', email).get().then(function (sn) {
           portals = sn.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
-          return Promise.all(portals.map(function (p) { return db.collection('alive').doc(p.bizId).get().then(function () { p._gone = false; }, function (e) { p._gone = !!(e && e.code === 'permission-denied'); }); })).then(function () { portals = portals.filter(function (p) { return !p._gone; }); return Promise.all(portals.map(function (p) { return db.collection('bookingPages').doc(p.bizId).get().then(function (d) { pages[p.bizId] = d.exists ? d.data() : null; }); })); });
-        }).then(function () { paint(portals); db.collection('apptRequests').where('email', '==', email).onSnapshot(function (sn) { reqsAll = sn.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; }); if (!document.querySelector('.portal-form-open')) paint(portals); }, function () { /* list is optional */ }); }, function (e) { inner.appendChild(el('div', 'note err', friendly(e))); });
+          return Promise.all(portals.map(function (p) { if (aliveOk(p.bizId)) { p._gone = false; return Promise.resolve(); } return db.collection('alive').doc(p.bizId).get().then(function () { p._gone = false; aliveSet(p.bizId); }, function (e) { p._gone = !!(e && e.code === 'permission-denied'); }); })).then(function () { portals = portals.filter(function (p) { return !p._gone; }); return Promise.all(portals.map(function (p) { return db.collection('bookingPages').doc(p.bizId).get().then(function (d) { pages[p.bizId] = d.exists ? d.data() : null; }); })); });
+        }).then(function () { paint(portals); db.collection('apptRequests').where('email', '==', email).onSnapshot(function (sn) { reqsAll = sn.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
+            if (!portals.length && reqsAll.length) {
+              // Booked through the booking page but not invited to a portal yet: still show their requests and appointments.
+              var seenB = {}, syn = []; reqsAll.forEach(function (r) { if (r.bizId && !seenB[r.bizId]) { seenB[r.bizId] = 1; syn.push({ bizId: r.bizId, bizName: r.bizName || 'Your business', custEmail: email }); } });
+              Promise.all(syn.map(function (p) { return db.collection('bookingPages').doc(p.bizId).get().then(function (d) { pages[p.bizId] = d.exists ? d.data() : null; }, function () { pages[p.bizId] = null; }); })).then(function () { if (!document.querySelector('.portal-form-open')) paint(syn); });
+              return;
+            }
+            if (!document.querySelector('.portal-form-open')) paint(portals); }, function () { /* list is optional */ }); }, function (e) { inner.appendChild(el('div', 'note err', friendly(e))); });
         pushBtn(inner);
       }
       var out = el('button', 'link', 'Sign out'); out.type = 'button'; out.onclick = function () { auth.signOut(); }; inner.appendChild(out);
@@ -219,7 +228,7 @@
             row.addEventListener('click', function () {
               seenMark(p.id, key); row.classList.remove('vqneon'); refreshNeon();
               panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; if (built) return; built = true;
-              var pn = el('div'); pn.innerHTML = window.VQPhys ? VQPhys.customerHTML(x) : ''; panel.appendChild(pn);
+              var pn = el('div'); pn.innerHTML = window.VQPhys ? VQPhys.customerHTML(x) : ''; panel.appendChild(pn); if (window.VQPhys && VQPhys.wire) VQPhys.wire(pn, x, db.collection('custPortals').doc(p.id).collection('docs').doc(d.id), null);
               var body = el('pre', 'hint'); body.style.cssText = 'white-space:pre-wrap;word-break:break-word;font-family:inherit;max-height:320px;overflow:auto;margin:8px 0'; body.textContent = x.body || ''; panel.appendChild(body);
               var br = el('div', 'btns'); panel.appendChild(br); var pr = el('button', 'btn ghost sm', 'View and print'); pr.type = 'button'; br.appendChild(pr); pr.onclick = function () { loadSC(function () { VQSigned.show({ title: x.title || 'Document', body: x.body || '', sig: x.sig || null, signedAt: x.signedAt || null, plain: !x.sig }); }); }; var pdf = el('button', 'btn ghost sm', 'Download PDF'); pdf.type = 'button'; br.appendChild(pdf);
               loadSC(function () { VQSigned.attach(pdf, function () { return { title: x.title || 'Document', body: x.body, sig: x.sig || null, signedAt: x.signedAt || null, plain: !x.sig }; }); });

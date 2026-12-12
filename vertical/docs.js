@@ -95,7 +95,7 @@
       if (!d) return;
       Q.modal(function (s, close) {
         s.appendChild(el('h3', '', d.title || K[kind].label)); var nt = el('div'); s.appendChild(nt);
-        var n = { esigned: !!d.sig || !!r.approvedBy, esignedBy: (d.sig && d.sig.name) || d.approvedBy, esignedAt: d.signedAt && d.signedAt.toDate ? d.signedAt.toDate().toLocaleDateString() : (d.approvedAt && d.approvedAt.toDate ? d.approvedAt.toDate().toLocaleDateString() : ''), physical: !!d.physicalReceivedOn, physicalAt: d.physicalReceivedOn, required: !!d.physicalRequired };
+        var n = { esigned: !!d.sig || !!r.approvedBy, esignedBy: (d.sig && d.sig.name) || d.approvedBy, esignedAt: d.signedAt && d.signedAt.toDate ? d.signedAt.toDate().toLocaleDateString() : (d.approvedAt && d.approvedAt.toDate ? d.approvedAt.toDate().toLocaleDateString() : ''), physical: !!d.physicalReceivedOn, physicalAt: d.physicalReceivedOn, submittedAt: VQPhys.when(d.physicalSubmittedAt), required: !!d.physicalRequired };
         VQPhys.notices(nt, n);
         if (d.response === 'revise' || d.response === 'declined') s.appendChild(el('p', 'hint', (d.response === 'declined' ? 'Declined' : 'Asked for changes') + ': ' + (d.responseReason || '')));
         var b = el('div', 'btns'); s.appendChild(b);
