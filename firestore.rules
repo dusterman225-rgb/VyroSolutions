@@ -350,7 +350,9 @@ service cloud.firestore {
       match /jobs/{j} {
         allow read: if signedIn() && isMember(b);
         allow create: if signedIn() && isMember(b) && validJob();
-        allow update: if signedIn() && isMember(b) && validJob();
+        // Anyone on the team can update a job (status, notes, dates), but only an owner, manager or supervisor can change the contract amount.
+        allow update: if signedIn() && isMember(b) && validJob()
+          && (request.resource.data.contractCents == resource.data.contractCents || roleOf(b) in ['owner', 'gm', 'supervisor']);
         allow delete: if signedIn() && isMember(b) && roleOf(b) in ['owner', 'gm', 'supervisor'];
 
         match /updates/{u} {
