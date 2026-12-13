@@ -15,7 +15,7 @@
 <div id="flash"></div><div id="alerts"></div>
 <div class="card hide" id="inv"><h2>Invitations</h2><div id="invList"></div></div>
 <div id="list"></div>
-<div class="card" id="plink"><h2>Customer portal link</h2>
+<div class="card hide" id="plink"><h2>Customer portal link</h2>
   <div class="note">Share this one link with your customers. It opens your Vyqil home page with Owner sign in and Client sign in. Clients pick their portal from a list.</div>
   <div class="note"><b id="plUrl" style="word-break:break-all"></b></div>
   <button class="btn ghost" id="plCopy" type="button">Copy link</button> <a class="btn ghost" id="plOpen" href="/links" target="_blank" style="text-decoration:none">Open</a>
@@ -110,6 +110,7 @@ async function loadAll(){
     var no=vnet.el('button','btn ghost','Decline'); no.onclick=async function(){ try{ await vnet.declineInvite(i); await loadAll(); }catch(e){ $('err').textContent=vnet.friendly(e);} };
     b.appendChild(ok); b.appendChild(no); r.appendChild(b); $('invList').appendChild(r); });
   loadNotices();
+  $('plink').classList.remove('hide');
 }
 vnet.requireAuth(async function(u){
   U=u; $('verify').classList.toggle('hide',!!u.emailVerified);
