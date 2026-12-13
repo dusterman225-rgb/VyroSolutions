@@ -64,11 +64,11 @@
   .req{color:#ff6b6b}.reqnote{font-size:.88rem;color:var(--dim)}
   #fvMsg{font-size:.92rem;min-height:1.2em}
   #fvMsg.err{color:#ff8a80}#fvMsg.ok{color:#7be0a8}
-  html{scroll-behavior:smooth}section,#legal{scroll-margin-top:70px}
-  .nav{position:relative}
+  html{scroll-behavior:smooth}section,#legal{scroll-margin-top:80px}
+  .nav{position:sticky;top:0;z-index:60;background:rgba(5,7,10,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);padding:8px 0;margin-top:0;border-bottom:1px solid var(--line)}
   #menuBtn{background:transparent;border:1px solid var(--line);border-radius:10px;width:42px;height:42px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;margin-right:10px;padding:0}
   #menuBtn span{display:block;width:20px;height:2px;background:var(--text);border-radius:2px}
-  #menuPanel{position:absolute;left:0;top:52px;z-index:50;min-width:230px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 12px 30px rgba(0,0,0,.5);display:none}
+  #menuPanel{position:absolute;left:0;top:58px;z-index:50;min-width:230px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 12px 30px rgba(0,0,0,.5);display:none}
   #menuPanel.open{display:block}
   #menuPanel a{display:block;padding:10px 12px;border-radius:8px;color:var(--text);text-decoration:none;font-size:.95rem}
   #menuPanel a:hover,#menuPanel a:focus{background:rgba(100,188,247,.12)}
