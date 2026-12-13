@@ -1,204 +1,222 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#05070A">
-<title>VyqilSolutions - Simple apps for your business and your home</title>
-<meta name="description" content="VyqilSolutions makes simple phone-first apps for contractors, restaurants, takeout and retail shops, event planners and more. One login, add apps as you grow.">
-<link rel="stylesheet" href="css/net.css"><link rel="manifest" href="manifest.webmanifest">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05070A">
+<title>VyqilSolutions | Business tools, made simpler</title>
+<meta name="description" content="A connected family of practical apps for contractors, restaurants, retailers, property professionals and service businesses. One account. Tools that grow with you.">
+<link rel="stylesheet" href="css/net.css">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="/icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <style>
-  .hero{padding:26px 0 8px;text-align:center}
-  .hero h1{font-size:2rem;line-height:1.15;margin:10px 0}
-  .hero p{color:var(--dim);font-size:1.05rem;margin:6px auto 16px;max-width:30em}
-  .cta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-  .cta .btn{min-width:140px;text-decoration:none}
-  .nav{display:flex;align-items:center;justify-content:space-between;gap:10px}
-  .nav .brand{font-weight:800;letter-spacing:.06em;color:var(--text);text-decoration:none}
-  .nav .btn{min-height:38px;padding:0 14px;text-decoration:none}
-  section{margin:34px 0}
-  section>h2{font-size:1.35rem;margin:0 0 6px}
-  .lead{color:var(--dim);margin:0 0 12px}
-  .grid{display:grid;grid-template-columns:1fr;gap:12px}
-  @media(min-width:560px){.grid{grid-template-columns:1fr 1fr}}
-  .pcard{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
-  .pcard h3{margin:0 0 2px;font-size:1.05rem;letter-spacing:0;text-transform:none;color:var(--text)}
-  .pcard .for{color:var(--dim);font-size:.88rem;margin-bottom:8px}
-  .pcard ul{margin:6px 0 10px;padding-left:18px;color:var(--text);font-size:.92rem}
-  .pcard li{margin:2px 0}
-  .price{font-size:1.25rem;font-weight:800;color:var(--blue)}
-  .price small{font-weight:400;color:var(--dim);font-size:.82rem}
-  .banner2{background:#0b2233;border:1px solid var(--blue);color:#cfe8f8;border-radius:12px;padding:12px 14px;margin:14px 0;font-size:.93rem}
-  .ex{background:var(--panel);border:1px dashed var(--line);border-radius:14px;padding:14px;margin:12px 0}
-  .ex b{color:var(--blue)}
-  .steps{counter-reset:s;display:grid;gap:10px}
-  .steps div{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px 12px 48px;position:relative}
-  .steps div:before{counter-increment:s;content:counter(s);position:absolute;left:14px;top:12px;width:24px;height:24px;border-radius:50%;background:var(--blue);color:#05070A;font-weight:800;text-align:center;line-height:24px;font-size:.85rem}
-  .trust{display:grid;gap:8px;font-size:.93rem}
-  .trust div{padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
-  .pcard.soon{opacity:.92;border-style:dashed}
-  .pcard .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
-  .badge-soon{flex:0 0 auto;font-size:.72rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#05070A;background:#f5c542;border-radius:999px;padding:3px 10px;white-space:nowrap}
-  .pcard .about{color:var(--text);font-size:.93rem;margin:6px 0 8px}
-  .pcard h4{margin:10px 0 2px;font-size:.82rem;letter-spacing:.05em;text-transform:uppercase;color:var(--blue)}
-  .pcard.wide{grid-column:1/-1}
-  .soon-note{color:var(--dim);font-size:.88rem;margin-top:8px}
-  details.dd{background:var(--panel);border:1px solid var(--line);border-radius:16px;margin:12px 0;overflow:hidden}
-  details.dd>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px;font-size:1.1rem;-webkit-tap-highlight-color:transparent}
-  details.dd>summary::-webkit-details-marker{display:none}
-  details.dd>summary small{display:block;color:var(--dim);font-size:.84rem;font-weight:400;margin-top:2px}
-  details.dd>summary i{width:11px;height:11px;border-right:2px solid var(--blue);border-bottom:2px solid var(--blue);transform:rotate(45deg);transition:transform .2s;flex:0 0 auto;margin-right:4px}
-  details.dd[open]>summary i{transform:rotate(-135deg)}
-  details.dd[open]>summary{border-bottom:1px solid var(--line)}
-  .ddbody{padding:4px 14px 16px}
-  h3.sub{margin:22px 0 8px;font-size:1.02rem}
-  .badge-new{flex:0 0 auto;font-size:.72rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#05070A;background:var(--blue);border-radius:999px;padding:3px 10px;white-space:nowrap}
-  .open-btn{display:inline-block;margin-top:10px;text-decoration:none;min-height:40px;line-height:40px;padding:0 18px}
-  .fv{display:grid;gap:10px;margin-top:12px}
-  .fv label{display:block;font-size:.85rem;color:var(--dim);margin-bottom:3px}
-  .fv input,.fv textarea{width:100%;box-sizing:border-box;background:#05070A;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;font:inherit}
-  .fv .two{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:560px){.fv .two{grid-template-columns:1fr 1fr}}
-  .svcs{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:560px){.svcs{grid-template-columns:1fr 1fr}}
-  .svcs fieldset{border:1px solid var(--line);border-radius:12px;padding:8px 12px 10px;margin:0;min-width:0}
-  .svcs legend{font-size:.82rem;font-weight:700;color:var(--blue);padding:0 6px}
-  .svcs label{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:.9rem;color:var(--text)}
-  .svcs input{width:auto;margin:0}
-  .req{color:#ff6b6b}.reqnote{font-size:.88rem;color:var(--dim)}
-  #fvMsg{font-size:.92rem;min-height:1.2em}
-  #fvMsg.err{color:#ff8a80}#fvMsg.ok{color:#7be0a8}
-  html{scroll-behavior:smooth}section,#legal{scroll-margin-top:80px}
-  .nav{position:sticky;top:0;z-index:60;background:rgba(5,7,10,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);padding:8px 0;margin-top:0;border-bottom:1px solid var(--line)}
-  #menuBtn{background:transparent;border:1px solid var(--line);border-radius:10px;width:42px;height:42px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;margin-right:10px;padding:0}
-  #menuBtn span{display:block;width:20px;height:2px;background:var(--text);border-radius:2px}
-  #menuPanel{position:absolute;left:0;top:58px;z-index:50;min-width:230px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 12px 30px rgba(0,0,0,.5);display:none}
-  #menuPanel.open{display:block}
-  #menuPanel a{display:block;padding:10px 12px;border-radius:8px;color:var(--text);text-decoration:none;font-size:.95rem}
-  #menuPanel a:hover,#menuPanel a:focus{background:rgba(100,188,247,.12)}
-  #menuPanel hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
-  #legal ul{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}
-  #legal a{color:var(--blue)}
-  footer{border-top:1px solid var(--line);padding:18px 0;color:var(--dim);font-size:.85rem;text-align:center}
-  footer a{color:var(--dim)}
+:root{--page-width:1120px;--blue:#4B9CD3;--bg:#05070A;--panel:#0C1117;--line:rgba(201,209,217,.14);--text:#E8EDF2;--dim:#9AA6B2}
+html{scroll-behavior:smooth;scroll-padding-top:88px}
+body{background:var(--bg);color:var(--text);line-height:1.6}
+.wrap{max-width:var(--page-width);padding:0 28px 72px}
+a{transition:color .18s ease,background .18s ease,border-color .18s ease}
+.btn{min-height:46px;padding:0 20px;border-radius:9px;margin:0;font-size:.94rem}
+.btn.ghost{border-color:rgba(232,237,242,.25)}
+.btn:hover{filter:brightness(1.08);transform:translateY(-1px)}
+.site-header{position:sticky;top:0;z-index:100;background:rgba(5,7,10,.94);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.nav{max-width:var(--page-width);margin:auto;padding:12px 28px;display:flex;align-items:center;gap:24px;min-height:76px}
+.brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--text);font-weight:800;letter-spacing:.035em;white-space:nowrap}
+.brand img{width:42px;height:42px;object-fit:contain;border-radius:10px}
+.brand span{font-size:1.02rem}
+.nav-links{display:flex;align-items:center;justify-content:center;gap:22px;margin-left:auto}
+.nav-links a{color:#B9C4CE;text-decoration:none;font-size:.9rem;font-weight:550}
+.nav-links a:hover{color:#fff}
+.nav-actions{display:flex;gap:10px;align-items:center}
+#menuBtn{display:none}
+#menuPanel{display:none}
+.hero{padding:88px 0 76px;text-align:left;max-width:850px;margin:0 auto}
+.hero-kicker{display:inline-flex;align-items:center;gap:9px;color:#9CCEF0;font-size:.78rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;margin-bottom:20px}
+.hero-kicker:before{content:"";width:24px;height:1px;background:var(--blue)}
+.hero h1{font-size:clamp(2.6rem,6vw,4.8rem);line-height:1.06;letter-spacing:-.045em;max-width:850px;margin:0 0 22px;font-weight:760}
+.hero h1 em{font-style:normal;color:var(--blue)}
+.hero p{font-size:1.15rem;line-height:1.7;color:#AAB6C1;max-width:660px;margin:0 0 30px}
+.hero .cta{justify-content:flex-start;gap:12px}
+.hero .note{margin-top:16px;color:#83909C;font-size:.86rem}
+.hero-mark{width:min(100%,360px);height:auto;display:block;margin:0 0 30px;object-fit:contain;object-position:left}
+.cta{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+section{margin:0;padding:76px 0;border-top:1px solid rgba(201,209,217,.1)}
+section>h2{font-size:clamp(1.65rem,3vw,2.25rem);letter-spacing:-.025em;line-height:1.2;margin:0 0 12px}
+.lead{color:var(--dim);font-size:1.02rem;line-height:1.7;max-width:760px;margin:0 0 28px}
+.section-head{max-width:760px;margin-bottom:28px}
+.eyebrow{font-size:.73rem;letter-spacing:.15em;text-transform:uppercase;color:var(--blue);font-weight:750;margin:0 0 10px}
+.intro-grid{display:grid;grid-template-columns:1.3fr .7fr;gap:22px;align-items:stretch}
+.intro-panel{background:linear-gradient(145deg,#101923,#0C1117);border:1px solid var(--line);border-radius:16px;padding:28px}
+.intro-panel h2{font-size:1.45rem;margin:0 0 10px}
+.intro-panel p{color:var(--dim);margin:0;max-width:650px}
+.intro-side{border:1px solid var(--line);border-radius:16px;padding:24px;display:flex;flex-direction:column;justify-content:center}
+.intro-side strong{font-size:1.2rem;display:block;margin-bottom:5px}
+.intro-side span{font-size:.9rem;color:var(--dim)}
+#vqpay{margin:0;padding:26px;background:linear-gradient(135deg,#0E1B27,#0C1117);border:1px solid rgba(75,156,211,.34);border-radius:16px}
+#vqpay h3{font-size:1.25rem;letter-spacing:0;text-transform:none;color:var(--text);margin:0 0 8px}
+#vqpay .about{color:#B8C5D0;max-width:760px;line-height:1.7}
+#apps{border-top:0}
+.apps-intro{display:flex;justify-content:space-between;gap:20px;align-items:end}
+#appList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+details.dd{background:var(--panel);border:1px solid var(--line);border-radius:13px;margin:0;overflow:hidden;transition:border-color .18s}
+details.dd[open]{border-color:rgba(75,156,211,.55)}
+details.dd>summary{padding:18px 20px;font-size:1rem}
+details.dd>summary b{font-weight:700}
+details.dd>summary small{font-size:.83rem;margin-top:4px}
+.ddbody{padding:8px 20px 20px}
+.pcard{background:transparent;border:0;border-radius:0;padding:0}
+.pcard h3{font-size:1.02rem;letter-spacing:0;text-transform:none;color:var(--text);margin:0 0 4px}
+.pcard .for{color:var(--blue);font-size:.84rem;margin-bottom:10px}
+.pcard ul{color:#C4CDD5;font-size:.9rem;line-height:1.55;padding-left:18px}
+.pcard li{margin:5px 0}
+.price{font-size:1.15rem}
+details.dd#ddMore{margin-top:16px}
+#findvyqil .finder-layout{display:grid;grid-template-columns:.8fr 1.2fr;gap:28px;align-items:start}
+.finder-copy{position:sticky;top:110px}
+.finder-copy h2{font-size:2rem;line-height:1.2}
+.finder-copy p{color:var(--dim);line-height:1.7}
+.fv{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;gap:14px;margin:0}
+.fv label{font-size:.84rem;color:#B8C4CF}
+.fv input,.fv textarea{background:#080D12;border-color:rgba(201,209,217,.2);border-radius:9px;padding:13px}
+.svcs fieldset{border-color:var(--line);padding:12px}
+.svcs legend{font-size:.82rem}
+.svcs{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:560px){.svcs{grid-template-columns:1fr 1fr}}
+.svcs fieldset{margin:0;min-width:0}
+.svcs label{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:.9rem}
+.svcs input{width:auto;margin:0;padding:0}
+.soon-note{line-height:1.6}
+#about .trust,#safe .trust{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.trust div{padding:18px 20px;border-radius:12px;background:var(--panel);border-color:var(--line);line-height:1.6}
+#pricing .pricing-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:16px}
+#pricing .banner2{margin:0 0 14px;background:#0B1C29;border-color:rgba(75,156,211,.5);border-radius:12px;line-height:1.55}
+#pricing .ex,#pricing #addons{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin:0 0 14px}
+#pricing #addons h3{margin:0 0 10px;color:var(--text);font-size:1rem;letter-spacing:0;text-transform:none}
+#pricing #addons ul{padding-left:18px;color:#B8C4CF;line-height:1.65;font-size:.9rem}
+.steps{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.steps div{padding:58px 16px 18px;background:var(--panel);border-radius:13px;line-height:1.55}
+.steps div:before{top:16px;left:16px}
+#safe .trust{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bottom-cta{margin:24px 0 0;padding:32px;border:1px solid rgba(75,156,211,.3);border-radius:16px;background:linear-gradient(130deg,#101E2A,#0C1117);display:flex;align-items:center;justify-content:space-between;gap:20px}
+.bottom-cta h2{font-size:1.5rem;margin:0 0 5px}
+.bottom-cta p{color:var(--dim);margin:0}
+#legal ul{display:flex;flex-wrap:wrap;gap:10px 22px}
+#legal a{color:#AFCBE0;text-decoration:none;font-size:.9rem}
+#legal a:hover{color:white;text-decoration:underline}
+footer{padding:28px 0;text-align:left;color:#7E8A96;display:flex;justify-content:space-between;gap:12px}
+@media(max-width:760px){
+ .wrap{padding:0 18px 52px}
+ .nav{padding:10px 18px;min-height:66px;gap:12px}
+ .nav-links{display:none}
+ .nav-actions .btn.ghost{display:none}
+ #menuBtn{display:inline-flex;flex:0 0 40px;width:40px;height:40px;margin:0;background:transparent;border:1px solid var(--line);border-radius:9px;align-items:center;justify-content:center;flex-direction:column;gap:5px}
+ #menuBtn span{display:block;width:18px;height:2px;background:var(--text);border-radius:2px}
+ #menuPanel{position:absolute;left:18px;right:18px;top:60px;z-index:110;min-width:0;background:#0C1117;border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:0 16px 36px rgba(0,0,0,.5)}
+ #menuPanel.open{display:block}
+ #menuPanel a{display:block;padding:11px 12px;color:var(--text);text-decoration:none;border-radius:7px;font-size:.92rem}
+ #menuPanel a:hover{background:rgba(75,156,211,.12)}
+ #menuPanel hr{border:0;border-top:1px solid var(--line);margin:7px 4px}
+ .hero{padding:62px 0 54px}
+ .hero h1{font-size:clamp(2.35rem,11vw,3.5rem)}
+ .hero p{font-size:1.02rem}
+ section{padding:58px 0}
+ .intro-grid,.finder-layout,#findvyqil .finder-layout,#pricing .pricing-grid{grid-template-columns:1fr}
+ .finder-copy{position:static}
+ #appList{grid-template-columns:1fr}
+ .steps{grid-template-columns:1fr 1fr}
+ #about .trust,#safe .trust{grid-template-columns:1fr}
+ .bottom-cta{align-items:flex-start;flex-direction:column;padding:24px}
+ footer{flex-direction:column}
+}
+@media(max-width:420px){.nav-actions .btn{padding:0 12px;font-size:.84rem}.steps{grid-template-columns:1fr}.fv{padding:17px}}
 </style>
-</head><body><div class="wrap">
-
-<div class="nav"><span style="display:flex;align-items:center"><button id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menuPanel"><span></span><span></span><span></span></button><a class="brand" href="/"><img src="icons/icon-192.png" alt="VyqilSolutions" style="height:38px;width:38px;border-radius:9px;display:block"></a></span>
-  <nav id="menuPanel" aria-label="Page sections">
-    <a href="#vqpay">VyqilPay</a><a href="#apps">Vyqil Apps</a><a href="#findvyqil">Find a Vyqil Member</a><a href="#about">About</a><a href="#pricing">Pricing</a><hr>
-    <a href="#legal">Privacy</a><a href="#legal">Terms and conditions</a><a href="#legal">Crypto risks</a><a href="#legal">More legal notices</a>
+</head>
+<body>
+<header class="site-header">
+ <div class="nav">
+  <button id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menuPanel"><span></span><span></span><span></span></button>
+  <a class="brand" href="/" aria-label="VyqilSolutions home"><img src="icons/icon-192.png" alt=""><span>VyqilSolutions</span></a>
+  <nav class="nav-links" aria-label="Main navigation">
+   <a href="#apps">Products</a><a href="#findvyqil">Find a provider</a><a href="#about">Company</a><a href="#pricing">Pricing</a>
   </nav>
-  <span><a class="btn" id="navIn" href="dashboard.html?go=1">Open Dashboard</a></span></div>
+  <nav id="menuPanel" aria-label="Mobile navigation">
+   <a href="#vqpay">VyqilPay</a><a href="#apps">Products and apps</a><a href="#findvyqil">Find a provider</a><a href="#about">About Vyqil</a><a href="#how">How it works</a><a href="#pricing">Pricing</a><hr>
+   <a href="privacy.html">Privacy notice</a><a href="terms.html">Terms and conditions</a><a href="crypto-risk.html">Crypto risk notice</a><a href="#legal">More legal notices</a>
+  </nav>
+  <div class="nav-actions"><a class="btn ghost" href="login.html" id="ctaIn">Log in</a><a class="btn" href="login.html?signup=1" id="navIn">Get started</a></div>
+ </div>
+</header>
+<main class="wrap">
+<section class="hero" style="border:0">
+ <div class="hero-kicker">One connected business platform</div>
+ <img class="hero-mark" src="images/vyqil-solutions.png" alt="VyqilSolutions — One Vision. Endless Possibilities.">
+ <h1>Run your business with <em>clarity</em>.</h1>
+ <p>Practical, connected apps for the people who keep businesses moving — from contractors and restaurants to retailers, property professionals and local service providers.</p>
+ <div class="cta"><a class="btn" href="login.html?signup=1" id="ctaUp">Create your free account</a><a class="btn ghost" href="#apps" id="ctaBiz">Explore the apps</a></div>
+ <div class="note">One account. Add the tools you need as your business grows. Free while we launch — no card required.</div>
+</section>
 
-<div class="hero">
-  <img src="images/vyqil-solutions.png" alt="VyqilSolutions - One Vision. Endless Possibilities." style="width:min(92vw,460px);height:auto;display:block;margin:0 auto 14px">
-  <h1>Run your business and your home from your phone.</h1>
-  <p>VyqilSolutions makes simple, affordable apps for small businesses. One login. Add an app when you need it.</p>
-  <div class="cta" id="cta">
-    <a class="btn" href="login.html?signup=1" id="ctaUp">Sign up</a>
-    <a class="btn" href="#apps" id="ctaBiz">Business sign up</a>
-    <a class="btn ghost" href="login.html" id="ctaIn">Log in</a>
-  </div>
-  <div class="note" style="margin-top:10px">Free while we launch. No card needed.</div>
-</div>
-
-<section id="vqpay" class="pcard" style="margin:26px 0">
-  <h3 style="font-size:1.25rem">VyqilPay</h3>
-  <div class="about" style="margin:6px 0 10px">Vyqil makes crypto transfers seamlessly easy. Send dollars (USDC) to anyone by username, with no wallet addresses to copy and no network fees to worry about. You always approve each payment in your own wallet.</div>
-  <a class="btn open-btn" href="vyqilpay.html" style="margin-top:2px">Learn about VyqilPay</a>
-  <a class="btn ghost open-btn" href="pay/" style="margin:2px 0 0 8px">Open VyqilPay</a>
+<section id="vqpay">
+ <div class="eyebrow">Digital payments</div>
+ <h3>VyqilPay</h3>
+ <div class="about">Send USDC using a username instead of copying wallet addresses. You approve each payment in your own wallet, while VyqilPay makes the payment experience simpler.</div>
+ <a class="btn" href="vyqilpay.html">Explore VyqilPay</a> <a class="btn ghost" href="pay/">Open VyqilPay</a>
 </section>
 
 <section id="apps">
-  <h2>Our apps</h2>
-  <p class="lead">Tap an app to see what it does. One Vyqil account works for all of them.</p>
-  <div id="appList"></div>
-  <details class="dd" id="ddMore">
-    <summary><span><b>More apps</b><small id="moreCount"></small></span><i aria-hidden="true"></i></summary>
-    <div class="ddbody" id="moreList"></div>
-  </details>
+ <div class="section-head"><div class="eyebrow">The Vyqil product family</div><h2>Purpose-built tools for the work you do.</h2><p class="lead">Choose an app built around your type of business. Your Vyqil account gives you one place to access your business tools.</p></div>
+ <div id="appList"></div>
+ <details class="dd" id="ddMore"><summary><span><b>Explore additional apps</b><small id="moreCount">More tools for specialized businesses</small></span><i aria-hidden="true"></i></summary><div class="ddbody" id="moreList"></div></details>
 </section>
 
 <section id="findvyqil">
-  <h2>Find a Vyqil</h2>
-  <p class="lead">Need a contractor, a cleaner, a place to rent or another local service? Tell us what you need and tick every service that applies. Your request goes to Vyqil businesses near you, and they contact you directly.</p>
+ <div class="finder-layout">
+  <div class="finder-copy"><div class="eyebrow">Local services</div><h2>Find the right Vyqil provider.</h2><p>Looking for a contractor, cleaner, caterer, rental or another local service? Tell us what you need and we’ll share your request with participating Vyqil businesses that offer the services you select.</p><p class="note">Your request is sent to matching businesses near your ZIP code. They contact you directly.</p></div>
   <form class="fv" id="fvForm" novalidate>
-    <div class="reqnote"><b class="req">*</b> Fields marked with an asterisk must be filled out.</div>
-    <div class="two"><div><label for="fvName">Name <b class="req">*</b></label><input id="fvName" maxlength="60" autocomplete="name" required></div>
-    <div><label for="fvEmail">Email <b class="req">*</b></label><input id="fvEmail" type="email" maxlength="80" autocomplete="email" required></div></div>
-    <div class="two"><div><label for="fvPhone">Phone number <b class="req">*</b></label><input id="fvPhone" type="tel" maxlength="20" autocomplete="tel" placeholder="(555) 123-4567" required></div>
-    <div><label for="fvZip">ZIP code <b class="req">*</b></label><input id="fvZip" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="5 digits" required></div></div>
-    <div><label for="fvDesc">What do you need? <b class="req">*</b> <span id="fvCount">0/150</span></label><textarea id="fvDesc" rows="3" maxlength="150" required></textarea></div>
-    <div><label>Services you need <b class="req">*</b> (tick all that apply, up to 8)</label><div class="svcs" id="fvSvcs"></div></div>
-    <div class="soon-note">Your name, phone, email and request are shared with Vyqil businesses near you that offer the services you tick, and they contact you. We keep your phone number to allow one request per number each week. Please do not include card numbers, passwords or other sensitive details. See our <a href="privacy.html">privacy notice</a>.</div>
-    <div id="fvMsg" role="status"></div>
-    <button class="btn" type="submit" id="fvGo">Send my request</button>
+   <div class="reqnote"><b class="req">*</b> Required fields</div>
+   <div class="two"><div><label for="fvName">Your name <b class="req">*</b></label><input id="fvName" maxlength="60" autocomplete="name" required></div><div><label for="fvEmail">Email address <b class="req">*</b></label><input id="fvEmail" type="email" maxlength="80" autocomplete="email" required></div></div>
+   <div class="two"><div><label for="fvPhone">Phone number <b class="req">*</b></label><input id="fvPhone" type="tel" maxlength="20" autocomplete="tel" placeholder="(555) 123-4567" required></div><div><label for="fvZip">ZIP code <b class="req">*</b></label><input id="fvZip" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="5 digits" required></div></div>
+   <div><label for="fvDesc">Briefly describe what you need <b class="req">*</b> <span id="fvCount">0/150</span></label><textarea id="fvDesc" rows="3" maxlength="150" required></textarea></div>
+   <div><label>Choose the services you need <b class="req">*</b></label><div class="svcs" id="fvSvcs"></div></div>
+   <div class="soon-note">Your contact details and request are shared with matching Vyqil businesses so they can contact you. We use your phone number to limit requests to one per week. Do not include passwords or payment details. Read our <a href="privacy.html">privacy notice</a>.</div>
+   <div id="fvMsg" role="status"></div><button class="btn" type="submit" id="fvGo">Send service request</button>
   </form>
+ </div>
 </section>
 
 <section id="about">
-  <h2>About VyqilSolutions</h2>
-  <p class="lead">Small businesses should not need five different tools, a stack of logins and an IT person. VyqilSolutions builds one family of apps that work the same way, so what you learn in one carries to the next.</p>
-  <div class="trust">
-    <div><b>One account.</b> Sign in once and switch between your businesses from a list. Starting a restaurant besides your contracting company? Each business keeps its own name, team and records.</div>
-    <div><b>Built for phones.</b> Install it like an app. The checkout keeps working when the internet drops and catches up when it returns.</div>
-    <div><b>Your data is yours.</b> Download everything whenever you want. See who did what in the activity log.</div>
-    <div><b>Made for people who are not tech people.</b> Plain words, short steps and a setup checklist for every new business.</div>
-  </div>
-</section>
-
-
-
-<section id="pricing">
-  <h2>Packages and upgrades</h2>
-  <p class="lead">Each app is its own monthly subscription. Add another app any time and its price is added to your plan. There is no bundle to outgrow.</p>
-  <div class="banner2" id="launchBanner"><b>Launch offer:</b> every app is free while we launch, with no card on file. You will be told before any price starts, and you can leave and download your data first.</div>
-  <div class="ex" id="example"></div>
-  <div class="pcard" id="addons">
-    <h3>Upgrades</h3>
-    <ul>
-      <li><b>Photo Plus</b> <span id="ppPrice"></span>: read up to 50 receipt and invoice photos a day instead of 15. The reader fills in your inventory from a photo, and you check every line before it is saved.</li>
-      <li><b>The built-in AI assistant</b> is included in every Vyqil business app's monthly subscription at no extra charge: ask questions about your own business records, get efficiency and savings reports, talk instead of typing (in any browser), have answers read aloud, and scan receipts in VyqilContractor. It only reads your records, and you accept a notice before first use.</li>
-      <li><b>Bring your own AI</b> is included with the built-in assistant: already have your own AI account? Connect it at no extra charge.</li>
-    </ul>
-  </div>
+ <div class="section-head"><div class="eyebrow">About VyqilSolutions</div><h2>Technology that works the way business owners do.</h2><p class="lead">Small businesses deserve useful software without unnecessary complexity. Vyqil brings practical tools together in one connected family, designed to be approachable from day one.</p></div>
+ <div class="trust">
+  <div><b>One account, multiple businesses.</b><br>Sign in once and switch between businesses. Each business keeps its own name, team and records.</div>
+  <div><b>Designed for phones.</b><br>Use the apps from your phone and install them like apps. Supported checkout flows can keep working through temporary connection drops.</div>
+  <div><b>Your records stay accessible.</b><br>Download your business information and review activity history.</div>
+  <div><b>Clear, approachable workflows.</b><br>Plain language, shorter steps and setup guidance help keep everyday work manageable.</div>
+ </div>
 </section>
 
 <section id="how">
-  <h2>How it works</h2>
-  <div class="steps">
-    <div><b>Create your account.</b> It takes a minute.</div>
-    <div><b>Create a business and pick its app.</b> A short checklist walks you through setup.</div>
-    <div><b>Invite your team.</b> Each person gets their own login and only sees what their role allows.</div>
-    <div><b>Add another app whenever you grow.</b> It is a separate business with its own name, in the same account.</div>
-  </div>
+ <div class="section-head"><div class="eyebrow">Getting started</div><h2>Up and running in four steps.</h2><p class="lead">Start with one business and add more tools as your needs change.</p></div>
+ <div class="steps"><div><b>Create your account.</b><br>Set up your Vyqil login.</div><div><b>Add your business.</b><br>Choose the app that fits the work you do.</div><div><b>Set up your team.</b><br>Invite people and assign access based on their roles.</div><div><b>Grow at your pace.</b><br>Add another app when your business needs it.</div></div>
+</section>
+
+<section id="pricing">
+ <div class="section-head"><div class="eyebrow">Straightforward pricing</div><h2>Start free. Understand the cost before you commit.</h2><p class="lead">Each app is priced separately per business. Add another app when you need it; there is no bundle to outgrow.</p></div>
+ <div class="banner2" id="launchBanner"><b>Launch offer:</b> every app is free while we launch, with no card on file. You will be told before any price starts, and you can leave and download your data first.</div>
+ <div class="pricing-grid"><div class="ex" id="example"></div><div class="pcard" id="addons"><h3>Optional upgrades and included tools</h3><ul><li><b>Photo Plus</b> <span id="ppPrice"></span>: read up to 50 receipt and invoice photos a day instead of 15. The reader fills in your inventory from a photo, and you check every line before it is saved.</li><li><b>Built-in AI assistant</b> is included in every Vyqil business app subscription at no extra charge. It can answer questions about your business records and provide reports after you accept the first-use notice.</li><li><b>Bring your own AI</b> is included with the built-in assistant: connect your existing AI account at no extra charge.</li></ul></div></div>
 </section>
 
 <section id="safe">
-  <h2>Careful with your information</h2>
-  <div class="trust">
-    <div><b>Separated by business.</b> One business cannot see another's records.</div>
-    <div><b>Roles.</b> Owners, managers and staff see only what they need. Money and finance pages are limited to managers.</div>
-    <div><b>Encrypted connection.</b> Everything travels over HTTPS.</div>
-    <div><b>AI you control.</b> The help bot never sees your business records. The built-in assistant does, only after you accept a notice, and you can use your own AI account instead.</div>
-  </div>
+ <div class="section-head"><div class="eyebrow">Trust and account controls</div><h2>Your business information matters.</h2><p class="lead">Vyqil is designed with separate business records, role-based access and secure connections in mind.</p></div>
+ <div class="trust"><div><b>Business separation.</b><br>One business cannot see another business’s records.</div><div><b>Role-based access.</b><br>Owners, managers and staff have access based on their assigned role.</div><div><b>Secure connections.</b><br>Pages and data are served over HTTPS.</div><div><b>AI controls.</b><br>The help bot does not access business records. The built-in assistant can access records only after the user accepts its notice.</div></div>
 </section>
 
-<section>
-  <div class="cta"><a class="btn" href="login.html?signup=1" id="ctaUp2">Sign up free</a><a class="btn" href="#apps" id="ctaBiz2">Business sign up</a><a class="btn ghost" href="login.html" id="ctaIn2">Log in</a></div>
-</section>
+<div class="bottom-cta"><div><h2>Make your next workday simpler.</h2><p>Create an account and explore the Vyqil app family.</p></div><div class="cta"><a class="btn" href="login.html?signup=1" id="ctaUp2">Get started free</a><a class="btn ghost" href="login.html" id="ctaIn2">Log in</a></div></div>
 
 <section id="legal">
-  <h2>Legal</h2>
-  <ul>
-    <li><a href="privacy.html">Privacy notice</a></li>
-    <li><a href="terms.html">Terms and conditions</a></li>
-    <li><a href="community-terms.html">VyqilCommunity terms</a></li>
-    <li><a href="crypto-risk.html">Crypto risk notice</a></li>
-    <li><a href="card-terms.html">Card payment terms</a></li>
-    <li><a href="esign.html">Electronic signature consent</a></li>
-  </ul>
+ <div class="eyebrow">Company information</div><h2>Policies and legal notices</h2>
+ <ul><li><a href="privacy.html">Privacy notice</a></li><li><a href="terms.html">Terms and conditions</a></li><li><a href="community-terms.html">VyqilCommunity terms</a></li><li><a href="crypto-risk.html">Crypto risk notice</a></li><li><a href="card-terms.html">Card payment terms</a></li><li><a href="esign.html">Electronic signature consent</a></li></ul>
 </section>
-<footer>&copy; <span id="yr"></span> VyqilSolutions</footer>
-
-</div>
+<footer><span>© <span id="yr"></span> VyqilSolutions</span><span>One Vision. Endless Possibilities.</span></footer>
+</main>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
