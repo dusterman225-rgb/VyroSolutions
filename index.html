@@ -61,14 +61,30 @@
   .svcs legend{font-size:.82rem;font-weight:700;color:var(--blue);padding:0 6px}
   .svcs label{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:.9rem;color:var(--text)}
   .svcs input{width:auto;margin:0}
+  .req{color:#ff6b6b}.reqnote{font-size:.88rem;color:var(--dim)}
   #fvMsg{font-size:.92rem;min-height:1.2em}
   #fvMsg.err{color:#ff8a80}#fvMsg.ok{color:#7be0a8}
+  html{scroll-behavior:smooth}section,#legal{scroll-margin-top:70px}
+  .nav{position:relative}
+  #menuBtn{background:transparent;border:1px solid var(--line);border-radius:10px;width:42px;height:42px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;margin-right:10px;padding:0}
+  #menuBtn span{display:block;width:20px;height:2px;background:var(--text);border-radius:2px}
+  #menuPanel{position:absolute;left:0;top:52px;z-index:50;min-width:230px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 12px 30px rgba(0,0,0,.5);display:none}
+  #menuPanel.open{display:block}
+  #menuPanel a{display:block;padding:10px 12px;border-radius:8px;color:var(--text);text-decoration:none;font-size:.95rem}
+  #menuPanel a:hover,#menuPanel a:focus{background:rgba(100,188,247,.12)}
+  #menuPanel hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
+  #legal ul{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}
+  #legal a{color:var(--blue)}
   footer{border-top:1px solid var(--line);padding:18px 0;color:var(--dim);font-size:.85rem;text-align:center}
   footer a{color:var(--dim)}
 </style>
 </head><body><div class="wrap">
 
-<div class="nav"><a class="brand" href="/"><img src="icons/icon-192.png" alt="VyqilSolutions" style="height:38px;width:38px;border-radius:9px;display:block"></a>
+<div class="nav"><span style="display:flex;align-items:center"><button id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menuPanel"><span></span><span></span><span></span></button><a class="brand" href="/"><img src="icons/icon-192.png" alt="VyqilSolutions" style="height:38px;width:38px;border-radius:9px;display:block"></a></span>
+  <nav id="menuPanel" aria-label="Page sections">
+    <a href="#vqpay">VyqilPay</a><a href="#apps">Vyqil Apps</a><a href="#findvyqil">Find a Vyqil Member</a><a href="#about">About</a><a href="#pricing">Pricing</a><hr>
+    <a href="#legal">Privacy</a><a href="#legal">Terms and conditions</a><a href="#legal">Crypto risks</a><a href="#legal">More legal notices</a>
+  </nav>
   <span><a class="btn" id="navIn" href="dashboard.html?go=1">Open Dashboard</a></span></div>
 
 <div class="hero">
@@ -104,12 +120,13 @@
   <h2>Find a Vyqil</h2>
   <p class="lead">Need a contractor, a cleaner, a place to rent or another local service? Tell us what you need and tick every service that applies. Your request goes to Vyqil businesses near you, and they contact you directly.</p>
   <form class="fv" id="fvForm" novalidate>
-    <div class="two"><div><label for="fvName">Name</label><input id="fvName" maxlength="60" autocomplete="name" required></div>
-    <div><label for="fvEmail">Email</label><input id="fvEmail" type="email" maxlength="80" autocomplete="email" required></div></div>
-    <div class="two"><div><label for="fvPhone">Phone number</label><input id="fvPhone" type="tel" maxlength="20" autocomplete="tel" placeholder="(555) 123-4567" required></div>
-    <div><label for="fvZip">ZIP code</label><input id="fvZip" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="5 digits" required></div></div>
-    <div><label for="fvDesc">What do you need? <span id="fvCount">0/150</span></label><textarea id="fvDesc" rows="3" maxlength="150" required></textarea></div>
-    <div><label>Services you need (tick all that apply, up to 8)</label><div class="svcs" id="fvSvcs"></div></div>
+    <div class="reqnote"><b class="req">*</b> Fields marked with an asterisk must be filled out.</div>
+    <div class="two"><div><label for="fvName">Name <b class="req">*</b></label><input id="fvName" maxlength="60" autocomplete="name" required></div>
+    <div><label for="fvEmail">Email <b class="req">*</b></label><input id="fvEmail" type="email" maxlength="80" autocomplete="email" required></div></div>
+    <div class="two"><div><label for="fvPhone">Phone number <b class="req">*</b></label><input id="fvPhone" type="tel" maxlength="20" autocomplete="tel" placeholder="(555) 123-4567" required></div>
+    <div><label for="fvZip">ZIP code <b class="req">*</b></label><input id="fvZip" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="5 digits" required></div></div>
+    <div><label for="fvDesc">What do you need? <b class="req">*</b> <span id="fvCount">0/150</span></label><textarea id="fvDesc" rows="3" maxlength="150" required></textarea></div>
+    <div><label>Services you need <b class="req">*</b> (tick all that apply, up to 8)</label><div class="svcs" id="fvSvcs"></div></div>
     <div class="soon-note">Your name, phone, email and request are shared with Vyqil businesses near you that offer the services you tick, and they contact you. We keep your phone number to allow one request per number each week. Please do not include card numbers, passwords or other sensitive details. See our <a href="privacy.html">privacy notice</a>.</div>
     <div id="fvMsg" role="status"></div>
     <button class="btn" type="submit" id="fvGo">Send my request</button>
@@ -168,9 +185,18 @@
   <div class="cta"><a class="btn" href="login.html?signup=1" id="ctaUp2">Sign up free</a><a class="btn" href="#apps" id="ctaBiz2">Business sign up</a><a class="btn ghost" href="login.html" id="ctaIn2">Log in</a></div>
 </section>
 
-<footer>
-  &copy; <span id="yr"></span> VyqilSolutions &middot; <a href="privacy.html">Privacy</a> &middot; <a href="terms.html">Terms</a> &middot; <a href="crypto-risk.html">Crypto risks</a> &middot; <a href="esign.html">E-Sign</a>
-</footer>
+<section id="legal">
+  <h2>Legal</h2>
+  <ul>
+    <li><a href="privacy.html">Privacy notice</a></li>
+    <li><a href="terms.html">Terms and conditions</a></li>
+    <li><a href="community-terms.html">VyqilCommunity terms</a></li>
+    <li><a href="crypto-risk.html">Crypto risk notice</a></li>
+    <li><a href="card-terms.html">Card payment terms</a></li>
+    <li><a href="esign.html">Electronic signature consent</a></li>
+  </ul>
+</section>
+<footer>&copy; <span id="yr"></span> VyqilSolutions</footer>
 
 </div>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
@@ -288,6 +314,16 @@
       });
     }
   } catch (e) { /* the buttons still work without it */ }
+})();
+</script>
+<script>
+(function () {
+  var b = document.getElementById('menuBtn'), p = document.getElementById('menuPanel'); if (!b || !p) return;
+  function set(o) { p.classList.toggle('open', o); b.setAttribute('aria-expanded', o ? 'true' : 'false'); }
+  b.addEventListener('click', function (e) { e.stopPropagation(); set(!p.classList.contains('open')); });
+  p.addEventListener('click', function (e) { if (e.target.tagName === 'A') set(false); });
+  document.addEventListener('click', function (e) { if (!p.contains(e.target)) set(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') set(false); });
 })();
 </script>
 <script>
