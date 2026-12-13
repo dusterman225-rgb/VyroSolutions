@@ -22,6 +22,9 @@
     let receivingAddress = null;   // the address published for "send to @username"
     let wcClient = null;
     let wcSession = null;
+    let cloudList = [];        // wallets saved on the account (public addresses only), so any browser knows which wallet you use
+    let cloudLoaded = false;
+    let savedWallets = [];     // saved on the account but not connected in this browser yet
 
     // A wallet can share a Solana account, an Ethereum account (0x...), or both.
     function isEvm(a) { return typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a); }
@@ -71,6 +74,68 @@
         } catch (e) { console.warn("VYQIL: could not persist wallets", e); }
     }
 
+
+    // ---------- saved wallets on the account (public info only: address, wallet name, network) ----------
+    // A wallet's live connection can never move between browsers (the wallet has to approve each browser),
+    // but which wallet you use is remembered on the account, so a new browser offers a one tap Reconnect.
+    function cloudRef() {
+        try { return (uid && typeof firebaseDB !== "undefined") ? firebaseDB.collection("users").doc(uid).collection("prefs").doc("wallets") : null; } catch (e) { return null; }
+    }
+    function pickSaved(w) {
+        const o = { address: String(w.address), type: String(w.type || "external-wallet").slice(0, 40), provider: String(w.provider || "").slice(0, 40), network: w.network === "ethereum" ? "ethereum" : "solana" };
+        if (w.evmAddress && isEvm(w.evmAddress)) o.evmAddress = w.evmAddress;
+        return o;
+    }
+    function writeCloud() {
+        const ref = cloudRef(); if (!ref || !cloudLoaded) return;
+        ref.set({ list: cloudList.slice(0, 10), updatedAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(function (e) { console.warn("VYQIL: could not save wallets to the account", e); });
+    }
+    function mergeLocalIntoCloud() {
+        let changed = false;
+        wallets.forEach(function (w) {
+            const p = pickSaved(w), i = cloudList.findIndex(function (c) { return c.address === p.address; });
+            if (i < 0) { cloudList.push(p); changed = true; }
+            else if (JSON.stringify(cloudList[i]) !== JSON.stringify(p)) { cloudList[i] = p; changed = true; }
+        });
+        return changed;
+    }
+    function loadCloud() {
+        const ref = cloudRef(); cloudList = []; cloudLoaded = false; savedWallets = [];
+        if (!ref) return;
+        const mine = uid;
+        ref.get().then(function (doc) {
+            if (mine !== uid) return;
+            const d = doc.exists ? doc.data() : null;
+            cloudList = (d && Array.isArray(d.list) ? d.list : []).filter(function (c) { return c && validAddress(c.address); }).slice(0, 10);
+            cloudLoaded = true;
+            if (mergeLocalIntoCloud()) writeCloud();
+            updateUI();
+        }, function (e) { console.warn("VYQIL: saved wallets unavailable", e && e.code); });
+    }
+    function forgetSaved(address) {
+        cloudList = cloudList.filter(function (c) { return c.address !== address; });
+        writeCloud(); updateUI();
+    }
+    function renderSaved() {
+        let box = document.getElementById("saved-wallet-note");
+        savedWallets = cloudList.filter(function (c) { return !wallets.some(function (w) { return w.address === c.address; }); });
+        const anchor = document.getElementById("wallet-list");
+        if (!uid || !savedWallets.length || !anchor) { if (box) box.remove(); return; }
+        if (!box) { box = document.createElement("div"); box.id = "saved-wallet-note"; box.className = "auth-card"; anchor.parentNode.insertBefore(box, anchor); }
+        box.textContent = "";
+        const h = document.createElement("div"); h.className = "auth-card-title"; h.textContent = "SAVED ON YOUR ACCOUNT"; box.appendChild(h);
+        const p = document.createElement("p"); p.className = "auth-card-text"; p.textContent = "This browser is not connected yet. Tap Reconnect and approve it in your wallet. Your wallet never shares its keys."; box.appendChild(p);
+        savedWallets.forEach(function (c) {
+            const row = document.createElement("div"); row.style.cssText = "display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0";
+            const lab = document.createElement("span"); lab.style.cssText = "flex:1;min-width:150px"; lab.textContent = (c.provider || "Wallet") + " " + c.address.slice(0, 4) + "..." + c.address.slice(-4); row.appendChild(lab);
+            const b = document.createElement("button"); b.type = "button"; b.className = "primary-button"; b.textContent = "RECONNECT";
+            b.onclick = function () { const ty = isDeepLink(c.type) ? c.type.slice(9) : c.type; connect(ty, ty === "walletconnect" ? (c.provider || "Wallet") : undefined).then(updateUI, updateUI); };
+            row.appendChild(b);
+            const f = document.createElement("button"); f.type = "button"; f.className = "secondary-button"; f.textContent = "FORGET"; f.onclick = function () { forgetSaved(c.address); }; row.appendChild(f);
+            box.appendChild(row);
+        });
+    }
+
     // ---------- accessors ----------
     function getWallets() { return wallets.slice(); }
     function getActiveWallet() { return wallets.find(function (w) { return w.address === activeAddress; }) || null; }
@@ -87,8 +152,10 @@
         uid = newUid || null;
         username = null; receivingAddress = null;
         wcSession = null;
+        cloudList = []; cloudLoaded = false; savedWallets = [];
         load();
         updateUI();
+        loadCloud();
         adoptPending();
     }
 
@@ -162,6 +229,7 @@
         activeAddress = address;
         persist(); updateUI();
         syncReceiving();
+        if (mergeLocalIntoCloud()) writeCloud();
         return w;
     }
 
@@ -170,6 +238,7 @@
         try { const rm = wallets.find(function (w) { return w.address === address; }); if (rm && isDeepLink(rm.type) && window.VYRODeepLink) VYRODeepLink.forget(rm.type.slice(9), address); } catch (e) { /* ignore */ }
         wallets = wallets.filter(function (w) { return w.address !== address; });
         if (activeAddress === address) activeAddress = wallets[0] ? wallets[0].address : null;
+        cloudList = cloudList.filter(function (c) { return c.address !== address; }); writeCloud();
         persist(); updateUI();
         return true;
     }
@@ -189,6 +258,7 @@
     }
 
     function updateUI() {
+        try { renderSaved(); } catch (e) { /* optional */ }
         const list = document.getElementById("wallet-list");
         const noWallet = document.getElementById("no-wallet-connected");
         // The wallet cards (with the coin pickers) are drawn by wallet-roles.js; this plain version is only a fallback.
