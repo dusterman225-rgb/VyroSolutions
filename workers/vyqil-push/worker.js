@@ -691,7 +691,9 @@ async function payRoute(req, env, path) {
       if (!(await verifySig(sender, t.msg, t.sigs[1]))) return out({ error: 'unsigned', detail: 'Your wallet\'s approval is missing or not valid. Please try again.' }, 400);
       // Make sure it would succeed before Vyqil puts its name on it.
       const sim = await rpcCall(env, 'simulateTransaction', [b64enc(raw), { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: false, commitment: 'confirmed' }]);
-      if (sim && sim.value && sim.value.err) {
+      // Fail closed: if the network gave no usable answer, do not send anything.
+      if (!sim || !sim.value) return out({ error: 'busy', detail: 'The payment could not be safely checked right now. Nothing was sent. Please try again.' }, 503);
+      if (sim.value.err) {
         const logs = (sim.value.logs || []).join(' '), low = /insufficient funds|custom program error: 0x1\b/i.test(logs); const errTxt = JSON.stringify(sim.value.err).slice(0, 120), gasMissing = /AccountNotFound/i.test(errTxt) || /Attempt to debit an account but found no record/i.test(logs), stale = /BlockhashNotFound/i.test(errTxt);
         return out({ error: 'would-fail', detail: gasMissing ? 'Vyqil\'s payment wallet has no SOL yet, so it cannot cover the network fee. Nothing was sent.' : stale ? 'This payment took too long to approve. Please start it again. Nothing was sent.' : low ? 'Not enough USDC in this wallet for the payment and the Vyqil fee.' : 'The network says this payment would not go through (' + errTxt + '). Nothing was sent.' }, 400);
       }
