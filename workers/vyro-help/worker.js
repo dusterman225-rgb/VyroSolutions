@@ -40,6 +40,18 @@ function json(env, origin, obj, status) {
   return new Response(JSON.stringify(obj), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json' }, cors(env, origin)) });
 }
 
+// Help-bot request limit: 12 questions per minute per visitor address. Uses a Cloudflare rate-limit binding named RL if one is added;
+// otherwise a simple counter in this worker's memory (weaker, because each Cloudflare location keeps its own count).
+const HITS = new Map();
+async function allow(env, ip) {
+  try { if (env.RL && env.RL.limit) { const r = await env.RL.limit({ key: ip }); return !!r.success; } } catch (e) { /* fall back */ }
+  const now = Date.now(), h = (HITS.get(ip) || []).filter(function (t) { return now - t < 60000; });
+  if (h.length >= 12) { HITS.set(ip, h); return false; }
+  h.push(now); HITS.set(ip, h);
+  if (HITS.size > 5000) HITS.clear();
+  return true;
+}
+
 export default {
   async fetch(req, env) {
     const origin = req.headers.get('Origin') || '';
@@ -47,9 +59,17 @@ export default {
     if (req.method !== 'POST') return json(env, origin, { error: 'POST only', detail: 'The helper is running. Open your site and use the chat.' }, 405);
     if (origins(env).indexOf(origin) < 0) return json(env, origin, { error: 'Not allowed', detail: 'origin-not-allowed (ALLOWED_ORIGIN in wrangler.jsonc must equal your site address exactly; this request came from ' + origin + ')' }, 403);
 
+    // Abuse guards (the origin check above only stops other websites, not scripts). Requests that are too big or too frequent are refused before any AI is called.
+    const ip = req.headers.get('CF-Connecting-IP') || 'x';
+    if ((+req.headers.get('Content-Length') || 0) > 30000) return json(env, origin, { error: 'Too large' }, 413);
+    let raw = ''; try { raw = await req.text(); } catch (e) { /* handled below */ }
+    if (raw.length > 30000) return json(env, origin, { error: 'Too large' }, 413);
     let body;
-    try { body = await req.json(); } catch (e) { return json(env, origin, { error: 'Bad request' }, 400); }
-    if (new URL(req.url).pathname === '/assistant') {
+    try { body = JSON.parse(raw); } catch (e) { return json(env, origin, { error: 'Bad request' }, 400); }
+    if (!body || typeof body !== 'object') return json(env, origin, { error: 'Bad request' }, 400);
+    const isAssistant = new URL(req.url).pathname === '/assistant';
+    if (!isAssistant && !(await allow(env, ip))) return json(env, origin, { error: 'slow-down', detail: 'Too many questions. Please wait a minute and try again.' }, 429);
+    if (isAssistant) {
       const out = await handleAssistant(req, env, body);
       return json(env, origin, out.data, out.status);
     }
