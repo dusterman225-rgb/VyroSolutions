@@ -37,14 +37,11 @@
     m.addEventListener('click', function (e) { if (e.target === m) close(); });
     build(sh, close); document.body.appendChild(m); return close;
   }
-  // The dashboard is one folder up from every app (landlord/, realtor/, ...). Works on a project site and on a custom domain.
-  function DASH() { try { return new URL('../dashboard.html', location.href).href; } catch (e) { return '/dashboard.html'; } }
-  var LEAVING = false, WAS_IN = false;
   // Sign out must always work: turning off phone alerts is tried for at most 2 seconds, then the account is signed out and the page reloads.
   function signOutNow() {
-    LEAVING = true; try { document.documentElement.style.visibility = 'hidden'; setTimeout(function () { document.documentElement.style.visibility = ''; }, 5000); } catch (e) { /* ignore */ } var p = Promise.resolve();
+    var p = Promise.resolve();
     try { if (Q.push && Q.push.on()) p = Promise.race([Q.push.disable().catch(function () { /* ignore */ }), new Promise(function (r) { setTimeout(r, 2000); })]); } catch (x) { /* ignore */ }
-    p.then(function () { return auth.signOut(); }).catch(function () { /* still reload */ }).then(function () { location.replace(DASH()); });
+    p.then(function () { return auth.signOut(); }).catch(function () { /* still reload */ }).then(function () { setTimeout(function () { location.reload(); }, 300); });
   }
   function ask(msg, yes, fn) { modal(function (s, close) { s.appendChild(el('p', '', msg)); var b = el('div', 'btns'), y = el('button', 'btn danger', yes), n = el('button', 'btn ghost', 'Cancel'); y.type = n.type = 'button'; y.onclick = function () { close(); fn(); }; n.onclick = close; b.appendChild(y); b.appendChild(n); s.appendChild(b); }); }
   function download(name, text, type) { var a = el('a'); a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
@@ -144,7 +141,7 @@
       if (!found) { var inv = await pendingInvites(user); found = inv.length ? await inviteScreen(inv, user) : await createBiz(user); }
       if (!found) return;
       S.biz = found; startApp(); loadPay();
-    } catch (e) { root.textContent = ''; var w = el('div', 'auth'); w.appendChild(el('p', 'err', friendly(e))); var o = el('button', 'btn ghost', 'Sign out'); o.onclick = function () { var g = function () { location.href = DASH(); }; auth.signOut().then(g, g); }; w.appendChild(o); root.appendChild(w); }
+    } catch (e) { root.textContent = ''; var w = el('div', 'auth'); w.appendChild(el('p', 'err', friendly(e))); var o = el('button', 'btn ghost', 'Sign out'); o.onclick = function () { auth.signOut(); }; w.appendChild(o); root.appendChild(w); }
   }
   async function pendingInvites(user) {
     var out = []; try { var q = await db.collection('invites').where('email', '==', (user.email || '').toLowerCase()).get(); q.forEach(function (d) { var x = d.data(); x.id = d.id; if (x.product === C.id) out.push(x); }); } catch (e) { /* none */ }
@@ -168,7 +165,7 @@
         d.onclick = async function () { try { await db.collection('invites').doc(inv.id).delete(); } catch (e) { /* ignore */ } c.remove(); if (!w.querySelector('.card')) createBiz(user).then(resolve); };
       });
       w.appendChild(msg); var own = el('button', 'btn ghost sm', 'Start my own business instead'); own.type = 'button'; own.style.marginTop = '12px'; own.onclick = function () { createBiz(user).then(resolve); }; w.appendChild(own);
-      var out = el('button', 'btn ghost sm', 'Sign out'); out.type = 'button'; out.style.cssText = 'margin:12px 0 0 8px'; out.onclick = function () { var g = function () { location.href = DASH(); }; auth.signOut().then(g, g); resolve(null); }; w.appendChild(out);
+      var out = el('button', 'btn ghost sm', 'Sign out'); out.type = 'button'; out.style.cssText = 'margin:12px 0 0 8px'; out.onclick = function () { auth.signOut(); resolve(null); }; w.appendChild(out);
       root.appendChild(w);
     });
   }
@@ -186,7 +183,7 @@
       root.textContent = ''; var w = el('div', 'auth'); w.appendChild(el('h1', '', 'Set up ' + C.name)); w.appendChild(el('p', 'sub', 'What is your business called?'));
       var i = el('input'); i.placeholder = 'Business name'; i.maxLength = 80; w.appendChild(i);
       var msg = el('div', 'note err'); w.appendChild(msg); var b = el('div', 'btns'), go = el('button', 'btn', 'Continue'), out = el('button', 'btn ghost', 'Sign out'); go.type = out.type = 'button'; b.appendChild(go); b.appendChild(out); w.appendChild(b);
-      out.onclick = function () { var g = function () { location.href = DASH(); }; auth.signOut().then(g, g); resolve(null); };
+      out.onclick = function () { auth.signOut(); resolve(null); };
       go.onclick = function () { if (!i.value.trim()) { msg.textContent = 'Enter a name.'; return; } go.disabled = true; make(i.value.trim()).then(resolve, function (e) { msg.textContent = friendly(e); go.disabled = false; }); };
       root.appendChild(w);
     });
@@ -298,7 +295,7 @@
     var g = [{ h: 'Work', items: work }]; if (Q.communityMenu) g.push({ h: 'Community', items: Q.communityMenu() }); if (Q.views.reports || C.pay) g.push({ h: 'Money', items: (Q.views.reports ? [{ l: 'Reports', tab: 'reports' }] : []).concat(Q.payMenu()) }); return g;
   }
   // ---------- close (permanently delete) the business ----------
-  var CLOSE_COLLS = ['records', 'records_landlord', 'records_realtor', 'records_services', 'records_salon', 'records_auto', 'records_photo', 'records_lessons', 'records_events', 'records_caters', 'menu', 'tables', 'supply', 'reservations', 'orders', 'customers', 'leads', 'jobs', 'estimates', 'invoices', 'expenses', 'recurring', 'templates', 'settings', 'documents', 'contracts', 'events', 'notifications', 'schedule', 'products', 'vendors', 'purchases', 'shifts', 'audit', 'network'];
+  var CLOSE_COLLS = ['records', 'records_landlord', 'records_realtor', 'records_services', 'records_salon', 'records_auto', 'records_photo', 'records_lessons', 'records_events', 'menu', 'tables', 'supply', 'reservations', 'orders', 'customers', 'leads', 'jobs', 'estimates', 'invoices', 'expenses', 'recurring', 'templates', 'settings', 'documents', 'contracts', 'events', 'notifications', 'schedule', 'products', 'vendors', 'purchases', 'shifts', 'audit', 'network'];
   async function wipeQ(q) { for (var g = 0; g < 200; g++) { var sn = await q.limit(400).get(); if (sn.empty) return; var b = db.batch(); sn.forEach(function (d) { b.delete(d.ref); }); await b.commit(); if (sn.size < 400) return; } }
   async function deleteBusiness() {
     var id = S.biz.id, ref = db.collection('businesses').doc(id), left = [];
@@ -348,7 +345,7 @@
     Q.menuTop.forEach(function (x) { var a2 = item(menu, x.l, x.run || openTab(x.tab)); if (x.badge) { var n = x.badge(); if (n) a2.appendChild(el('span', 'badge', String(n))); } });
     menuGroups().forEach(function (g) { var items = (g.items || []).filter(function (x) { return !x.show || x.show(); }); if (!items.length) return; var d = el('details'); d.appendChild(el('summary', 'mg', g.h)); items.forEach(function (x) { var a = item(d, x.l, x.run || openTab(x.tab)); if (x.badge) { var n = x.badge(); if (n) a.appendChild(el('span', 'badge', String(n))); } }); menu.appendChild(d); });
     item(menu, 'More tools and settings', openTab('more')); item(menu, 'Phone alerts', function () { Q.push.panel(); });
-    var sw = el('a', 'mi', 'Switch business'); sw.href = DASH(); menu.appendChild(sw);
+    var sw = el('a', 'mi', 'Switch business'); sw.href = '/dashboard.html'; menu.appendChild(sw);
     if (S.biz.role === 'owner') item(menu, 'Close business', closeBusinessFlow, 'out');
     item(menu, 'Sign out', function () { signOutNow(); }, 'out');
   }
@@ -467,12 +464,6 @@
     starterCard(v);
     var q = C.quick || kinds().slice(0, 3).map(function (k) { return { l: 'New ' + K(k).label.toLowerCase(), form: k }; }), qa = el('div', 'qa');
     q.slice(0, 3).forEach(function (x) { var b = el('button', 'btn', x.l); b.type = 'button'; b.onclick = function () { if (x.run) x.run(); else if (x.tab) openTab(x.tab)(); else openForm(x.form); }; qa.appendChild(b); }); v.appendChild(qa);
-    // The people list (customers, clients, tenants or students) is one tap away from the dashboard, next to the "New ..." buttons.
-    (function () {
-      var pk = (window.VQ_APP && VQ_APP.portal && VQ_APP.portal.kind) || (kinds().filter(function (k) { return /^(customer|client|tenant|student)$/.test(k); })[0]);
-      if (!pk || kinds().indexOf(pk) < 0) return;
-      var pb = el('button', 'btn ghost wide', 'Current ' + String(K(pk).plural || K(pk).label + 's').toLowerCase()); pb.type = 'button'; pb.style.marginTop = '8px'; pb.onclick = openTab(pk); v.appendChild(pb);
-    })();
     // Colour notice cards above the calendar: what is past due, and what is due in the next 3 days.
     (function () {
       var soon = addDays(t, 3), groups = {}, order = [];
@@ -586,14 +577,8 @@
     var kd = K(k), isNew = !rec, r = rec ? JSON.parse(JSON.stringify(rec)) : Object.assign({}, preset || {});
     modal(function (s, close) {
       s.appendChild(el('h3', '', (isNew ? 'New ' : '') + kd.label));
-      // Actions marked top:true sit right under the title as big buttons (for example "Send to the tenant portal").
-      if (kd.actions) kd.actions.forEach(function (a) { if (!a.top) return; if (isNew ? !a.saveFirst : (a.show && !a.show(rec))) return;
-        var tb = el('button', 'btn', isNew ? 'Save and ' + a.l.charAt(0).toLowerCase() + a.l.slice(1) : a.l); tb.type = 'button'; tb.style.cssText = 'display:block;width:100%;margin:6px 0 12px';
-        tb.onclick = function () { if (isNew) { afterSave = a; save.click(); } else { close(); a.run(rec); } }; s.appendChild(tb); if (a.note) s.appendChild(el('div', 'note', a.note)); });
       var inputs = {}, dropEl = null, dropName = '';
       kd.fields.forEach(function (f, fi) {
-        // A field can hide itself when its answer is already known (for example the customer's name when the form was opened from their card). Its value is still saved.
-        if (f.hideIf && f.hideIf(r, isNew)) { inputs[f.k] = { el: { value: r[f.k] == null ? '' : String(r[f.k]) }, t: f.t }; return; }
         // Fields that share a "drop" name sit together in a drop-down. It opens by itself on a new record or when something inside is filled in.
         var host = s;
         if (f.drop && (!f.dropIf || f.dropIf(r))) {
@@ -647,11 +632,11 @@
         rel2.forEach(function (x) { var rw = el('div', 'row tap'), m = el('div', 'm'); m.appendChild(el('b', '', title(x))); var sub = K(ok).sub ? K(ok).sub(x, S.recs) : ''; if (sub) m.appendChild(el('span', '', sub)); rw.appendChild(m); rw.onclick = function () { close(); openForm(ok, x); }; s.appendChild(rw); });
         var pr = {}; pr[lf.k] = rec.id; var nb = el('button', 'btn ghost sm', '+ Add ' + K(ok).label.toLowerCase()); nb.type = 'button'; nb.style.marginTop = '6px'; nb.onclick = function () { close(); openForm(ok, null, pr); }; s.appendChild(nb);
       });
-      if (!isNew && kd.actions) { var grpEls = {}; kd.actions.forEach(function (a) { if (a.top) return; if (a.show && !a.show(rec)) return; var ab = el('button', 'btn ghost', a.l); ab.type = 'button'; ab.style.cssText = 'display:block;width:100%;margin:8px 0'; ab.onclick = function () { close(); a.run(rec); }; var hostA = s;
+      if (!isNew && kd.actions) { var grpEls = {}; kd.actions.forEach(function (a) { if (a.show && !a.show(rec)) return; var ab = el('button', 'btn ghost', a.l); ab.type = 'button'; ab.style.cssText = 'display:block;width:100%;margin:8px 0'; ab.onclick = function () { close(); a.run(rec); }; var hostA = s;
         if (a.group) { if (!grpEls[a.group]) { var gd = el('details', 'vq-drop'); gd.appendChild(el('summary', '', a.group)); gd.inner = el('div', 'in'); gd.appendChild(gd.inner); grpEls[a.group] = gd; s.appendChild(gd); } hostA = grpEls[a.group].inner; }
         hostA.appendChild(ab); if (a.note) hostA.appendChild(el('div', 'note', a.note)); }); }
       var afterSave = null;
-      if (isNew && kd.actions) kd.actions.forEach(function (a) { if (!a.saveFirst || a.top) return; var sb = el('button', 'btn ghost', a.saveFirst === true ? 'Save and ' + a.l.charAt(0).toLowerCase() + a.l.slice(1) : a.saveFirst); sb.type = 'button'; sb.style.cssText = 'display:block;width:100%;margin:8px 0'; sb.onclick = function () { afterSave = a; save.click(); }; s.appendChild(sb); if (a.note) s.appendChild(el('div', 'note', a.note)); });
+      if (isNew && kd.actions) kd.actions.forEach(function (a) { if (!a.saveFirst) return; var sb = el('button', 'btn ghost', a.saveFirst === true ? 'Save and ' + a.l.charAt(0).toLowerCase() + a.l.slice(1) : a.saveFirst); sb.type = 'button'; sb.style.cssText = 'display:block;width:100%;margin:8px 0'; sb.onclick = function () { afterSave = a; save.click(); }; s.appendChild(sb); if (a.note) s.appendChild(el('div', 'note', a.note)); });
       if (!isNew && rec.by) s.appendChild(el('div', 'note', 'Last edited by ' + rec.by));
       var btns = el('div', 'btns'), save = el('button', 'btn', 'Save'), cancel = el('button', 'btn ghost', 'Cancel'); save.type = cancel.type = 'button'; btns.appendChild(save); btns.appendChild(cancel);
       if (!isNew && isAdmin()) { var del = el('button', 'btn danger', 'Delete'); del.type = 'button'; btns.appendChild(del); del.onclick = function () { ask('Delete this ' + kd.label.toLowerCase() + '? This cannot be undone.', 'Delete', async function () { var copy = JSON.parse(JSON.stringify(rec)); try { await recs().doc(rec.id).delete(); var pix = PI(); if (pix && pix.coll && pix.kind === rec.kind && rec.portalId) { try { await db.collection(pix.coll).doc(rec.portalId).delete(); delete copy.portalId; } catch (e0) { /* portal stays */ } } close(); toast('Deleted.', 'Undo', function () { var id = copy.id; delete copy.id; recs().doc(id).set(copy); }); } catch (e) { toast(friendly(e)); } }); }; }
@@ -678,13 +663,6 @@
     var rest = kinds().filter(function (k) { return shownKinds().indexOf(k) < 0; });
     if (C.hub) { try { C.hub(v); } catch (e) { console.error(e); } } else if (rest.length) { v.appendChild(el('h2', '', 'More lists')); var c = el('div', 'card'); rest.forEach(function (k) { var row = el('div', 'row tap'), m = el('div', 'm'); m.appendChild(el('b', '', K(k).plural)); m.appendChild(el('span', '', byKind(k).length + ' total')); row.appendChild(m); row.onclick = function () { S.tab = k; render(); }; c.appendChild(row); }); v.appendChild(c); }
     Q.extras.forEach(function (fn) { try { fn(v); } catch (e) { console.error(e); } });
-    // Card payments with Stripe (switched off for now; the connect button is disabled until it is enabled in shared/cardpay-config.js)
-    (function () {
-      var host = el('div'); v.appendChild(host);
-      function mount() { window.VQCard.mount(host, { bizId: S.biz.id, ownerLevel: S.biz.role === 'owner' || S.biz.role === 'gm', getToken: function () { return S.user.getIdToken(); } }); }
-      function load(src, cb) { var sc = document.createElement('script'); sc.src = src; sc.onload = cb; document.head.appendChild(sc); }
-      if (window.VQCard) mount(); else load('../shared/cardpay-config.js', function () { load('../shared/cardpay.js', mount); });
-    })();
     v.appendChild(el('h2', '', 'Your business'));
     var card = el('div', 'card'); card.appendChild(el('div', 'hint', 'Signed in as ' + (S.user.email || '') + ' (' + roleLabel(S.biz.role) + ')')); v.appendChild(card);
     function btn(label, fn, ghost) { var b = el('button', 'btn' + (ghost === false ? '' : ' ghost'), label); b.type = 'button'; b.style.cssText = 'display:block;width:100%;margin:8px 0'; b.onclick = fn; card.appendChild(b); }
@@ -802,6 +780,6 @@
 
   // ---------- go ----------
   document.title = C.name;
-  auth.onAuthStateChanged(function (u) { if (!u) { S.biz = null; S.recs = []; if (LEAVING || WAS_IN) { location.replace(DASH()); return; } authView(); } else { WAS_IN = true; vqGate(u, boot); } });
+  auth.onAuthStateChanged(function (u) { if (!u) { S.biz = null; S.recs = []; authView(); } else vqGate(u, boot); });
   if ('serviceWorker' in navigator) { /* registered when alerts are turned on */ }
 })();
