@@ -467,6 +467,12 @@
     starterCard(v);
     var q = C.quick || kinds().slice(0, 3).map(function (k) { return { l: 'New ' + K(k).label.toLowerCase(), form: k }; }), qa = el('div', 'qa');
     q.slice(0, 3).forEach(function (x) { var b = el('button', 'btn', x.l); b.type = 'button'; b.onclick = function () { if (x.run) x.run(); else if (x.tab) openTab(x.tab)(); else openForm(x.form); }; qa.appendChild(b); }); v.appendChild(qa);
+    // The people list (customers, clients, tenants or students) is one tap away from the dashboard, next to the "New ..." buttons.
+    (function () {
+      var pk = (window.VQ_APP && VQ_APP.portal && VQ_APP.portal.kind) || (kinds().filter(function (k) { return /^(customer|client|tenant|student)$/.test(k); })[0]);
+      if (!pk || kinds().indexOf(pk) < 0) return;
+      var pb = el('button', 'btn ghost wide', 'Current ' + String(K(pk).plural || K(pk).label + 's').toLowerCase()); pb.type = 'button'; pb.style.marginTop = '8px'; pb.onclick = openTab(pk); v.appendChild(pb);
+    })();
     // Colour notice cards above the calendar: what is past due, and what is due in the next 3 days.
     (function () {
       var soon = addDays(t, 3), groups = {}, order = [];
