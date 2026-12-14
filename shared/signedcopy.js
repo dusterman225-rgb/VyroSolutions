@@ -6,7 +6,7 @@
   function when(v) { try { var d = v && v.toDate ? v.toDate() : (v instanceof Date ? v : (v ? new Date(v) : null)); return d ? d.toLocaleString() : ''; } catch (e) { return ''; } }
   function css() {
     if (document.getElementById('vqscCss')) return; var s = document.createElement('style'); s.id = 'vqscCss';
-    s.textContent = '#vqsc{position:fixed;inset:0;z-index:99999;background:#e9edf2;overflow:auto;padding:12px;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111}' +
+    s.textContent = '#vqsc{position:fixed;inset:0;z-index:99999;background:#e9edf2;overflow:auto;padding:12px;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom));font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111}' +
       '#vqsc .bar{max-width:820px;margin:0 auto 10px;display:flex;gap:8px;flex-wrap:wrap}' +
       '#vqsc .bar button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #1f6fb8;background:#1f6fb8;color:#fff;font-weight:700;font-size:15px}' +
       '#vqsc .bar button.g{background:#fff;color:#1f6fb8}' +
@@ -106,7 +106,7 @@
     if (!document.getElementById('vqprintCss')) {
       var st = document.createElement('style'); st.id = 'vqprintCss';
       st.textContent = 'html.vqpm body>*:not(#vqprint){display:none!important}html.vqpm,html.vqpm body{background:#fff!important;height:auto!important;overflow:visible!important}' +
-        '#vqprint{display:block;background:#fff;color:#111;padding:14px 16px;font:15px/1.5 system-ui,Arial,sans-serif}#vqprint .paper{max-width:820px;margin:0 auto}' +
+        '#vqprint{display:block;background:#fff;color:#111;padding:14px 16px;padding-top:max(14px,env(safe-area-inset-top));font:15px/1.5 system-ui,Arial,sans-serif}#vqprint .paper{max-width:820px;margin:0 auto}' +
         '#vqprint .nb{max-width:820px;margin:0 auto 12px;display:flex;gap:8px;flex-wrap:wrap}#vqprint .nb button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #1f6fb8;background:#1f6fb8;color:#fff;font-weight:700;font-size:15px}#vqprint .nb button.g{background:#fff;color:#1f6fb8}' +
         '#vqprint h1{font-size:20px;margin:0 0 4px}#vqprint h2{font-size:15px;margin:22px 0 8px;border-top:2px solid #111;padding-top:12px}#vqprint pre{white-space:pre-wrap;word-wrap:break-word;font:14px/1.55 Georgia,"Times New Roman",serif;margin:12px 0}' +
         '#vqprint .sigimg{max-width:300px;max-height:130px;border-bottom:1px solid #111;display:block;margin:6px 0}#vqprint table{width:100%;border-collapse:collapse;font-size:13px}#vqprint td{padding:5px 6px;border-bottom:1px solid #ddd;vertical-align:top;word-break:break-all}#vqprint td:first-child{width:36%;color:#555;word-break:normal}' +
