@@ -22,9 +22,9 @@
     <div class="tabs" id="tabs"></div>
     <div class="card" style="margin-top:0">
       <input class="search" id="q" type="search" placeholder="Search name, phone, email or job" autocomplete="off">
-      <div id="list"></div>
-      <div class="note" id="empty"></div>
     </div>
+    <div id="list"></div>
+    <div class="note" id="empty"></div>
     <button class="btn" id="add" type="button">Add lead</button>
 
     <details class="sec" id="srcCard" style="display:none">
@@ -172,26 +172,27 @@
         (all.length ? 'No leads match.' : 'No leads yet. Tap Add lead to start.');
 
       shown.forEach(function (l) {
-        var d = vyro.el('details', 'sec'); d.style.marginTop = '8px';
+        // Each lead is a card, the same as in the other Vyqil apps. A new lead has a blue outline until it is tapped.
+        var d = vyro.el('div', 'card'); d.style.marginTop = '8px';
         var isNew = l.status === 'New' && !l.viewedAt;
-        if (isNew) { d.style.outline = '2px solid #2f7bff'; d.style.outlineOffset = '1px'; d.style.borderRadius = '10px'; }
-        d.addEventListener('toggle', function () {
-          if (!d.open || !isNew) return; isNew = false; d.style.outline = 'none'; l.viewedAt = true;
+        if (isNew) { d.style.outline = '2px solid #2f7bff'; d.style.outlineOffset = '1px'; }
+        d.addEventListener('click', function () {
+          if (!isNew) return; isNew = false; d.style.outline = 'none'; l.viewedAt = true;
           try { col.doc(l.id).update({ viewedAt: vyro.stamp() }).catch(function () { /* optional */ }); } catch (e0) { /* optional */ }
         });
-        var sm = vyro.el('summary', '', l.name || 'Lead');
-        if (l.followUpOn && l.status !== 'Won' && l.status !== 'Lost' && l.followUpOn <= today) { var fl = vyro.el('small', 'late', ' follow up due'); sm.appendChild(fl); }
-        d.appendChild(sm);
-        var inn = vyro.el('div', 'in');
+        var hd = vyro.el('b', '', l.name || 'Lead'); hd.style.cssText = 'color:#fff;font-size:1.05rem;display:block'; d.appendChild(hd);
+        var sub = vyro.el('div', 'hint', l.status || 'New'); sub.style.marginBottom = '6px';
+        if (l.followUpOn && l.status !== 'Won' && l.status !== 'Lost' && l.followUpOn <= today) { var fl = vyro.el('small', 'late', ' \u00b7 follow up due'); sub.appendChild(fl); }
+        d.appendChild(sub);
+        var inn = d;
         function info(label, val) { if (!val) return; var r = vyro.el('div', 'row'); r.appendChild(vyro.el('span', '', label)); r.appendChild(vyro.el('b', '', val)); inn.appendChild(r); }
         info('Phone', l.phone); info('Email', l.email); info('Job details', l.jobDetails); info('Address', l.address);
         info('Source', l.source); info('Follow up', l.followUpOn); info('Notes', l.notes);
-        if (!inn.children.length) inn.appendChild(vyro.el('div', 'note', 'No details saved yet.'));
         if (l.status !== 'Won') { var ce = vyro.el('a', 'btn', 'Create estimate'); ce.href = 'estimate.html?lead=' + l.id; inn.appendChild(ce); }
         else inn.appendChild(vyro.el('div', 'note', 'Estimate approved. This person is now a customer.'));
         if (cleanPhone(l.phone)) { var call = vyro.el('a', 'btn ghost', 'Call'); call.href = 'tel:' + cleanPhone(l.phone); inn.appendChild(call); }
         var ed = vyro.el('button', 'btn ghost', 'Edit lead'); ed.type = 'button'; ed.addEventListener('click', function () { showForm(l); }); inn.appendChild(ed);
-        d.appendChild(inn); box.appendChild(d);
+        box.appendChild(d);
       });
     }
 
