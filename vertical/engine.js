@@ -42,7 +42,7 @@
   var LEAVING = false, WAS_IN = false;
   // Sign out must always work: turning off phone alerts is tried for at most 2 seconds, then the account is signed out and the page reloads.
   function signOutNow() {
-    LEAVING = true; var p = Promise.resolve();
+    LEAVING = true; try { document.documentElement.style.visibility = 'hidden'; setTimeout(function () { document.documentElement.style.visibility = ''; }, 5000); } catch (e) { /* ignore */ } var p = Promise.resolve();
     try { if (Q.push && Q.push.on()) p = Promise.race([Q.push.disable().catch(function () { /* ignore */ }), new Promise(function (r) { setTimeout(r, 2000); })]); } catch (x) { /* ignore */ }
     p.then(function () { return auth.signOut(); }).catch(function () { /* still reload */ }).then(function () { location.replace(DASH()); });
   }

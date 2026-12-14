@@ -242,15 +242,15 @@
                   if (!i1.checked || !i2.checked) { msg.textContent = 'Please tick both boxes.'; return; } if (ni.value.trim().length < 2) { msg.textContent = 'Please type your full name.'; return; } if (pd.empty()) { msg.textContent = 'Please draw your signature.'; return; }
                   sb.disabled = true; msg.textContent = '';
                   VQSign.hash(x.body || '').then(function (h) { var sg = VQSign.record({ name: ni.value.trim(), email: String(u.email).toLowerCase(), drawn: pd.png(), docHash: h }); return dref.update({ sig: sg, signedAt: FV.serverTimestamp() }); })
-                    .then(function () { load(); }, function () { sb.disabled = false; msg.textContent = 'Sorry, this could not be signed right now. Ask the business for a paper copy.'; });
+                    .then(function () { try { VQPhys.sent(p.bizName); } catch (e3) { /* ignore */ } load(); }, function () { sb.disabled = false; msg.textContent = 'Sorry, this could not be signed right now. Ask the business for a paper copy.'; });
                 };
               }
               if (apprNeeded) {
                 var who = String(p.custName || u.email).slice(0, 80), ok = el('button', 'btn', 'Approve'), ch = el('button', 'btn ghost', 'Ask for changes'), no = el('button', 'btn ghost', 'Decline'); ok.type = ch.type = no.type = 'button';
                 var rb = el('div', 'btns'); [ok, ch, no].forEach(function (b) { rb.appendChild(b); }); panel.appendChild(rb); panel.appendChild(msg);
-                ok.onclick = function () { ok.disabled = true; dref.update({ approvedBy: who, approvedAt: FV.serverTimestamp() }).then(load, function () { ok.disabled = false; msg.textContent = 'Could not save your answer. Try again.'; }); };
+                ok.onclick = function () { ok.disabled = true; dref.update({ approvedBy: who, approvedAt: FV.serverTimestamp() }).then(function () { try { VQPhys.sent(p.bizName); } catch (e3) { /* ignore */ } load(); }, function () { ok.disabled = false; msg.textContent = 'Could not save your answer. Try again.'; }); };
                 function reply(kind) { var why = prompt(kind === 'declined' ? 'Why are you declining? (a few words)' : 'What would you like changed?'); if (why === null) return; why = why.trim(); if (why.length < 3) { msg.textContent = 'Please add a few words.'; return; }
-                  dref.update({ response: kind, responseReason: why.slice(0, 1000), respondedBy: who, respondedAt: FV.serverTimestamp() }).then(load, function () { msg.textContent = 'Could not save your answer. Try again.'; }); }
+                  dref.update({ response: kind, responseReason: why.slice(0, 1000), respondedBy: who, respondedAt: FV.serverTimestamp() }).then(function () { try { VQPhys.sent(p.bizName); } catch (e3) { /* ignore */ } load(); }, function () { msg.textContent = 'Could not save your answer. Try again.'; }); }
                 ch.onclick = function () { reply('revise'); }; no.onclick = function () { reply('declined'); };
               }
             });

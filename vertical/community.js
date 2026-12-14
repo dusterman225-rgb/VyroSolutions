@@ -66,7 +66,7 @@
       offers[l.id] = snap.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; }).filter(function (o) { return !bizGone[o.bizId]; });
       offers[l.id].forEach(function (o) { if (!o.bizId || bizChecked[o.bizId]) return; bizChecked[o.bizId] = 1; if (V.aliveCached(o.bizId)) return; db().collection('alive').doc(o.bizId).get().then(function () { V.aliveNote(o.bizId); }, function (e) { if (e && e.code === 'permission-denied') { bizGone[o.bizId] = true; Object.keys(offers).forEach(function (k) { offers[k] = offers[k].filter(function (z) { return !bizGone[z.bizId]; }); }); inLeads = inLeads.filter(function (z) { return !bizGone[z.fromBiz]; }); refresh(); } }); });
       var n = offers[l.id].length;
-      if (!firstLoad && n > (replyCount[l.id] || 0)) Q.toast('Someone replied to "' + (l.title || 'your request') + '". See More > Community.');
+      if (!firstLoad && n > (replyCount[l.id] || 0)) Q.toast('Someone replied to "' + (l.title || 'your request') + '". See the Community page in the menu.');
       replyCount[l.id] = n; refresh();
     }, function () { /* ignore */ });
   }
@@ -157,7 +157,7 @@
         db().collection('communityLeads').add(d).then(function (ref) {
           V.notePost(S.biz.id); V.notify('lead', ref.id);
           if (rec && rec.id) { var up = { updatedAt: Q.FV.serverTimestamp() }; up[cidKey(d.target)] = ref.id; Q.recs().doc(rec.id).update(up).catch(function () { /* request is still sent */ }); }
-          close(); Q.toast(to ? 'Request sent to ' + toName + '.' : 'Request sent to every matching Vyqil business near you. Replies show in More > Community.');
+          close(); Q.toast(to ? 'Request sent to ' + toName + '.' : 'Request sent to every matching Vyqil business near you. Replies show on the Community page.');
         }, function (e) { btn.disabled = false; msg.textContent = Q.friendly(e); });
       }
       all.onclick = function () { post('', '', all); };
@@ -190,13 +190,21 @@
   function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
 
   // ---------- my requests and replies ----------
-  function requests(focusId) {
+  function requests(focusId, mount) {
+    if (mount) { requestsBody(mount, focusId); return; }
     Q.modal(function (s, close) {
       s.appendChild(el('h3', '', 'My requests and replies'));
-      var body = el('div'); s.appendChild(body); btnRow(s).appendChild(mk('Close', 'ghost', close));
+      var body0 = el('div'); s.appendChild(body0); btnRow(s).appendChild(mk('Close', 'ghost', close));
+      requestsBody(body0, focusId);
+    });
+  }
+  // The list itself. It is shown inside the Community page (and in the pop-up when a notice is tapped).
+  function requestsBody(body, focusId) {
+    var s = body;
+    (function () {
       function draw() {
         body.textContent = '';
-        if (!myLeads.length) { body.appendChild(el('div', 'empty', 'No requests yet. Use the buttons in More > Community, or on a record.')); return; }
+        if (!myLeads.length) { body.appendChild(el('div', 'empty', 'No requests yet. Tap Find a Vyqil... on this page to ask another Vyqil business for help.')); return; }
         myLeads.forEach(function (l) {
           var card = el('div', 'card'), estNew = (ests[l.id] || []).filter(function (e) { return !estSeen()[e.id]; });
           if (leadFresh(l) || estNew.length) { card.classList.add('vqneon'); card.addEventListener('click', function () { markRepliesSeen(l.id); markEst(ests[l.id] || []); card.classList.remove('vqneon'); refresh(); }); }
@@ -215,6 +223,10 @@
             r.appendChild(mm);
             var mb = mk('Messages', 'ghost sm', function () { V.openThread(db(), l.id, o.bizId, S.user.uid, true, o.bizName); }); r.appendChild(mb);
             if (l.status === 'open') { var ch = mk('Choose', 'sm', null); ch.onclick = function () { choose(l, o, ch); }; r.appendChild(ch); }
+            var dr2 = mk('Delete', 'ghost sm', function () {
+              if (!confirm('Delete this reply? It is removed for both of you.')) return; dr2.disabled = true;
+              db().collection('communityLeads').doc(l.id).collection('offers').doc(o.bizId).delete().then(function () { Q.toast('Reply deleted.'); draw(); }, function (e) { dr2.disabled = false; Q.toast(Q.friendly(e)); });
+            }); r.appendChild(dr2);
             card.appendChild(r);
           });
           (ests[l.id] || []).forEach(function (e) {
@@ -227,6 +239,12 @@
             dr.appendChild(el('span', 'hint', 'Finished? Rate ' + (l.chosenName || 'them') + ':')); dr.appendChild(rs); dr.appendChild(dn); card.appendChild(dr);
           }
           if (l.status === 'open') { var cl = mk('Close this request', 'ghost sm', null); cl.style.margin = '8px 0'; cl.onclick = function () { db().collection('communityLeads').doc(l.id).update({ status: 'closed', closedAt: Q.FV.serverTimestamp() }).then(function () { Q.toast('Request closed.'); }, function (e2) { Q.toast(Q.friendly(e2)); }); }; card.appendChild(cl); }
+          var dq = mk('Delete request', 'ghost sm', function () {
+            if (!confirm('Delete this request and all its replies? This cannot be undone.')) return; dq.disabled = true;
+            var ref = db().collection('communityLeads').doc(l.id);
+            ref.collection('offers').get().then(function (sn) { return Promise.all(sn.docs.map(function (d) { return d.ref.delete().catch(function () { /* the request itself is still deleted below */ }); })); })
+              .then(function () { return ref.delete(); }).then(function () { Q.toast('Request deleted.'); draw(); }, function (e) { dq.disabled = false; Q.toast(Q.friendly(e)); });
+          }); dq.style.margin = '8px 0'; card.appendChild(dq);
           body.appendChild(card);
         });
       }
@@ -240,7 +258,7 @@
       }
       draw();
       var iv = setInterval(function () { if (!document.body.contains(s)) { clearInterval(iv); return; } if (!(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) draw(); }, 2500);
-    });
+    })();
   }
 
   // ---------- RECEIVE: list my business, see requests near me ----------
@@ -325,7 +343,7 @@
   function drawInbound(body) {
     var ic = cfg.inbound;
         body.textContent = '';
-        if (!dir || dir.lat == null) { body.appendChild(el('div', 'empty', 'Set up your community listing first (More > Community).')); return; }
+        if (!dir || dir.lat == null) { body.appendChild(el('div', 'empty', 'Set up your community listing first (Community page).')); return; }
         if (!dir.listed) { body.appendChild(listNote()); body.appendChild(el('div', 'empty', 'You are hidden. Turn on your community listing to see requests.')); return; }
         var list0 = visibleLeads(), seenNow = seenMap();
         shownLeads = list0.map(function (l) { return l.id; });
@@ -379,28 +397,22 @@
     v.appendChild(box);
   }
   Q.views.leads = function (v) {
-    var ic = cfg.inbound; v.appendChild(el('h2', '', 'Leads')); attn(v);
+    var ic = cfg.inbound; v.appendChild(el('h2', '', 'Community')); attn(v);
     var top = el('div', 'card'); v.appendChild(top);
-    top.appendChild(el('div', 'hint', 'Requests from other Vyqil businesses near you show up here by themselves. Reply to win the job. Need someone yourself? Open Menu > Community > Find a Vyqil.'));
-    var nr = newReplies(); top.appendChild(block(mk('My requests and replies' + (nr ? ' (' + nr + ' new)' : ''), nr ? '' : 'ghost', function () { requests(); })));
-    var sent = myLeads.filter(function (l) { return l.status !== 'closed'; }).sort(function (x, y) { return ms(y.createdAt) - ms(x.createdAt); }).slice(0, 10);
-    if (sent.length) {
-      v.appendChild(el('h2', '', 'Requests you sent'));
-      sent.forEach(function (l) {
-        var c2 = el('div', 'card'), n = (offers[l.id] || []).length, seen = +lsGet('vq_rep_seen_' + l.id) || 0, fresh = n > seen; if (fresh || (ests[l.id] || []).some(function (e) { return !estSeen()[e.id]; })) c2.classList.add('vqneon');
-        var m = el('div', 'm'); m.appendChild(el('b', '', l.title)); m.appendChild(el('span', '', l.trade + ' \u00b7 ' + l.city + ' \u00b7 ' + (l.status === 'open' ? (n ? n + (n === 1 ? ' reply' : ' replies') : 'Waiting for replies') : l.status === 'assigned' ? 'Chosen: ' + (l.chosenName || '') : 'Done')));
-        c2.appendChild(m); btnRow(c2).appendChild(mk(n ? (fresh ? 'View replies (new)' : 'View replies') : 'Details', fresh ? '' : 'ghost', function () { requests(l.id); })); v.appendChild(c2);
-      });
-    }
+    top.appendChild(el('div', 'hint', 'Requests from other Vyqil businesses near you show up here by themselves. Reply to win the job. Need someone yourself? Tap Find a Vyqil. Your own requests and the replies to them are at the bottom of this page.'));
+    top.appendChild(block(mk('Find a Vyqil...', '', function () { find(null, null); })));
     if (ic) {
+      if (!dir || dir.lat == null || !dir.listed) top.appendChild(listNote());
+      top.appendChild(block(mk(dir && dir.listed ? 'My community listing (listed)' : 'Set up my community listing', 'ghost', listing)));
       var won = el('div'); v.appendChild(won); loadWon(won); v.appendChild(el('h2', '', ic.inboxTitle || 'Requests from the VyqilCommunity'));
       var body = el('div'); v.appendChild(body); drawInbound(body);
       // Leads shown here count as viewed once the person leaves this tab (they stay blue while it is open).
       clearInterval(leadsIv); leadsIv = setInterval(function () { if (!document.body.contains(v) && S.tab !== 'leads') { clearInterval(leadsIv); markSeen(shownLeads); refresh(); } }, 1000);
-      if (!dir || dir.lat == null || !dir.listed) { top.appendChild(listNote()); top.appendChild(block(mk('Set up my community listing', '', listing))); }
     }
+    var nr = newReplies(); v.appendChild(el('h2', '', 'My requests and replies' + (nr ? ' (' + nr + ' new)' : '')));
+    var mine = el('div'); v.appendChild(mine); requestsBody(mine);
   };
-  Q.tabsExtra.push({ id: 'leads', l: 'Leads', i: '📥' });
+  Q.tabsExtra.push({ id: 'leads', l: 'Community', i: '📥' });
   // A notice goes away as soon as it is tapped, and also once the thing it points to has been viewed.
   function note(v, tone, count, title, sub, fn) {
     var b = el('button', 'vq-note ' + tone); b.type = 'button'; b.appendChild(el('span', 'dot', String(count)));
@@ -449,26 +461,17 @@
   Q.community = { find: find, requests: requests, inbox: inbox, listing: listing, newCount: function () { return cfg.inbound ? newLeads() : 0; } };
   // Community has its own part of the menu, apart from the work lists.
   Q.communityMenu = function () {
-    var items = [];
-    if (cfg.inbound) items.push({ l: 'Leads', tab: 'leads', badge: function () { return newLeads(); } });
-    items.push({ l: 'Find a Vyqil...', run: function () { find(null, null); } });
-    items.push({ l: 'My requests and replies', run: function () { requests(); }, badge: function () { return newReplies(); } });
-    if (cfg.inbound) items.push({ l: 'My community listing', run: function () { listing(); } });
-    return items;
+    // One link: the Community page holds leads, Find a Vyqil, my requests and replies, and my listing.
+    return [{ l: 'Community', tab: 'leads', badge: function () { return (cfg.inbound ? newLeads() : 0) + newReplies(); } }];
   };
   Q.onStart.push(watchMine); Q.onStart.push(watchWon); Q.onStart.push(loadDirectory);
   Q.extras.push(function (v) {
-    attn(v); v.appendChild(el('h2', '', 'Community'));
+    attn(v);
+    if (!cfg.inlineRequests) return;   // other apps: everything is on the Community page in the menu
+    v.appendChild(el('h2', '', 'Community'));
     var card = el('div', 'card'); v.appendChild(card);
     card.appendChild(el('div', 'hint', cfg.intro || 'Need help from another Vyqil business? Post it once and Vyqil businesses within the distance you choose see it as a lead.'));
     card.appendChild(block(mk('Find a Vyqil...', '', function () { find(null, null); })));
-    if (cfg.inbound) {
-      var w = waiting();
-      card.appendChild(block(mk((cfg.inbound.inboxTitle || 'Requests from the VyqilCommunity') + (w ? ' (' + w + ' waiting)' : ''), '', inbox)));
-      if (!dir || !dir.listed) card.appendChild(listNote());
-      card.appendChild(block(mk(dir && dir.listed ? 'My community listing (listed)' : 'Set up my community listing', 'ghost', listing)));
-    }
-    var n = totalReplies(), open = myLeads.filter(function (l) { return l.status === 'open'; }).length;
-    card.appendChild(block(mk('My requests and replies' + (n ? ' (' + n + (n === 1 ? ' reply)' : ' replies)') : open ? ' (' + open + ' open)' : ''), 'ghost', function () { requests(); })));
+    var mh = document.getElementById(cfg.inlineRequests); if (mh) { mh.textContent = ''; requestsBody(mh); }
   });
 })();
