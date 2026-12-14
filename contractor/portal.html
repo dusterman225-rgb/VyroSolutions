@@ -112,13 +112,15 @@
   function ms(t) { return t && t.toMillis ? t.toMillis() : 0; }
   // What needs the customer's attention in one project: documents waiting for their answer, and anything new since they last looked.
   async function flagsFor(id) {
-    var out = { review: 0, fresh: false }, seen = 0;
+    var out = { review: 0, sign: 0, phys: 0, fresh: false }, seen = 0;
     try { seen = Number(localStorage.getItem('vyroPortalSeen_' + id)) || 0; } catch (e) { seen = 0; }
     var ref = db.collection('portals').doc(id), newest = 0;
     try {
       (await ref.collection('documents').get()).forEach(function (d) {
         var x = d.data();
         if (x.needsApproval && !x.approvedAt && !x.response) out.review++;
+        if (x.needsSignature && !x.sig) out.sign++;
+        if (x.physicalRequired && !x.physicalReceivedOn) out.phys++;
         newest = Math.max(newest, ms(x.sharedAt));
       });
     } catch (e) { /* optional */ }
@@ -134,10 +136,12 @@
     $('list').appendChild(wrap);
     var flags = await Promise.all(portalDocs.map(function (d) { return flagsFor(d.id); }));
     portalDocs.forEach(function (d, k) {
-      var p = d.data(), f = flags[k], box = h('div', 'pcard' + (f.review || f.fresh ? ' attn' : ''));
+      var p = d.data(), f = flags[k], box = h('div', 'pcard' + (f.review || f.sign || f.phys || f.fresh ? ' attn' : ''));
       box.appendChild(h('b', '', p.title || ('Estimate ' + (p.estimateNumber || ''))));
       box.appendChild(h('small', '', (p.businessName || '') + (p.status ? ' · ' + p.status : '')));
       if (f.review) box.appendChild(h('span', 'flag', 'Needs your review' + (f.review > 1 ? ' (' + f.review + ')' : '')));
+      if (f.sign) box.appendChild(h('span', 'flag', 'Needs your signature' + (f.sign > 1 ? ' (' + f.sign + ')' : '')));
+      if (f.phys) box.appendChild(h('span', 'flag', 'Physically signed copy required' + (f.phys > 1 ? ' (' + f.phys + ')' : '')));
       if (f.fresh) box.appendChild(h('span', 'flag soft', 'New update'));
       box.addEventListener('click', function () { showProject(d.id, p); });
       wrap.appendChild(box);

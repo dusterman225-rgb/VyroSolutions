@@ -539,7 +539,7 @@
           its.forEach(function (x) { if ((body + x + '; ').length <= room) body += x + '; '; });
           await vyro.db.collection('communityLeads').doc(cid).collection('offers').doc(ctx.bizId).collection('msgs').add({ uid: ctx.user.uid, from: 'provider', kind: 'estimate', text: (head + body + tail).slice(0, 300), createdAt: vyro.stamp() });
           if (window.VQCommunity && VQCommunity.notify) VQCommunity.notify('msg', cid, ctx.bizId);
-          m.textContent = 'Sent. They see it in their Vyqil app under Community > My requests, outlined in blue until they open it.'; m.className = 'note ok';
+          m.textContent = 'Sent. They see it in their Vyqil app on the Community page under My requests and replies, outlined in blue until they open it.'; m.className = 'note ok';
         } catch (e) { m.textContent = 'Could not send it' + (e && e.code ? ' (' + e.code + ')' : '') + '. Tap Download to send it yourself.'; m.className = 'note err'; }
         return;
       }

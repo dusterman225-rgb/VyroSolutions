@@ -60,6 +60,11 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
     <div class="in"><div id="out"></div></div>
   </details>
 
+  <details class="sec" id="mineSec" open>
+    <summary>My requests and replies</summary>
+    <div class="in"><div id="mineOut"></div></div>
+  </details>
+
   <details class="sec" id="setupSec" open>
     <summary>Your community listing <small id="setupSum"></small></summary>
     <div class="in">
@@ -271,7 +276,7 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
       var Q = window.Q = { S: { biz: { id: ctx.bizId, name: ctx.biz.name }, user: ctx.user, tab: 'more' }, u: { el: el }, db: db, FV: firebase.firestore.FieldValue, modal: modal, toast: toast, friendly: vyro.friendly,
         recs: function () { return { doc: function () { return { update: function () { return Promise.resolve(); } }; } }; }, get: function () { return null; }, byKind: function () { return []; }, extras: [], onStart: [] };
       Q.render = function () { host.textContent = ''; Q.extras.forEach(function (fn) { fn(host); }); };
-      window.VQ_APP = { community: { product: 'contractor', fallback: function () { return me.lat != null ? { lat: me.lat, lng: me.lng, city: me.city || 'Your area' } : null; }, intro: 'Need a cleaner, a realtor, a photographer or something else? Post it once and Vyqil businesses within the distance you choose see it as a lead.' }, kinds: {} };
+      window.VQ_APP = { community: { product: 'contractor', inlineRequests: 'mineOut', fallback: function () { return me.lat != null ? { lat: me.lat, lng: me.lng, city: me.city || 'Your area' } : null; }, intro: 'Need a cleaner, a realtor, a photographer or something else? Post it once and Vyqil businesses within the distance you choose see it as a lead.' }, kinds: {} };
       var sc = document.createElement('script'); sc.src = '../vertical/community.js';
       sc.onload = function () { Q.onStart.forEach(function (fn) { fn(); }); Q.render(); }; document.body.appendChild(sc);
     })();

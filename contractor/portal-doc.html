@@ -149,7 +149,7 @@
           try {
             var fp = await VQSign.hash(x.body), sg = VQSign.record({ name: nm, email: (u.email || '').toLowerCase(), drawn: pad.png(), docHash: fp });
             await ref.update({ sig: sg, signedAt: firebase.firestore.FieldValue.serverTimestamp() });
-            showSigned(sg, null); $('signedTxt').textContent = 'Signed by ' + nm + ' just now.';
+            showSigned(sg, null); $('signedTxt').textContent = 'Signed by ' + nm + ' just now.'; try { VQPhys.sent(x.businessName); } catch (e3) { /* ignore */ } 
           } catch (e2) { this.disabled = false; m.textContent = 'Sorry, this could not be signed online right now. Please print and sign, or contact your contractor.'; m.className = 'note err'; }
         });
       }
@@ -164,7 +164,7 @@
           try {
             await ref.update({ approvedBy: nm, approvedAt: firebase.firestore.FieldValue.serverTimestamp() });
             try { await tell('I approve online: ' + (x.title || 'the document') + '. I will return the signed copy.', 'capprove'); } catch (e2) { /* the approval itself is saved */ }
-            var again = await ref.get(); paintState(again.data()); msg('');
+            var again = await ref.get(); paintState(again.data()); msg(''); try { VQPhys.sent(x.businessName); } catch (e3) { /* ignore */ } 
           } catch (e) { msg('Could not save your approval. Please try again, or tell your contractor.', true); this.disabled = false; }
         });
         function openReason(m) {
@@ -184,7 +184,7 @@
           try {
             await ref.update({ response: mode, responseReason: why, respondedBy: nm, respondedAt: firebase.firestore.FieldValue.serverTimestamp() });
             try { await tell((mode === 'revise' ? 'I would like changes to ' : 'I decline ') + (x.title || 'the document') + '. Reason: ' + why, mode === 'revise' ? 'crevise' : 'cdecline'); } catch (e2) { /* saved on the document */ }
-            var again = await ref.get(); paintState(again.data()); $('rsBox').style.display = 'none'; $('rsText').value = ''; msg('Sent. Your contractor has been told.');
+            var again = await ref.get(); paintState(again.data()); $('rsBox').style.display = 'none'; $('rsText').value = ''; msg('Sent. Your contractor has been told.'); try { VQPhys.sent(x.businessName); } catch (e3) { /* ignore */ } 
           } catch (e) { msg('Could not send. Please try again, or contact your contractor.', true); }
           this.disabled = false;
         });
