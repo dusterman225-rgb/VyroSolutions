@@ -101,6 +101,16 @@
     b.innerHTML = h; o.appendChild(b); document.body.appendChild(o);
     b.querySelector('button').onclick = function () { todo.forEach(function (it) { seen[it.id + ':' + String(it.d.physicalMessage).length] = 1; }); try { localStorage.setItem('vqPhysAck', JSON.stringify(seen)); } catch (e) { /* ignore */ } o.remove(); };
   }
+  // Brief confirmation for the customer after they send something to the business: "Sent to <business> for review". Closes itself after about 3 seconds, or when tapped.
+  function sent(name) {
+    try {
+      var old = document.getElementById('vqsentpop'); if (old) old.remove();
+      var o = document.createElement('div'); o.id = 'vqsentpop'; o.setAttribute('role', 'status');
+      o.style.cssText = 'position:fixed;left:50%;top:22px;transform:translateX(-50%);z-index:2147483647;max-width:92vw;background:#0b1f33;color:#fff;border:2px solid #00b3ff;border-radius:14px;padding:14px 18px;font:15px/1.4 system-ui,Arial,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.5);text-align:center;cursor:pointer';
+      o.textContent = 'Sent to ' + (name && String(name).trim() ? String(name).trim() : 'the business') + ' for review';
+      o.onclick = function () { o.remove(); }; document.body.appendChild(o); setTimeout(function () { if (o.parentNode) o.remove(); }, 3200);
+    } catch (e) { /* the message is only a courtesy */ }
+  }
   function when(t) { try { return t ? (t.toDate ? t.toDate() : new Date(t)).toLocaleDateString() : ''; } catch (e) { return ''; } }
-  window.VQPhys = { when: when, popup: popup, missing: missing, ui: ui, fields: fields, message: message, notices: notices, customerHTML: customerHTML, wire: wire };
+  window.VQPhys = { sent: sent, when: when, popup: popup, missing: missing, ui: ui, fields: fields, message: message, notices: notices, customerHTML: customerHTML, wire: wire };
 })();
