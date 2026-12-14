@@ -4,7 +4,7 @@
 <style>
 :root{color-scheme:dark;--bg:#05070a;--card:#0e1620;--line:#1f2e3f;--ink:#eef3f8;--mute:#9fb0c4;--acc:#2f7cf6;--bad:#ff8a8a;--ok:#5fd69a}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Arial,sans-serif}main{max-width:560px;margin:0 auto;padding:16px 16px 48px}
-.logo{display:block;width:min(46vw,200px);margin:8px 0 16px;mix-blend-mode:screen}.vqneon{outline:2px solid #00e5ff;outline-offset:2px;border-radius:10px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}.vqurgent{border:2px solid #ff4d4f!important;border-radius:12px;box-shadow:0 0 10px rgba(255,77,79,.45)}details.vqfold{margin:10px 0;border:1px solid var(--line);border-radius:12px;padding:0 10px}details.vqfold>summary{cursor:pointer;font-weight:700;padding:12px 0;list-style:none;display:flex;justify-content:space-between}details.vqfold>summary small{color:var(--mute);font-weight:400}.vq-pdf{width:auto!important;padding:8px 16px!important;font-size:.85rem!important;margin:8px 8px 0 0!important}h1{font-size:1.3rem;margin:4px 0 12px}h2{font-size:1.05rem;margin:0 0 6px}
+.logo{display:block;width:min(46vw,200px);margin:8px 0 16px;mix-blend-mode:screen}.pcard{border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:14px;margin:10px 0;cursor:pointer;background:rgba(255,255,255,.03)}.pcard.attn{outline:2px solid #00e5ff;outline-offset:2px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}.pcard small{display:block;opacity:.8;margin-top:2px}.pflag{display:inline-block;margin:8px 6px 0 0;padding:3px 10px;border-radius:999px;font-size:.75rem;font-weight:700;background:#4ba3ff;color:#031018}.pflag.soft{background:transparent;color:#4ba3ff;border:1px solid #4ba3ff}.vqneon{outline:2px solid #00e5ff;outline-offset:2px;border-radius:10px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}.vqurgent{border:2px solid #ff4d4f!important;border-radius:12px;box-shadow:0 0 10px rgba(255,77,79,.45)}details.vqfold{margin:10px 0;border:1px solid var(--line);border-radius:12px;padding:0 10px}details.vqfold>summary{cursor:pointer;font-weight:700;padding:12px 0;list-style:none;display:flex;justify-content:space-between}details.vqfold>summary small{color:var(--mute);font-weight:400}.vq-pdf{width:auto!important;padding:8px 16px!important;font-size:.85rem!important;margin:8px 8px 0 0!important}h1{font-size:1.3rem;margin:4px 0 12px}h2{font-size:1.05rem;margin:0 0 6px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}label{display:block;color:var(--mute);font-size:.85rem;margin:10px 0 4px}
 input,textarea,select{width:100%;background:#14202e;border:1px solid #27405c;color:var(--ink);border-radius:10px;padding:11px;font:16px Arial,sans-serif}textarea{min-height:90px}
 button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px 16px;font:700 16px Arial,sans-serif;margin-top:12px;width:100%}button.ghost{background:none;border:1px solid var(--line);color:var(--mute)}button:disabled{opacity:.5}
@@ -131,13 +131,22 @@ button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px
         });
         foldList(hold, 'Invoices', rows);
       }
+      // The portal card at the top stays outlined (with the reason) while any document still needs the tenant.
+      function tflag() {
+        var tSign = rest.filter(function (o) { return o.x.needsSignature && !o.x.sig; }).length, tPhys = rest.filter(function (o) { return o.x.physicalRequired && !o.x.physicalReceivedOn; }).length;
+        var old = box.querySelector('.vqdocflag'); if (old) old.remove();
+        if (!tSign && !tPhys) { box.classList.remove('vqneon'); return; }
+        box.classList.add('vqneon'); var tf = el('div', 'vqdocflag'); tf.style.cssText = 'margin-top:6px;font-weight:700;color:#7fdcff';
+        tf.textContent = [tSign ? 'Needs your signature' + (tSign > 1 ? ' (' + tSign + ')' : '') : '', tPhys ? 'Physically signed copy required' + (tPhys > 1 ? ' (' + tPhys + ')' : '') : ''].filter(Boolean).join(' \u00b7 '); box.appendChild(tf);
+      }
+      tflag();
       // ---- Lease and other documents card ----
       if (rest.length) {
         docCard.style.display = 'block'; docCard.appendChild(el('h2', '', 'Lease and documents')); var seen2 = seenGet(pid), hold2 = el('div'), rows2 = []; docCard.appendChild(hold2);
         rest.forEach(function (o) {
           var x = o.x, key = 'd_' + o.id, needs = !!(x.needsSignature && !x.sig), rr = el('div', 'row' + (!seen2[key] && (needs || !x.sig) ? ' vqneon' : '')), rt = el('span', needs ? 'err' : x.sig ? 'ok' : 'mute', needs ? 'Needs your signature' : x.sig ? 'Signed' : 'View');
           rr.appendChild(el('span', '', x.title || 'Lease agreement')); rr.appendChild(rt); rr.style.cursor = 'pointer';
-          rr.onclick = function () { seenMark(pid, key); rr.classList.remove('vqneon'); refreshNeon(); openDoc(dcol.doc(o.id), x, function () { rt.className = 'ok'; rt.textContent = 'Signed'; rr.classList.remove('vqurgent'); }); };
+          rr.onclick = function () { seenMark(pid, key); rr.classList.remove('vqneon'); refreshNeon(); openDoc(dcol.doc(o.id), x, function () { rt.className = 'ok'; rt.textContent = 'Signed'; rr.classList.remove('vqurgent'); tflag(); }); };
           rows2.push({ el: rr, urgent: needs });
           if (x.physicalRequired) VQPhys.popup([{ id: 'l_' + o.id, title: x.title || 'Lease agreement', d: x }]);
         });
@@ -185,8 +194,29 @@ button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px
       // A portal only shows while its business still exists. "alive/<business>" can be read only until the business is deleted.
       var docs = s.docs, shown = 0;
       Promise.all(docs.map(function (d) { var bz = d.data().bizId; try { var t0 = (JSON.parse(localStorage.getItem('vq_alive') || '{}') || {})[bz]; if (t0 && Date.now() - t0 < 43200000) return true; } catch (e0) { /* optional */ } return db.collection('alive').doc(bz).get().then(function () { try { var m0 = JSON.parse(localStorage.getItem('vq_alive') || '{}') || {}; m0[bz] = Date.now(); localStorage.setItem('vq_alive', JSON.stringify(m0)); } catch (e1) { /* optional */ } return true; }, function (e) { return !(e && e.code === 'permission-denied'); }); })).then(function (oks) {
-        docs.forEach(function (d, i) { if (oks[i]) { shown++; drawPortal(d.data(), d.id); } });
-        if (!shown) $('portals').appendChild(el('div', 'card', 'This landlord is no longer using Vyqil, so this portal has been closed.'));
+        var shownP = []; docs.forEach(function (d, i) { if (oks[i]) { shown++; shownP.push({ p: d.data(), pid: d.id }); } });
+        if (!shown) { $('portals').appendChild(el('div', 'card', 'This landlord is no longer using Vyqil, so this portal has been closed.')); return; }
+        // Same layout as the Contractor portal: a home list (outlined, with the reason, while something needs you) and a page for each home.
+        function showHome() {
+          $('portals').textContent = ''; var hc = el('div', 'card'); hc.appendChild(el('h2', '', shownP.length > 1 ? 'Your homes' : 'Your home')); $('portals').appendChild(hc);
+          shownP.forEach(function (o) {
+            var bx = el('div', 'pcard'); bx.appendChild(el('b', '', o.p.landlordName || 'Your landlord')); bx.appendChild(el('small', '', (o.p.unit || 'Your home') + (o.p.landlordPhone ? ' \u00b7 ' + o.p.landlordPhone : '')));
+            bx.onclick = function () { showPage(o); }; hc.appendChild(bx);
+            db.collection('tenantPortals').doc(o.pid).collection('leases').get().then(function (sn) {
+              var sg = 0, ph = 0, fr = false, sen = seenGet(o.pid);
+              sn.docs.forEach(function (d) { var x = d.data(); if (x.needsSignature && !x.sig) sg++; if (x.physicalRequired && !x.physicalReceivedOn) ph++; if (d.id.indexOf('inv_') !== 0 && !x.sig && !sen['d_' + d.id]) fr = true; });
+              if (sg || ph || fr) bx.classList.add('attn');
+              if (sg) bx.appendChild(el('span', 'pflag', 'Needs your signature' + (sg > 1 ? ' (' + sg + ')' : '')));
+              if (ph) bx.appendChild(el('span', 'pflag', 'Physically signed copy required' + (ph > 1 ? ' (' + ph + ')' : '')));
+              if (fr) bx.appendChild(el('span', 'pflag soft', 'New update'));
+            }, function () { /* flags are optional */ });
+          });
+        }
+        function showPage(o) {
+          $('portals').textContent = ''; var bk = el('button', 'link', '\u2190 All my homes'); bk.type = 'button'; bk.style.cssText = 'background:none;border:0;color:#4ba3ff;padding:6px 0;cursor:pointer;font:inherit'; bk.onclick = function () { showHome(); window.scrollTo(0, 0); }; $('portals').appendChild(bk);
+          drawPortal(o.p, o.pid); window.scrollTo(0, 0);
+        }
+        showHome();
       });
     }, function (e) { $('aerr').textContent = friendly(e); });
   });
