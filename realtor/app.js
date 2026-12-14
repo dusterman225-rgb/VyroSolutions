@@ -100,7 +100,7 @@ function comm(r) { var p = r.price || 0, c = (r.commPct == null || r.commPct ===
       s.appendChild(el('h3', '', 'Properties you may like'));
       s.appendChild(el('p', 'hint', 'Add up to 8 homes. ' + (r.name || 'Your client') + ' sees them with the photo in their portal.' + (r.portalId ? '' : ' Invite them to the portal first so they can see these.')));
       var box = el('div'), msg = el('p', 'hint'); s.appendChild(box);
-      function save() { return Q.recs().doc(r.id).update({ picks: list, updatedAt: Q.FV.serverTimestamp() }).then(function () { r.picks = list; msg.textContent = 'Saved.'; }, function (e) { msg.textContent = 'Could not save: ' + Q.friendly(e); }); }
+      function save() { return Q.recs().doc(r.id).update({ picks: list, updatedAt: Q.FV.serverTimestamp() }).then(function () { r.picks = list; msg.textContent = 'Saved.'; return true; }, function (e) { msg.textContent = 'Could not save: ' + Q.friendly(e); return false; }); }
       function draw() {
         box.textContent = '';
         list.forEach(function (k, i) {
@@ -115,13 +115,15 @@ function comm(r) { var p = r.price || 0, c = (r.commPct == null || r.commPct ===
         s.appendChild(el('h3', '', 'Add a property'));
         function inp(label, ph, max) { var l = el('label', 'f', label), i = el('input'); i.maxLength = max; i.placeholder = ph || ''; l.appendChild(i); s.appendChild(l); return i; }
         var t = inp('Address or name', '123 Maple St', 120), pr = inp('Price', '$425,000', 30), n = inp('Note for the client', 'Open floor plan, big yard', 300), u = inp('Listing link (optional, https)', 'https://...', 300);
-        var fl = el('label', 'f', 'Photo'), fi = el('input'); fi.type = 'file'; fi.accept = 'image/*'; fl.appendChild(fi); s.appendChild(fl);
+        var fl = el('label', 'f', 'Photo (optional)'), fi = el('input'); fi.type = 'file'; fi.accept = 'image/*'; fl.appendChild(fi); s.appendChild(fl);
+        var pv = el('img'); pv.alt = ''; pv.style.cssText = 'display:none;width:100%;max-height:180px;object-fit:cover;border-radius:12px;margin-top:8px'; fl.appendChild(pv);
+        fi.onchange = function () { if (fi.files && fi.files[0]) { try { pv.src = URL.createObjectURL(fi.files[0]); pv.style.display = 'block'; } catch (e) { /* preview is optional */ } } else pv.style.display = 'none'; };
         var add = el('button', 'btn', 'Add it'); add.type = 'button';
         add.onclick = function () {
           if (!t.value.trim()) { msg.textContent = 'Add the address or a name.'; return; }
           if (u.value.trim() && !/^https:\/\//i.test(u.value.trim())) { msg.textContent = 'The link must start with https://'; return; }
           add.disabled = true; msg.textContent = 'Saving...';
-          var go = function (img) { list.push({ t: t.value.trim(), pr: pr.value.trim(), n: n.value.trim(), u: u.value.trim(), img: img || '' }); save().then(function () { close(); picksModal(r); }); };
+          var go = function (img) { list.push({ t: t.value.trim(), pr: pr.value.trim(), n: n.value.trim(), u: u.value.trim(), img: img || '' }); save().then(function (ok) { if (!ok) { list.pop(); add.disabled = false; return; } close(); picksModal(r); }); };
           if (fi.files && fi.files[0]) shrinkPhoto(fi.files[0]).then(go, function () { add.disabled = false; msg.textContent = 'That photo could not be read.'; }); else go('');
         };
         s.appendChild(add);
@@ -180,4 +182,12 @@ function comm(r) { var p = r.price || 0, c = (r.commPct == null || r.commPct ===
 })();
 
 // Customer portal: which kind of record is the customer.
-window.VQ_APP.portal = { kind: 'client' };
+window.VQ_APP.portal = {
+  kind: 'client',
+  // Showings scheduled for this client show up in their portal as a notice (date, time, address, status).
+  showings: function (c, recs) {
+    return recs.filter(function (x) { return x.kind === 'showing' && x.client === c.id && x.date && x.status !== 'Cancelled'; })
+      .sort(function (a, b) { return ((a.date || '') + (a.time || '')) < ((b.date || '') + (b.time || '')) ? 1 : -1; }).slice(0, 10)
+      .map(function (x) { return { a: String(x.address || (x.listing ? Q.title(Q.get(x.listing)) : '') || 'Showing').slice(0, 120), d: String(x.date).slice(0, 10), t: String(x.time || '').slice(0, 5), s: String(x.status || 'Scheduled').slice(0, 20) }; });
+  }
+};
