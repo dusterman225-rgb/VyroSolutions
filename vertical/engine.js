@@ -586,6 +586,8 @@
         tb.onclick = function () { if (isNew) { afterSave = a; save.click(); } else { close(); a.run(rec); } }; s.appendChild(tb); if (a.note) s.appendChild(el('div', 'note', a.note)); });
       var inputs = {}, dropEl = null, dropName = '';
       kd.fields.forEach(function (f, fi) {
+        // A field can hide itself when its answer is already known (for example the customer's name when the form was opened from their card). Its value is still saved.
+        if (f.hideIf && f.hideIf(r, isNew)) { inputs[f.k] = { el: { value: r[f.k] == null ? '' : String(r[f.k]) }, t: f.t }; return; }
         // Fields that share a "drop" name sit together in a drop-down. It opens by itself on a new record or when something inside is filled in.
         var host = s;
         if (f.drop && (!f.dropIf || f.dropIf(r))) {

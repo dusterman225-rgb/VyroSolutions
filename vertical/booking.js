@@ -81,7 +81,10 @@
     var inv = [], qt = []; try { inv = (P.invoices ? P.invoices(r, S().recs) : genRows(r, ['invoice'])).slice(0, 8); } catch (e) { inv = []; }
     try { qt = (P.quotes ? P.quotes(r, S().recs) : genRows(r, ['quote', 'estimate', 'proposal'])).slice(0, 8); } catch (e2) { qt = []; }
     var qk = ['quote', 'estimate', 'proposal'].filter(function (k) { return C.kinds && C.kinds[k]; })[0];
-    return { bizId: bid(), recId: r.id, custEmail: emailOf(r), custName: nameOf(r), bizName: String(S().biz.name || '').slice(0, 80), bizPhone: bizPhone(), invoices: inv, quotes: qt, quoteWord: qk ? String(C.kinds[qk].label || 'Quote').slice(0, 20) : 'Quote', payMethods: (Array.isArray(S().biz.payMethods) ? S().biz.payMethods : []).slice(0, 6), picks: Array.isArray(r.picks) ? r.picks.slice(0, 8) : [], updatedAt: Q.FV.serverTimestamp() };
+    var out = { bizId: bid(), recId: r.id, custEmail: emailOf(r), custName: nameOf(r), bizName: String(S().biz.name || '').slice(0, 80), bizPhone: bizPhone(), invoices: inv, quotes: qt, quoteWord: qk ? String(C.kinds[qk].label || 'Quote').slice(0, 20) : 'Quote', payMethods: (Array.isArray(S().biz.payMethods) ? S().biz.payMethods : []).slice(0, 6), picks: Array.isArray(r.picks) ? r.picks.slice(0, 8) : [], updatedAt: Q.FV.serverTimestamp() };
+    // Apps that schedule visits for the customer (Realtor showings) can add them to the portal so the customer gets a notice there.
+    if (P.showings) { try { out.showings = (P.showings(r, S().recs) || []).slice(0, 10); } catch (e3) { out.showings = []; } }
+    return out;
   }
   function portalLink(r) {
     var url = portalBase() + '?e=' + encodeURIComponent(emailOf(r));
@@ -100,7 +103,7 @@
   function syncPortals() {
     if (!P || !bid()) return;
     S().recs.forEach(function (r) {
-      if (r.kind !== P.kind || !r.portalId) return; var d = portalDoc(r), h = JSON.stringify([d.custEmail, d.custName, d.bizName, d.bizPhone, d.invoices, d.quotes, d.payMethods, d.picks]), key = 'vq_cp_' + r.portalId;
+      if (r.kind !== P.kind || !r.portalId) return; var d = portalDoc(r), h = JSON.stringify([d.custEmail, d.custName, d.bizName, d.bizPhone, d.invoices, d.quotes, d.payMethods, d.picks, d.showings]), key = 'vq_cp_' + r.portalId;
       try { if (localStorage.getItem(key) === h) return; } catch (e) { /* ignore */ }
       Q.db.collection('custPortals').doc(r.portalId).set(d).then(function () { try { localStorage.setItem(key, h); } catch (e) { /* ignore */ } }, function () { /* try again later */ });
     });

@@ -168,6 +168,17 @@
       });
       past.forEach(function (r) { var rr = el('div', 'row'), m = el('div', 'm'); m.appendChild(el('b', '', r.typeName)); m.appendChild(el('span', '', B.fmtRange(tz, r.start, r.end))); rr.appendChild(m); rr.appendChild(el('span', 'pill ' + (r.status === 'accepted' ? 'ok' : 'bad'), r.status === 'accepted' ? 'Done' : r.status)); c.appendChild(rr); });
       if (!open && !live.length && !past.length) c.remove();
+      if ((p.showings || []).length) {
+        // Showings the agent scheduled: new or changed ones stay outlined until the customer taps them.
+        c = newCard(); c.appendChild(el('h2', '', 'Your showings')); var shSeen = seenGet(p.id), todayS = new Date().toISOString().slice(0, 10);
+        (p.showings || []).forEach(function (k) {
+          var key = 'sh_' + k.d + '_' + (k.t || '') + '_' + String(k.a || '').slice(0, 20) + '_' + k.s, up = k.s === 'Scheduled' && k.d >= todayS;
+          var row = el('div', 'row' + (up && !shSeen[key] ? ' vqneon' : '')), m = el('div', 'm'); m.appendChild(el('b', '', String(k.a || 'Showing').slice(0, 120)));
+          var when = ''; try { when = new Date(k.d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); if (k.t) { var hm = k.t.split(':'); when += ' at ' + new Date(2000, 0, 1, +hm[0], +hm[1]).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); } } catch (e4) { when = k.d; }
+          m.appendChild(el('span', '', when + (k.s && k.s !== 'Scheduled' ? ' \u00b7 ' + k.s : up ? ' \u00b7 Scheduled' : ''))); row.appendChild(m); row.style.cursor = 'pointer';
+          row.addEventListener('click', function () { seenMark(p.id, key); row.classList.remove('vqneon'); refreshNeon(); }); c.appendChild(row);
+        });
+      }
       if ((p.picks || []).length) {
         c = newCard(); c.appendChild(el('h2', '', 'Properties you may like'));
         (p.picks || []).forEach(function (k) {
@@ -213,12 +224,23 @@
       function kindOf(x) { var t = String(x.title || '').toLowerCase(); return /invoice/.test(t) ? 'Invoices to sign' : /quote|estimate|proposal/.test(t) ? 'Quotes to approve' : /lease|contract|agreement/.test(t) ? 'Contracts and agreements' : 'Other documents'; }
       function load() {
         db.collection('custPortals').doc(p.id).collection('docs').get().then(function (sn) {
-          hold.textContent = ''; if (sn.empty) return;
+          hold.textContent = '';
+          // The business card at the top of the portal stays outlined (with a short reason) while any document still needs the customer: a signature, an answer, or a physically signed copy.
+          var nSign = 0, nAppr = 0, nPhys = 0;
+          function flagBiz() {
+            var t = []; if (nSign) t.push('Needs your signature' + (nSign > 1 ? ' (' + nSign + ')' : '')); if (nAppr) t.push('Needs your review' + (nAppr > 1 ? ' (' + nAppr + ')' : '')); if (nPhys) t.push('Physically signed copy required' + (nPhys > 1 ? ' (' + nPhys + ')' : ''));
+            var f = c.querySelector('.vqdocflag');
+            if (!t.length) { if (f) f.remove(); c.classList.remove('vqneon'); return; }
+            if (!f) { f = el('div', 'vqdocflag'); f.style.cssText = 'margin-top:6px;font-weight:700;color:#7fdcff'; c.appendChild(f); }
+            f.textContent = t.join(' \u00b7 '); c.classList.add('vqneon');
+          }
+          if (sn.empty) { flagBiz(); return; }
           var groups = {}, order = [], seen = seenGet(p.id);
           function grp(k) { if (!groups[k]) { var cd = el('div', 'card'); cd.appendChild(el('h2', '', k)); var ls = el('div'); cd.appendChild(ls); hold.appendChild(cd); groups[k] = { list: ls, rows: [] }; order.push(k); } return groups[k]; }
           sn.docs.forEach(function (d) {
             var x = d.data(); x.id = d.id; var key = 'x_' + d.id + '_' + ((x.sharedAt && x.sharedAt.seconds) || 0);
             var signNeeded = !!x.needsSignature && !x.sig, apprNeeded = !!x.needsApproval && !x.approvedAt && x.response !== 'declined', needs = signNeeded || apprNeeded;
+            if (signNeeded) nSign++; if (apprNeeded) nAppr++; if (x.physicalRequired && !x.physicalReceivedOn) nPhys++; flagBiz();
             var wrap = el('div'), row = el('div', 'row' + (!seen[key] ? ' vqneon' : '')), m = el('div', 'm'); m.appendChild(el('b', '', x.title || 'Document'));
             var st = signNeeded ? 'Needs your signature' + (x.signBy ? ' by ' + x.signBy : '') + (x.signBy && soonDue(x.signBy) && new Date(x.signBy + 'T23:59:59') < new Date() ? ' (past due)' : '')
               : x.sig ? 'Signed by you' : x.approvedAt ? 'Approved by you' : x.response === 'declined' ? 'You declined this' : x.response === 'revise' ? 'You asked for changes' : apprNeeded ? 'Needs your answer: approve, ask for changes or decline' : 'Tap to read';

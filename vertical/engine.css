@@ -54,6 +54,8 @@ h2 small{font-weight:400;color:var(--mut);font-size:.72rem;letter-spacing:.04em;
 label.f{display:block;margin:12px 0 4px;color:var(--mut);font-size:.72rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase}
 input,select,textarea{width:100%;background:rgba(5,7,10,.7);border:1px solid var(--line);color:#fff;border-radius:12px;padding:12px;font:16px system-ui,sans-serif;min-height:44px;outline:none}
 input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 14px var(--glow)}
+input[type=file]{padding:8px;min-height:0;font-size:.85rem;color:var(--mut);cursor:pointer}
+input[type=file]::file-selector-button{background:var(--blue);color:#fff;border:0;border-radius:10px;padding:10px 14px;margin-right:10px;font:600 .85rem system-ui,sans-serif;cursor:pointer}
 textarea{min-height:80px;resize:vertical}input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--blue)}
 .chk{display:flex;align-items:center;gap:10px;margin:10px 0}.chk label{margin:0}
 .btns{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.btns .btn{flex:1}
