@@ -106,7 +106,7 @@ button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px
           if (!i1.checked || !i2.checked) { se.textContent = 'Please tick both boxes.'; return; } if (ni.value.trim().length < 2) { se.textContent = 'Please type your full name.'; return; } if (pd.empty()) { se.textContent = 'Please draw your signature.'; return; }
           sb.disabled = true; se.textContent = '';
           VQSign.hash(x.body || '').then(function (h) { var rec = VQSign.record({ name: ni.value.trim(), email: String(p.tenantEmail || '').toLowerCase(), drawn: pd.png(), docHash: h }); var at = firebase.firestore.FieldValue.serverTimestamp(); return ref.update({ sig: rec, signedAt: at }).then(function () { x.sig = rec; x.signedAt = { toDate: function () { return new Date(); } }; x.needsSignature = false; }); })
-            .then(function () { draw(); if (onChange) onChange(); }, function () { sb.disabled = false; se.textContent = 'Sorry, this could not be signed right now. Ask your landlord for a paper copy.'; });
+            .then(function () { draw(); try { VQPhys.sent(p.landlordName || p.bizName); } catch (e3) { /* ignore */ } if (onChange) onChange(); }, function () { sb.disabled = false; se.textContent = 'Sorry, this could not be signed right now. Ask your landlord for a paper copy.'; });
         };
       }
       draw(); document.body.appendChild(ov);
