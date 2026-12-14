@@ -38,6 +38,7 @@ select:focus{border-color:var(--blue);box-shadow:0 0 14px var(--glow)}
   document.getElementById('go').onclick = function () { if (sel.value) location.href = sel.value; else sel.focus(); };
   sel.onchange = function () { if (sel.value) location.href = sel.value; };
   // A business can link straight to its own portal type: /links?app=salon
+  if (new URLSearchParams(location.search).get('client')) open(true);
   var a = new URLSearchParams(location.search).get('app');
   if (a) { for (var i = 0; i < P.length; i++) if (P[i][1].indexOf('/' + a + '/') === 0) { sel.value = P[i][1]; open(true); break; } }
 })();
