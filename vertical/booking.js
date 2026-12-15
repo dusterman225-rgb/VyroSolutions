@@ -120,6 +120,7 @@
     if (!P || !C.kinds || !C.kinds[P.kind]) return; var kd = C.kinds[P.kind]; kd.actions = kd.actions || [];
     kd.actions.push({ l: 'Invite to customer portal', show: function (r) { return !r.portalId; }, run: function (r) { invite(r); } });
     kd.actions.push({ l: 'Customer portal link', show: function (r) { return !!r.portalId; }, run: function (r) { portalLink(r); } });
+    if (C.id !== 'landlord') kd.actions.push({ l: 'Message customer', show: function (r) { return !!r.portalId; }, run: function (r) { messageCustomer(r); } });
   }
 
   // ---------- answering a request ----------
@@ -281,8 +282,70 @@
     if (old.length) { v.appendChild(el('h2', '', 'Earlier')); old.forEach(function (r) { var row = el('div', 'row'), m = el('div', 'm'); m.appendChild(el('b', '', r.name + ' · ' + r.typeName)); m.appendChild(el('span', '', rangeOf(r))); row.appendChild(m); row.appendChild(el('span', 'pill' + (r.status === 'accepted' ? ' ok' : ' bad'), r.status === 'accepted' ? 'Done' : r.status)); v.appendChild(row); }); }
   }
 
+
+  // ---------- messages with customers (customer portal) ----------
+  var msgs = [], msgBound = false, lastUnread = -1, threadDraw = null;
+  function msOf(m) { return m.createdAt && m.createdAt.toMillis ? m.createdAt.toMillis() : Date.now(); }
+  function msgUnreadN() { return msgs.filter(function (m) { return m.from === 'customer' && m.status === 'new'; }).length; }
+  function custByPortal(pid) { return S().recs.filter(function (r) { return r.kind === P.kind && r.portalId === pid; })[0] || null; }
+  function bindMessages() {
+    if (msgBound || !P || !bid()) return; msgBound = true;
+    Q.db.collection('custMsgs').where('bizId', '==', bid()).limit(400).onSnapshot(function (sn) {
+      msgs = sn.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; }); var n = msgUnreadN();
+      if (lastUnread >= 0 && n > lastUnread) Q.toast('New message from a customer. See Messages.'); lastUnread = n;
+      if (threadDraw) threadDraw(); else if ((S().tab === 'messages' || S().tab === 'today' || S().tab === 'more') && Q.render && !document.querySelector('.modal')) Q.render();
+    }, function () { /* optional */ });
+  }
+  function threadOf(pid) { return msgs.filter(function (m) { return m.portalId === pid; }).sort(function (a, b) { return msOf(a) - msOf(b); }); }
+  function openThread(pid, name, email) {
+    Q.modal(function (s, close) {
+      s.appendChild(el('h3', '', 'Messages with ' + (name || 'customer'))); var box = el('div'); box.style.cssText = 'max-height:46vh;overflow:auto'; s.appendChild(box);
+      function draw() {
+        box.textContent = ''; var th = threadOf(pid); if (!th.length) box.appendChild(el('p', 'hint', 'No messages yet.'));
+        th.forEach(function (m) {
+          var me = m.from === 'business', d = el('div', 'card'); d.style.cssText = 'margin:6px 0;' + (me ? 'margin-left:24px' : 'margin-right:24px;border-color:#2b5a85');
+          d.appendChild(el('div', '', m.body)); var when = ''; try { when = m.createdAt && m.createdAt.toDate ? ' · ' + m.createdAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''; } catch (e) { when = ''; }
+          d.appendChild(el('div', 'hint', (me ? 'You' : (name || 'Customer')) + when)); box.appendChild(d);
+        });
+        th.filter(function (m) { return m.from === 'customer' && m.status === 'new'; }).forEach(function (m) { Q.db.collection('custMsgs').doc(m.id).update({ status: 'seen' }).catch(function () { /* optional */ }); m.status = 'seen'; });
+        box.scrollTop = box.scrollHeight;
+      }
+      draw(); threadDraw = function () { if (!document.body.contains(box)) { threadDraw = null; if (Q.render) Q.render(); return; } draw(); };
+      var ta = el('textarea'); ta.maxLength = 1000; ta.placeholder = 'Write a message'; ta.rows = 3; s.appendChild(ta); var er = el('div', 'note err'); s.appendChild(er);
+      var b = el('div', 'btns'), go = el('button', 'btn', 'Send'), x = el('button', 'btn ghost', 'Close'); go.type = x.type = 'button'; b.appendChild(go); b.appendChild(x); s.appendChild(b);
+      x.onclick = function () { threadDraw = null; close(); if (Q.render) Q.render(); };
+      go.onclick = function () {
+        var body = ta.value.trim(); if (!body) return; go.disabled = true; er.textContent = '';
+        Q.db.collection('custMsgs').add({ portalId: pid, bizId: bid(), custEmail: String(email || '').trim().toLowerCase(), from: 'business', body: body.slice(0, 1000), status: 'new', createdAt: Q.FV.serverTimestamp() })
+          .then(function (ref) { ta.value = ''; go.disabled = false; notifyApi({ kind: 'cmsgr', requestId: ref.id }); }, function (e) { er.textContent = Q.friendly(e); go.disabled = false; });
+      };
+    });
+  }
+  function messageCustomer(r) { if (!r.portalId) { Q.toast('Invite ' + (nameOf(r) || 'the customer') + ' to the customer portal first.'); return; } openThread(r.portalId, nameOf(r), emailOf(r)); }
+  function messagesView(v) {
+    v.appendChild(el('h2', '', 'Messages'));
+    var by = {}; msgs.forEach(function (m) { (by[m.portalId] = by[m.portalId] || []).push(m); });
+    Object.keys(by).forEach(function (k) { by[k].sort(function (x, y) { return msOf(y) - msOf(x); }); });
+    var pids = Object.keys(by).sort(function (a, b) { return msOf(by[b][0]) - msOf(by[a][0]); });
+    if (!pids.length) v.appendChild(el('div', 'empty', 'No messages yet. Customers write to you from their customer portal, and you can message a customer from their own page.'));
+    pids.forEach(function (pid) {
+      var th = by[pid], last = th[0], c = custByPortal(pid), nm = c ? nameOf(c) : (last.custEmail || 'Customer'), un = th.filter(function (m) { return m.from === 'customer' && m.status === 'new'; }).length;
+      var card = el('div', 'card'); card.style.cssText = 'cursor:pointer' + (un ? ';border-color:#4B9CD3;box-shadow:0 0 0 1px #4B9CD3' : '');
+      var h = el('b', '', nm + (un ? ' · ' + un + ' new' : '')); card.appendChild(h); var pv = el('div', 'hint', (last.from === 'business' ? 'You: ' : '') + String(last.body || '').slice(0, 90)); card.appendChild(pv);
+      card.onclick = function () { openThread(pid, nm, c ? emailOf(c) : last.custEmail); }; v.appendChild(card);
+    });
+    var nw = el('button', 'btn ghost wide', 'New message to a customer'); nw.type = 'button'; nw.onclick = function () {
+      var list = S().recs.filter(function (r) { return r.kind === P.kind && r.portalId; });
+      Q.modal(function (s, close) {
+        s.appendChild(el('h3', '', 'Who do you want to message?')); if (!list.length) s.appendChild(el('p', 'hint', 'Invite a customer to the customer portal first. Then you can message them here.'));
+        list.sort(function (a, b) { return nameOf(a).localeCompare(nameOf(b)); }).forEach(function (r) { var b = el('button', 'btn ghost wide', nameOf(r) || emailOf(r)); b.type = 'button'; b.onclick = function () { close(); messageCustomer(r); }; s.appendChild(b); });
+        var x = el('button', 'btn ghost wide', 'Cancel'); x.type = 'button'; x.onclick = close; s.appendChild(x);
+      });
+    }; v.appendChild(nw);
+  }
+
   function start() {
-    if (started) return; started = true;
+    if (started) return; started = true; bindMessages();
     Q.db.collection('bookingPages').doc(bid()).onSnapshot(function (d) { page = d.exists ? d.data() : null; refresh(); soonSync(); }, function () { /* not set up */ });
     Q.db.collection('apptRequests').where('bizId', '==', bid()).limit(400).onSnapshot(function (sn) { reqs = sn.docs.map(function (x) { var o = x.data(); o.id = x.id; return o; }); refresh(); soonSync(); autoApplicants(); }, function () { /* ignore */ });
     setInterval(function () { syncNow(); syncPortals(); }, 45000); setTimeout(syncPortals, 6000);
@@ -290,12 +353,16 @@
   function boot() {
     Q.views.appts = apptsView;
     Q.menuTop.push({ l: 'Appointments', tab: 'appts', badge: pendingN });
+    if (P && C.id !== 'landlord') { Q.views.messages = messagesView; Q.menuTop.push({ l: 'Messages', tab: 'messages', badge: msgUnreadN }); }
     Q.eventSources.push(function (from, to) {
       var tz = tzOf(); return reqs.filter(function (r) { return r.status === 'accepted'; }).map(function (r) { return { date: B.ymd(tz, r.start), time: B.hm(tz, r.start), label: 'Appointment', title: r.name + ' · ' + r.typeName, act: { label: 'Open', run: function () { Q.S.tab = 'appts'; Q.render(); } } }; }).filter(function (e) { return e.date >= from && e.date <= to; });
     });
     Q.banners = Q.banners || [];
     Q.banners.push(function (v) {
       var n = pendingN(); if (!n) return; var b = el('button', 'vq-note blue'); b.type = 'button'; var d = el('span', 'dot', String(n)), t = el('div', 't'); t.appendChild(el('b', '', n + (n === 1 ? ' appointment request' : ' appointment requests'))); t.appendChild(el('span', '', 'Accept, suggest another time, or decline')); b.appendChild(d); b.appendChild(t); b.appendChild(el('span', 'go', '›')); b.onclick = function () { Q.S.tab = 'appts'; Q.render(); }; v.appendChild(b);
+    });
+    if (P && C.id !== 'landlord') Q.banners.push(function (v) {
+      var n = msgUnreadN(); if (!n) return; var b = el('button', 'vq-note blue'); b.type = 'button'; var d = el('span', 'dot', String(n)), t = el('div', 't'); t.appendChild(el('b', '', n + (n === 1 ? ' new message' : ' new messages'))); t.appendChild(el('span', '', 'From your customers')); b.appendChild(d); b.appendChild(t); b.appendChild(el('span', 'go', '\u203a')); b.onclick = function () { Q.S.tab = 'messages'; Q.render(); }; v.appendChild(b);
     });
     Q.onStart.push(start); if (Q.S.biz && Q.db) start();
   }
