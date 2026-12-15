@@ -3,13 +3,28 @@
 (function () {
     "use strict";
     var STEPS = [
-        { t: "Welcome to VyqilPay", b: "Send and receive dollars (USDC) by username. Every payment is approved in your own wallet, and VyqilPay never holds your money or your keys." },
-        { t: "1. Get a wallet with USDC", b: "You need a crypto wallet such as Trust Wallet, with USDC on the Solana network. The full guide shows how to get one and buy USDC. Start with a small amount while you learn." },
-        { t: "2. Connect your wallet", b: "Open the Wallet tab and tap Connect Wallet. Your wallet app opens and asks you to approve the connection. You will see your wallet's name and a shortened address when it works. On a new browser, tap Reconnect." },
-        { t: "3. Send money", b: "Tap Send, type the person's @username and an amount, and check the fee. Read the name carefully before you continue, because payments cannot be reversed. Then approve it in your wallet." },
-        { t: "4. Receive or ask for money", b: "Share your @username so people can pay you. To ask for a payment, use Request Money, and the other person will see it in their app." },
+        { t: "Welcome to VyqilPay", b: "Send and receive dollars (USDC) by username. Every payment is approved in your own wallet, and VyqilPay never holds your money or your keys.", guide: true },
+        { t: "1. Get a wallet with USDC", l: [
+            "Install Trust Wallet from the App Store or Google Play (the official app only).",
+            "Open it, tap Create a new wallet, and write the 12 secret words on paper. Never share them or take a screenshot.",
+            "Tap Buy, search USDC, and pick the Solana one. Look for the blue USDC coin with the small Solana badge in its bottom right corner, shown below.",
+            "Pay with your card or bank. Your USDC shows up under the Solana network."
+        ], img: "img/usdc-solana-arrow.png", alt: "The USDC coin with the small Solana badge in its bottom right corner. A red arrow points at the badge.", n: "Already have a wallet? Vyqil only supports the wallets listed on the Wallets page of your account. Start with a small amount while you learn." },
+        { t: "2. Connect your wallet", l: [
+            "In VyqilPay, tap the circle with your initial at the top right to open your Vyqil account.",
+            "Open the Wallets tab and tap Connect Wallet.",
+            "Pick your wallet. Your wallet app opens and asks you to approve the connection.",
+            "Back in VyqilPay you see your wallet's name and a shortened address. On a new browser, tap Reconnect."
+        ] },
+        { t: "3. Send money", l: [
+            "Tap Send, type the person's @username, and tap the right name in the list.",
+            "Check the verification word shown under their name. Ask them (in person or by phone) what their word is. If it does not match, stop.",
+            "Enter the amount and check the fee, then tap Continue and Confirm Payment.",
+            "Approve it in your wallet. Payments cannot be reversed, so read the name carefully first."
+        ] },
+        { t: "4. Receive or ask for money", b: "Share your @username and your verification word so people can pay you and know they found the real you. To ask for a payment, use Request Money, and the other person will see it in their app." },
         { t: "5. Paying a business", b: "Scan the business's QR code or open its payment link, check the amount and the business name, then approve it in your wallet." },
-        { t: "Stay safe", b: "Never share your seed phrase with anyone, including Vyqil. Double check every username. If something looks wrong, stop and read the guide's Fix problems section." }
+        { t: "Stay safe", b: "Never share your seed phrase with anyone, including Vyqil. Double check every username and its verification word. If something looks wrong, stop and read the guide's Fix problems section.", guide: true }
     ];
     var uid = null, idx = 0, box = null, btn = null;
 
@@ -26,7 +41,12 @@
         var x = el("button", "background:none;border:0;color:#9db7cc;font-size:1.4rem;line-height:1;cursor:pointer;padding:4px", "×"); x.type = "button"; x.setAttribute("aria-label", "Close guide"); x.onclick = close; top.appendChild(x);
         card.appendChild(top);
         card.appendChild(el("h2", "margin:4px 0 8px;font-size:1.25rem;color:#fff", s.t));
-        card.appendChild(el("p", "margin:0 0 16px;line-height:1.5;color:#dceefd;font-size:.98rem", s.b));
+        var body = el("div", "max-height:58vh;overflow:auto;margin:0 0 14px");
+        if (s.b) body.appendChild(el("p", "margin:0 0 6px;line-height:1.5;color:#dceefd;font-size:.98rem", s.b));
+        if (s.l) { var ol = el("ol", "margin:0 0 6px;padding-left:20px;line-height:1.5;color:#dceefd;font-size:.95rem"); s.l.forEach(function (x) { ol.appendChild(el("li", "margin:5px 0", x)); }); body.appendChild(ol); }
+        if (s.img) { var im = el("img", "display:block;margin:8px auto;max-width:150px;width:50%;height:auto"); im.src = s.img; im.alt = s.alt || ""; body.appendChild(im); }
+        if (s.n) body.appendChild(el("p", "margin:8px 0 0;line-height:1.45;color:#ffd98a;font-size:.9rem", s.n));
+        card.appendChild(body);
         var dots = el("div", "display:flex;gap:6px;justify-content:center;margin-bottom:14px");
         STEPS.forEach(function (_, i) { dots.appendChild(el("span", "width:8px;height:8px;border-radius:50%;background:" + (i === idx ? "#64bcf7" : "#2a3a4a"))); });
         card.appendChild(dots);
@@ -36,7 +56,7 @@
         var nx = el("button", "flex:2;padding:12px;border-radius:10px;border:0;background:#64bcf7;color:#05070A;font-weight:800;cursor:pointer", last ? "Got it" : "Next"); nx.type = "button";
         nx.onclick = function () { if (last) close(); else { idx++; draw(); } }; row.appendChild(nx);
         card.appendChild(row);
-        if (last) { var g = el("a", "display:block;text-align:center;margin-top:12px;color:#64bcf7;font-size:.9rem", "Open the full guide"); g.href = "guide.html"; g.target = "_blank"; g.rel = "noopener"; card.appendChild(g); }
+        if (s.guide) { var g = el("a", "display:block;text-align:center;margin-top:12px;padding:12px;border-radius:10px;border:1px solid #64bcf7;color:#64bcf7;font-weight:700;font-size:.95rem;text-decoration:none", "Click to view full guide"); g.href = "guide.html"; g.target = "_blank"; g.rel = "noopener"; card.appendChild(g); }
         nx.focus();
     }
     function open() {
