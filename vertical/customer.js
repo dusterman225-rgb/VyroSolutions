@@ -6,12 +6,24 @@
   firebase.initializeApp(window.VYRO_FIREBASE_CONFIG);
   var db = firebase.firestore(), auth = firebase.auth ? firebase.auth() : null, FV = firebase.firestore.FieldValue;
   function el(t, c, x) { var n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; }
+  // Words each kind of business uses. The portal page of an app lives in that app's folder (/salon/portal.html), so the folder name picks the words.
+  var WORDS = {
+    services: { one: 'service provider', many: 'service providers', appts: 'Visits', req: 'Request a visit', bills: 'Invoices' },
+    salon: { one: 'salon', many: 'salons', appts: 'Appointments', req: 'Request an appointment', bills: 'Invoices' },
+    photo: { one: 'photographer', many: 'photographers', appts: 'Sessions', req: 'Request a session', bills: 'Invoices' },
+    events: { one: 'event planner', many: 'event planners', appts: 'Meetings', req: 'Request a meeting', bills: 'Invoices' },
+    caters: { one: 'caterer', many: 'caterers', appts: 'Tastings and meetings', req: 'Request a tasting or meeting', bills: 'Invoices' },
+    auto: { one: 'shop', many: 'shops', appts: 'Service visits', req: 'Request a service visit', bills: 'Invoices' },
+    lessons: { one: 'teacher', many: 'teachers', appts: 'Lessons', req: 'Request a lesson', bills: 'Bills' },
+    realtor: { one: 'agent', many: 'agents', appts: 'Appointments', req: 'Request an appointment', bills: 'Invoices' }
+  };
+  var W = WORDS[((location.pathname.match(/\/(services|salon|photo|events|caters|auto|lessons|realtor)\//) || [])[1])] || { one: 'business', many: 'businesses', appts: 'Appointments', req: 'Request an appointment', bills: 'Invoices' };
   function money(c) { c = Math.round(+c || 0); return '$' + Math.floor(c / 100).toLocaleString('en-US') + '.' + ('0' + (c % 100)).slice(-2); }
   try { window.VYRO_HELP_APP = 'customer'; window.VYRO_HELP_CHIPS = ['How do I request an appointment?', 'How do I pay?', 'I forgot my password', 'How do I contact support?']; var hc = document.createElement('script'); hc.src = '/shared/helpbot-config.js'; hc.onload = function () { var hb = document.createElement('script'); hb.src = '/shared/helpbot.js'; document.head.appendChild(hb); { var hs = document.createElement('style'); hs.textContent = '#hbBtn{right:10px!important;bottom:10px!important;padding:7px 13px!important;font-size:.8rem!important;box-shadow:0 2px 8px rgba(0,0,0,.35)!important}#hbBox{bottom:52px!important}'; document.head.appendChild(hs); } }; document.head.appendChild(hc); } catch (e) { /* optional */ }
   var qs = new URLSearchParams(location.search), PUSH = String(window.VYQIL_PUSH_URL || 'https://vyqil-push.dusterman225.workers.dev').replace(/\/$/, '');
   function friendly(e) { var m = { 'auth/invalid-credential': 'That email and password do not match.', 'auth/wrong-password': 'That email and password do not match.', 'auth/user-not-found': 'That email and password do not match.', 'auth/too-many-requests': 'Too many tries. Wait a few minutes and try again.', 'permission-denied': 'That was not allowed. Please sign in again.', unavailable: 'No connection. Try again.' }; return m[e && (e.code || '')] || (e && e.message) || 'Something went wrong. Try again.'; }
   // ---- new-item outline, dropdowns, red 7-day border and the Download PDF button (same as the Contractor portal) ----
-  (function () { var st = document.createElement('style'); st.textContent = '.vqneon{outline:2px solid #00e5ff;outline-offset:2px;border-radius:10px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}.vqurgent{border:2px solid #ff4d4f!important;border-radius:12px;box-shadow:0 0 10px rgba(255,77,79,.45);margin:8px 0}details.vqfold{margin:10px 0;border:1px solid var(--line,#27405c);border-radius:12px;padding:0 10px}details.vqfold>summary{cursor:pointer;font-weight:700;padding:12px 0;list-style:none;display:flex;justify-content:space-between;color:#fff}details.vqfold>summary small{color:#9fb0c4;font-weight:400}'; document.head.appendChild(st); })();
+  (function () { var st = document.createElement('style'); st.textContent = '.pcard{border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:14px;margin:10px 0;cursor:pointer;background:rgba(255,255,255,.03)}.pcard.attn{outline:2px solid #00e5ff;outline-offset:2px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}.pcard small{display:block;opacity:.8;margin-top:2px}.pflag{display:inline-block;margin:8px 6px 0 0;padding:3px 10px;border-radius:999px;font-size:.75rem;font-weight:700;background:#4ba3ff;color:#031018}.pflag.soft{background:transparent;color:#4ba3ff;border:1px solid #4ba3ff}.vqneon{outline:2px solid #00e5ff;outline-offset:2px;border-radius:10px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}.vqurgent{border:2px solid #ff4d4f!important;border-radius:12px;box-shadow:0 0 10px rgba(255,77,79,.45);margin:8px 0}details.vqfold{margin:10px 0;border:1px solid var(--line,#27405c);border-radius:12px;padding:0 10px}details.vqfold>summary{cursor:pointer;font-weight:700;padding:12px 0;list-style:none;display:flex;justify-content:space-between;color:#fff}details.vqfold>summary small{color:#9fb0c4;font-weight:400}'; document.head.appendChild(st); })();
   function aliveOk(id) { try { var t = (JSON.parse(localStorage.getItem('vq_alive') || '{}') || {})[id]; return !!t && Date.now() - t < 43200000; } catch (e) { return false; } }
   function aliveSet(id) { try { var m = JSON.parse(localStorage.getItem('vq_alive') || '{}') || {}; m[id] = Date.now(); localStorage.setItem('vq_alive', JSON.stringify(m)); } catch (e) { /* optional */ } }
   function seenKey(pid) { return 'vqSeenItems_' + pid; }
@@ -34,6 +46,8 @@
   }
   function field(parent, label, input, note) { parent.appendChild(el('label', 'f', label)); parent.appendChild(input); if (note) parent.appendChild(el('div', 'note', note)); return input; }
   function api(path, body, tok) { var h = { 'Content-Type': 'application/json' }; if (tok) h.Authorization = 'Bearer ' + tok; return fetch(PUSH + path, { method: 'POST', headers: h, body: JSON.stringify(body) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j._status = r.status; return j; }); }); }
+  var msgsAll = [], msgPaint = {};
+  function msMs(m) { return m.createdAt && m.createdAt.toMillis ? m.createdAt.toMillis() : Date.now(); }
   function notify(kind, id) { if (!auth || !auth.currentUser) return; auth.currentUser.getIdToken().then(function (t) { return api('/community', { kind: kind, requestId: id }, t); }).catch(function () { /* alerts are optional */ }); }
   function loadPM(fn) { if (window.VQPayMethods) return fn(); var sc = document.createElement('script'); sc.src = '../shared/paymethods.js'; sc.onload = fn; document.head.appendChild(sc); }
   function payBox(parent, list) { var holder = el('div'); parent.appendChild(holder); loadPM(function () { try { window.VQPayMethods.view(holder, list, { cls: 'card', intro: 'Pay this business directly with any of these. They will mark your invoice paid.' }); } catch (e) { /* optional */ } }); }
@@ -128,15 +142,57 @@
       if (!u.emailVerified) { inner.appendChild(el('div', 'note err', 'Please open the link in the email we sent you to set your password. Then sign in again.')); }
       else {
         var email = String(u.email).toLowerCase(), list = el('div'); inner.appendChild(list); var reqsAll = [], pages = {};
+        // Same layout as the Contractor portal: a home list with one card per business (outlined, with the reason, while something needs you), and tapping a card opens that business's page.
+        var openKey = null, flagMemo = {};
+        function pkey(p) { return p.id || p.bizId; }
+        function needsFor(p) {
+          var seen = seenGet(p.id), out = { sign: 0, appr: 0, phys: 0, fresh: false }, now = Date.now(), todayS = new Date().toISOString().slice(0, 10);
+          (p.invoices || []).forEach(function (n) { if (!seen['i_' + (n.n || n.t || '') + '_' + (n.a || 0)] && n.s !== 'Paid') out.fresh = true; });
+          (p.quotes || []).forEach(function (n) { if (!seen['q_' + (n.n || n.t || '') + '_' + (n.a || 0) + '_' + (n.s || '')] && n.s !== 'Accepted' && n.s !== 'Declined') out.fresh = true; });
+          (p.showings || []).forEach(function (k) { if (k.s === 'Scheduled' && k.d >= todayS && !seen['sh_' + k.d + '_' + (k.t || '') + '_' + String(k.a || '').slice(0, 20) + '_' + k.s]) out.fresh = true; });
+          reqsAll.filter(function (r) { return r.bizId === p.bizId; }).forEach(function (r) { if (r.status !== 'pending' && !seen['a_' + r.id + '_' + r.status]) out.fresh = true; });
+          out.msg = 0; msgsAll.forEach(function (x) { if (x.portalId === p.id && x.from === 'business' && !seen['m_' + msMs(x)]) out.msg++; }); if (out.msg) out.fresh = true;
+          if (!p.id) return Promise.resolve(out);
+          var m = flagMemo[p.id]; if (m && now - m.t < 60000) return Promise.resolve(Object.assign({}, out, m.f, { fresh: out.fresh || m.f.docFresh }));
+          return db.collection('custPortals').doc(p.id).collection('docs').get().then(function (sn) {
+            var f = { sign: 0, appr: 0, phys: 0, docFresh: false };
+            sn.docs.forEach(function (d) { var x = d.data(); if (x.needsSignature && !x.sig) f.sign++; if (x.needsApproval && !x.approvedAt && x.response !== 'declined') f.appr++; if (x.physicalRequired && !x.physicalReceivedOn) f.phys++; if (!seen['x_' + d.id + '_' + ((x.sharedAt && x.sharedAt.seconds) || 0)]) f.docFresh = true; });
+            flagMemo[p.id] = { t: now, f: f }; return Object.assign({}, out, f, { fresh: out.fresh || f.docFresh });
+          }, function () { return out; });
+        }
         function paint(portals) {
           list.textContent = '';
           if (!portals.length) { list.appendChild(el('div', 'card', 'No customer portal is set up for this email yet. Ask the business to invite you.')); return; }
-          portals.forEach(function (p) { list.appendChild(drawBiz(p, pages[p.bizId], reqsAll.filter(function (r) { return r.bizId === p.bizId; }), u)); });
+          var cur = openKey ? portals.filter(function (p) { return pkey(p) === openKey; })[0] : null;
+          if (cur) {
+            var bk = el('button', 'link', '\u2190 All my ' + W.many); bk.type = 'button'; bk.onclick = function () { openKey = null; flagMemo = {}; paint(portals); window.scrollTo(0, 0); }; list.appendChild(bk);
+            list.appendChild(drawBiz(cur, pages[cur.bizId], reqsAll.filter(function (r) { return r.bizId === cur.bizId; }), u)); return;
+          }
+          var wrapH = el('div', 'card'); wrapH.appendChild(el('h2', '', portals.length > 1 ? 'Your ' + W.many : 'Your ' + W.one)); list.appendChild(wrapH);
+          portals.forEach(function (p) {
+            var box = el('div', 'pcard'); box.appendChild(el('b', '', p.bizName || 'Your business')); if (p.bizPhone) box.appendChild(el('small', '', p.bizPhone));
+            box.addEventListener('click', function () { openKey = pkey(p); paint(portals); window.scrollTo(0, 0); }); wrapH.appendChild(box);
+            needsFor(p).then(function (f) {
+              var any = f.sign || f.appr || f.phys || f.fresh || f.msg; if (any) box.classList.add('attn');
+              if (f.sign) box.appendChild(el('span', 'pflag', 'Needs your signature' + (f.sign > 1 ? ' (' + f.sign + ')' : '')));
+              if (f.appr) box.appendChild(el('span', 'pflag', 'Needs your review' + (f.appr > 1 ? ' (' + f.appr + ')' : '')));
+              if (f.phys) box.appendChild(el('span', 'pflag', 'Physically signed copy required' + (f.phys > 1 ? ' (' + f.phys + ')' : '')));
+              if (f.msg) box.appendChild(el('span', 'pflag', 'New message' + (f.msg > 1 ? 's (' + f.msg + ')' : '')));
+              else if (f.fresh) box.appendChild(el('span', 'pflag soft', 'New update'));
+            });
+          });
+        }
+        function startMsgs() {
+          if (startMsgs.on) return; startMsgs.on = true;
+          db.collection('custMsgs').where('custEmail', '==', email).onSnapshot(function (sn) {
+            msgsAll = sn.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
+            if (openKey) { var f = msgPaint[openKey]; if (f) f(); } else if (portals.length && !document.querySelector('.portal-form-open')) paint(portals);
+          }, function () { /* messages are optional */ });
         }
         var portals = []; db.collection('custPortals').where('custEmail', '==', email).get().then(function (sn) {
           portals = sn.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
           return Promise.all(portals.map(function (p) { if (aliveOk(p.bizId)) { p._gone = false; return Promise.resolve(); } return db.collection('alive').doc(p.bizId).get().then(function () { p._gone = false; aliveSet(p.bizId); }, function (e) { p._gone = !!(e && e.code === 'permission-denied'); }); })).then(function () { portals = portals.filter(function (p) { return !p._gone; }); return Promise.all(portals.map(function (p) { return db.collection('bookingPages').doc(p.bizId).get().then(function (d) { pages[p.bizId] = d.exists ? d.data() : null; }); })); });
-        }).then(function () { paint(portals); db.collection('apptRequests').where('email', '==', email).onSnapshot(function (sn) { reqsAll = sn.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
+        }).then(function () { paint(portals); startMsgs(); db.collection('apptRequests').where('email', '==', email).onSnapshot(function (sn) { reqsAll = sn.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
             if (!portals.length && reqsAll.length) {
               // Booked through the booking page but not invited to a portal yet: still show their requests and appointments.
               var seenB = {}, syn = []; reqsAll.forEach(function (r) { if (r.bizId && !seenB[r.bizId]) { seenB[r.bizId] = 1; syn.push({ bizId: r.bizId, bizName: r.bizName || 'Your business', custEmail: email }); } });
@@ -153,10 +209,10 @@
       var c = el('div', 'card'); wrap.appendChild(c); var h = el('b', '', p.bizName || 'Your business'); h.style.color = '#fff'; h.style.fontSize = '1.05rem'; c.appendChild(h); if (p.bizPhone) { var a = el('a', '', p.bizPhone); a.href = 'tel:' + p.bizPhone.replace(/[^\d+]/g, ''); a.style.display = 'block'; c.appendChild(a); }
       var tz = tzOf(pg), now = Date.now();
       var open = pg && pg.enabled !== false && (pg.types || []).length;
-      if (open) { var rb = el('button', 'btn wide', 'Request appointment'); rb.type = 'button'; c.appendChild(rb); var fm = el('div'); c.appendChild(fm); rb.onclick = function () { rb.style.display = 'none'; requestForm(fm, p, pg, u); }; }
+      if (open) { var rb = el('button', 'btn wide', W.req); rb.type = 'button'; c.appendChild(rb); var fm = el('div'); c.appendChild(fm); rb.onclick = function () { rb.style.display = 'none'; requestForm(fm, p, pg, u); }; }
       var live = mine.filter(function (r) { return r.status === 'pending' || r.status === 'countered' || (r.status === 'accepted' && r.end >= now); }).sort(function (a, b) { return a.start - b.start; });
       var past = mine.filter(function (r) { return live.indexOf(r) < 0; }).sort(function (a, b) { return b.start - a.start; }).slice(0, 5);
-      c = newCard(); var hh = el('h2', '', 'Your appointments'); c.appendChild(hh); if (!live.length) c.appendChild(el('div', 'hint', 'None coming up.'));
+      c = newCard(); var hh = el('h2', '', 'Your ' + W.appts.toLowerCase()); c.appendChild(hh); if (!live.length) c.appendChild(el('div', 'hint', 'None coming up.'));
       live.forEach(function (r) {
         var s = status(r, pg); s.style.margin = '8px 0'; var row = el('div', 'btns');
         var akey = 'a_' + r.id + '_' + r.status; if (r.status !== 'pending' && !seenGet(p.id)[akey]) { s.classList.add('vqneon'); s.addEventListener('click', function () { seenMark(p.id, akey); s.classList.remove('vqneon'); }); }
@@ -168,6 +224,31 @@
       });
       past.forEach(function (r) { var rr = el('div', 'row'), m = el('div', 'm'); m.appendChild(el('b', '', r.typeName)); m.appendChild(el('span', '', B.fmtRange(tz, r.start, r.end))); rr.appendChild(m); rr.appendChild(el('span', 'pill ' + (r.status === 'accepted' ? 'ok' : 'bad'), r.status === 'accepted' ? 'Done' : r.status)); c.appendChild(rr); });
       if (!open && !live.length && !past.length) c.remove();
+      if (p.id) {
+        // Messages with the business, the same in every app. New replies stay outlined until tapped.
+        c = newCard(); c.appendChild(el('h2', '', 'Messages'));
+        c.appendChild(el('div', 'hint', 'Write to ' + (p.bizName || 'the business') + '. They are not watching this page all day' + (p.bizPhone ? ', so for anything urgent call ' + p.bizPhone : '') + '.'));
+        var mth = el('div'); mth.style.cssText = 'max-height:260px;overflow:auto;margin-top:8px'; c.appendChild(mth);
+        var mi = el('textarea'); mi.maxLength = 1000; mi.rows = 3; mi.placeholder = 'Write a message'; mi.style.marginTop = '8px'; c.appendChild(mi);
+        var mb = el('button', 'btn wide', 'Send message'), me = el('div', 'note err'); mb.type = 'button'; c.appendChild(mb); c.appendChild(me); var lastSend = 0;
+        var drawMsgs = function () {
+          mth.textContent = ''; var a = msgsAll.filter(function (x) { return x.portalId === p.id; }).sort(function (x, y) { return msMs(x) - msMs(y); });
+          if (!a.length) mth.appendChild(el('div', 'hint', 'No messages yet.'));
+          a.forEach(function (x) {
+            var biz = x.from === 'business', mk = 'm_' + msMs(x), d = el('div', 'row'); d.style.display = 'block';
+            if (biz && !seenGet(p.id)[mk]) { d.classList.add('vqneon'); d.style.cursor = 'pointer'; d.addEventListener('click', function () { seenMark(p.id, mk); d.classList.remove('vqneon'); refreshNeon(); }); }
+            d.appendChild(el('div', '', x.body)); var when = ''; try { when = x.createdAt && x.createdAt.toDate ? ' \u00b7 ' + x.createdAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''; } catch (e5) { when = ''; }
+            d.appendChild(el('div', 'hint', (biz ? (p.bizName || 'Business') : 'You') + when)); mth.appendChild(d);
+          }); mth.scrollTop = mth.scrollHeight;
+        };
+        drawMsgs(); msgPaint[p.id] = drawMsgs;
+        mb.onclick = function () {
+          var body = mi.value.trim(); if (!body) return; if (Date.now() - lastSend < 5000) { me.textContent = 'Please wait a few seconds between messages.'; return; }
+          mb.disabled = true; me.textContent = ''; lastSend = Date.now();
+          db.collection('custMsgs').add({ portalId: p.id, bizId: p.bizId, custEmail: String(u.email).toLowerCase(), custUid: u.uid, from: 'customer', body: body.slice(0, 1000), status: 'new', createdAt: FV.serverTimestamp() })
+            .then(function (ref) { notify('cmsg', ref.id); mi.value = ''; mb.disabled = false; }, function (e) { mb.disabled = false; me.textContent = friendly(e); });
+        };
+      }
       if ((p.showings || []).length) {
         // Showings the agent scheduled: new or changed ones stay outlined until the customer taps them.
         c = newCard(); c.appendChild(el('h2', '', 'Your showings')); var shSeen = seenGet(p.id), todayS = new Date().toISOString().slice(0, 10);
@@ -191,9 +272,14 @@
           card.appendChild(bd); c.appendChild(card);
         });
       }
-      if ((p.payMethods || []).length) payBox(wrap, p.payMethods);
       if ((p.invoices || []).length) {
-        c = newCard(); c.appendChild(el('h2', '', 'Invoices')); var seen = seenGet(p.id), invHold = el('div'), invRows = []; c.appendChild(invHold);
+        // Money summary, the same as the Contractor portal.
+        var tot = 0, paidT = 0; p.invoices.forEach(function (n) { tot += +n.a || 0; if (n.s === 'Paid') paidT += +n.a || 0; });
+        c = newCard(); c.appendChild(el('h2', '', 'Money'));
+        [['Total billed', money(tot)], ['Paid so far', money(paidT)], ['Amount due now', money(tot - paidT)]].forEach(function (q) { var rr = el('div', 'row'); rr.appendChild(el('span', '', q[0])); rr.appendChild(el('b', '', q[1])); c.appendChild(rr); });
+      }
+      if ((p.invoices || []).length) {
+        c = newCard(); c.appendChild(el('h2', '', W.bills)); var seen = seenGet(p.id), invHold = el('div'), invRows = []; c.appendChild(invHold);
         p.invoices.forEach(function (n) {
           var key = 'i_' + (n.n || n.t || '') + '_' + (n.a || 0), isNew = !seen[key] && n.s !== 'Paid';
           var rr = el('div', 'row' + (isNew ? ' vqneon' : '')), m = el('div', 'm'); m.appendChild(el('b', '', (n.n ? '#' + n.n + ' \u00b7 ' : '') + (n.t || 'Invoice'))); m.appendChild(el('span', '', n.d ? 'Due ' + n.d : '')); rr.appendChild(m); rr.appendChild(el('span', 'amt', money(n.a))); rr.appendChild(el('span', 'pill ' + (n.s === 'Paid' ? 'ok' : 'warn'), n.s || ''));
@@ -202,8 +288,9 @@
           rr.addEventListener('click', function () { seenMark(p.id, key); rr.classList.remove('vqneon'); refreshNeon(); loadSC(function () { VQSigned.show(inv()); }); });
           invRows.push({ el: rr, urgent: n.s !== 'Paid' && soonDue(n.d) });
         });
-        foldList(invHold, 'Invoices', invRows);
+        foldList(invHold, W.bills, invRows);
       }
+      if ((p.payMethods || []).length) payBox(wrap, p.payMethods);
       if ((p.quotes || []).length) {
         var qw = String(p.quoteWord || 'Quote'); c = newCard(); c.appendChild(el('h2', '', qw + 's')); var qseen = seenGet(p.id), qHold = el('div'), qRows = []; c.appendChild(qHold);
         p.quotes.forEach(function (n) {

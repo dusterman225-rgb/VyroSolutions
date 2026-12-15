@@ -310,6 +310,7 @@
     await tryDo('tenant portals', function () { return delWhere('tenantPortals', 'bizId'); });
     await tryDo('tenant requests', function () { return delWhere('tenantRequests', 'bizId'); });
     await tryDo('tenant messages', function () { return delWhere('tenantMsgs', 'bizId'); });
+    await tryDo('customer messages', function () { return delWhere('custMsgs', 'bizId'); });
     await tryDo('customer portals', function () { return delWhere('custPortals', 'bizId'); });
     await tryDo('appointment requests', function () { return delWhere('apptRequests', 'bizId'); });
     await tryDo('appointment page', function () { return db.collection('bookingPages').doc(id).delete(); });
