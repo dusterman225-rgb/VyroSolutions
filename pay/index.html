@@ -321,9 +321,7 @@ setTimeout(function(){window.vqBootDone();},12000);
 
 
         <div id="agree-box" style="margin:0 0 14px;font-size:13px;line-height:1.5;color:#9fb3cc">
-            <label style="display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;cursor:pointer"><input type="checkbox" id="agree-tos" style="margin-top:3px;flex:0 0 auto;width:18px;height:18px"><span>I have read and agree to the <a href="legal.html#terms" target="_blank" rel="noopener" style="color:#7cc0ff">Terms of Service</a>.</span></label>
-            <label style="display:flex;gap:10px;align-items:flex-start;margin:0 0 10px;cursor:pointer"><input type="checkbox" id="agree-risk" style="margin-top:3px;flex:0 0 auto;width:18px;height:18px"><span>I have read and agree to the <a href="legal.html#risks" target="_blank" rel="noopener" style="color:#7cc0ff">Crypto Risk Disclosure</a>. I understand crypto payments cannot be reversed.</span></label>
-            <label style="display:flex;gap:10px;align-items:flex-start;margin:0 0 6px;cursor:pointer"><input type="checkbox" id="agree-priv" style="margin-top:3px;flex:0 0 auto;width:18px;height:18px"><span>I have read and agree to the <a href="legal.html#privacy" target="_blank" rel="noopener" style="color:#7cc0ff">Privacy Agreement</a>.</span></label>
+            <label style="display:flex;gap:10px;align-items:flex-start;margin:0 0 6px;cursor:pointer"><input type="checkbox" id="agree-all" style="margin-top:3px;flex:0 0 auto;width:18px;height:18px"><span>I have read and agree to the <a href="legal.html#terms" target="_blank" rel="noopener" style="color:#7cc0ff">Terms of Service</a>, the <a href="legal.html#risks" target="_blank" rel="noopener" style="color:#7cc0ff">Crypto Risk Disclosure</a> (crypto payments cannot be reversed) and the <a href="/privacy.html" target="_blank" rel="noopener" style="color:#7cc0ff">Privacy Notice</a>. By using Vyqil services, I agree to the Privacy Notice.</span></label>
             <div id="agree-msg" style="min-height:18px;color:#ff9c9c"></div>
         </div>
 
@@ -2594,12 +2592,12 @@ setTimeout(function(){window.vqBootDone();},12000);
 
 
 <script>
-/* Account creation needs all three agreements ticked. */
+/* Account creation needs the agreement box ticked. */
 (function () {
-    var ids = ["agree-tos", "agree-risk", "agree-priv"], btns = ["continue-registration-btn"];
+    var ids = ["agree-all"], btns = ["continue-registration-btn"];
     function all() { return ids.every(function (i) { var e = document.getElementById(i); return e && e.checked; }); }
     function paint() { var ok = all(); btns.forEach(function (b) { var e = document.getElementById(b); if (e) { e.style.opacity = ok ? "" : "0.5"; e.setAttribute("aria-disabled", ok ? "false" : "true"); } }); if (ok) { var m = document.getElementById("agree-msg"); if (m) m.textContent = ""; } }
-    function block(ev) { if (all()) return; ev.stopImmediatePropagation(); ev.preventDefault(); var m = document.getElementById("agree-msg"); if (m) m.textContent = "Please tick all three boxes to create your account."; }
+    function block(ev) { if (all()) return; ev.stopImmediatePropagation(); ev.preventDefault(); var m = document.getElementById("agree-msg"); if (m) m.textContent = "Please tick the box to create your account."; }
     document.addEventListener("DOMContentLoaded", function () {
         ids.forEach(function (i) { var e = document.getElementById(i); if (e) e.addEventListener("change", paint); });
         btns.forEach(function (b) { var e = document.getElementById(b); if (e) e.addEventListener("click", block, true); });
