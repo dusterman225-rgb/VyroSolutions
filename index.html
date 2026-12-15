@@ -295,7 +295,7 @@ footer{padding:28px 0;text-align:left;color:#7E8A96;display:flex;justify-content
     var ul = document.createElement('ul'); ['Charge with a QR code or a payment link', 'Send a payment request straight to a customer\u2019s VyqilPay username', 'Refunds, staff roles (cashier, manager, owner) and monthly statements', 'Connect your own till with an API key and webhooks'].forEach(function (x) { var li = document.createElement('li'); li.textContent = x; ul.appendChild(li); }); c.appendChild(ul);
     var pr = document.createElement('div'); pr.className = 'price'; pr.textContent = 'Free'; c.appendChild(pr); } };
   var list = $('appList');
-  list.appendChild(dd(PAYBIZ, false, [['Sign up', 'pay/merchant.html?signup=1'], ['Sign in', 'pay/merchant.html']]));
+  list.appendChild(dd(PAYBIZ, false, [['Sign in', 'pay/merchant.html'], ['Sign up', 'pay/merchant.html?signup=1']]));
   [['contractor', 0], ['services', 1], ['landlord', 1], ['realtor', 1], ['events', 1], ['caters', 1], ['restaurant', 0], ['takeout', 0], ['foodtruck', 0], ['auto', 1], ['lessons', 1]].forEach(function (x) {
     var a = x[1] ? NEWBY[x[0]] : CLASSIC[x[0]]; if (!a) return;
     list.appendChild(dd(a, !!x[1], [['Purchase', x[1] ? a.href : 'login.html?signup=1']]));
