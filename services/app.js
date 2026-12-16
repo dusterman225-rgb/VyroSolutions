@@ -354,6 +354,8 @@ window.VQ_APP.portal = { kind: 'customer', invoices: function (c, recs) {
   var VI = K.visit; VI.fields.splice(VI.fields.length - 1, 0, svcField('service', 'Service this visit'));
   var QU = K.quote; QU.fields.splice(1, 0, svcField('svc', 'Service (pick one)'));
   (QU.fields.filter(function (f) { return f.k === 'service'; })[0] || {}).req = 0;
+  // A quote started from a customer's card (including "+ Add quote" in their linked list) already knows who it is for.
+  QU.prefill = function (r) { var c = r.customer && Q.get(r.customer); if (c) { if (!r.prospect) r.prospect = c.name || ''; if (!r.address && c.address) r.address = c.address; if (!r.phone && c.phone) r.phone = c.phone; } };
   var oldQT = QU.title; QU.title = function (r) { return (r.prospect || 'Quote') + ' · ' + (r.service || r.svc || ''); };
   var oldQS = QU.actions[0].run;
   QU.actions[0] = { l: 'View or share the quote', run: function (r) {
