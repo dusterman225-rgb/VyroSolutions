@@ -36,6 +36,7 @@
 <script src="../shared/firebase-config.js"></script>
 <script src="js/util.js"></script>
 <script src="js/auth.js"></script>
+<script src="js/portal.js"></script>
 <script>
   var $ = function (i) { return document.getElementById(i); };
   vyro.start(async function (ctx) {
@@ -55,6 +56,7 @@
           startDate: $('start').value || '', targetEndDate: '', internalNotes: '', createdAt: vyro.stamp(), createdBy: ctx.user.uid, updatedAt: vyro.stamp()
         });
         try { vyro.audit(ctx, 'job added without an estimate', title); } catch (e) { /* optional */ }
+        try { if (c.email && window.vportal) await vportal.attach(ctx, ref.id, { customerId: cid, customerEmail: c.email, customerName: c.name || '', title: title, address: $('addr').value.trim(), status: 'Not Started' }); } catch (e) { /* the portal can be added later */ }
         location.href = 'job.html?id=' + ref.id;
       } catch (e) { say(vyro.friendly(e), true); $('go').disabled = false; }
     });

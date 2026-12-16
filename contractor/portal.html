@@ -255,8 +255,7 @@
             else if (x.response === 'revise') st = 'You asked for changes. Waiting for your contractor.';
             else { st = 'Needs your review: tap to approve, revise or decline'; row.classList.add('neon'); }
           }
-          if (x.physicalRequired && !x.physicalReceivedOn) st += ' · Physically signed copy required';
-          left.appendChild(h('small', '', st));
+          left.appendChild(h('small', '', st)); try { if (x.needsSignature || x.needsApproval || x.physicalRequired) VQPhys.rowMark(row, x, left); } catch (rm) { /* optional */ }
           left.addEventListener('click', function () { seenMark(id, 'd_' + d.id); location.href = 'portal-doc.html?p=' + encodeURIComponent(id) + '&d=' + encodeURIComponent(d.id); });
           row.appendChild(left);
           var open = x.needsApproval ? !(x.approvedAt || x.response === 'declined') : (x.needsSignature && !x.sig);

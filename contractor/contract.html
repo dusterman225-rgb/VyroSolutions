@@ -194,7 +194,7 @@
       this.disabled = true; hmsg('Sharing...');
       try {
         await save();
-        if (!(await vportal.exists(c.jobId))) {
+        if (!(await vportal.exists(c.jobId)) && !(await vportal.attach(ctx, c.jobId, job))) {
           var em = (job.customerEmail || '').trim().toLowerCase();
           if (!em) { hmsg('This customer has no email on file, so they cannot have a portal. Add their email on their customer page first.', 'err'); this.disabled = false; return; }
           if (!confirm('This customer does not have a portal yet. Create it now and email them a link to set their password?')) { this.disabled = false; hmsg(''); return; }

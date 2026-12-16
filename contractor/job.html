@@ -171,7 +171,7 @@
     (async function nextSteps() {
       if (!canManage) return;
       var hasPortal = false, contractId = '';
-      try { hasPortal = await vportal.exists(id); } catch (e) { /* unknown */ }
+      try { hasPortal = (await vportal.exists(id)) || (await vportal.attach(ctx, id, job)); } catch (e) { /* unknown */ }
       try { var cs = await ctx.bizRef.collection('contracts').where('jobId', '==', id).limit(1).get(); if (!cs.empty) contractId = cs.docs[0].id; } catch (e) { /* unknown */ }
       var list = $('nextList'); list.textContent = '';
       function step(done, label, btnText, onTap) {
