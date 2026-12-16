@@ -203,6 +203,8 @@ window.VQ_APP = {
       else Q.toast((res && res.error) || fallbackMsg);
     }, function (e) { Q.toast(Q.friendly(e)); });
   }
+  // What the generated agreement is built from. When this changes (a new lease or renewal on the tenant), the agreement is written again.
+  function leaseKey(t) { return JSON.stringify([t.name || '', t.unit || '', t.leaseStart || '', t.leaseEnd || '', t.rent || '', t.dueDay || '', t.lateFee || '', t.graceDays || '', t.deposit || '']); }
   function leaseModal(t) {
     if (!t.portalId) { withPortal(t, function () { leaseModal(t); }, 'Could not set up the tenant portal.'); return; }
     var U2 = Q.u, el = U2.el, ref = Q.db.collection('tenantPortals').doc(t.portalId).collection('leases').doc('current');
@@ -223,13 +225,18 @@ window.VQ_APP = {
         var n = blanks(); if (n && !confirm(n + ' [BRACKET] item' + (n === 1 ? ' is' : 's are') + ' still unfinished. Share anyway?')) return;
         if (ref._signed && !confirm('This lease is already signed. Sharing again replaces it and removes the signature. Continue?')) return;
         sh.disabled = true; st.textContent = 'Sharing...';
-        hashTxt(ta.value).then(function (h) { return ref.set(Object.assign(VQPhys.fields(PU.ui.get(), { name: bizName(), email: prof().email, address: prof().address, phone: prof().phone }, 'Lease agreement'), { title: 'Lease agreement', body: ta.value, bodyHash: h, needsSignature: true, signBy: (function () { var d = new Date(); d.setDate(d.getDate() + 5); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })(), landlordName: bizName(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() })); })
+        hashTxt(ta.value).then(function (h) { return ref.set(Object.assign(VQPhys.fields(PU.ui.get(), { name: bizName(), email: prof().email, address: prof().address, phone: prof().phone }, 'Lease agreement'), { title: 'Lease agreement', body: ta.value, bodyHash: h, genKey: leaseKey(t), needsSignature: true, signBy: (function () { var d = new Date(); d.setDate(d.getDate() + 5); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })(), landlordName: bizName(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() })); })
           .then(function () { ref._signed = false; st.textContent = 'Shared. Tell the tenant to open their portal and sign.'; sh.disabled = false; }, function (e) { console.error(e); st.textContent = 'Could not share: ' + Q.friendly(e) + (e && (e.code || e.message) ? ' (' + String(e.code || e.message).slice(0, 120) + ')' : ''); sh.disabled = false; });
       };
       s.appendChild(sh); s.appendChild(mk);
       var dn = el('button', 'btn ghost', 'Close'); dn.type = 'button'; dn.onclick = close; dn.style.marginLeft = '8px'; s.appendChild(dn);
       ref.get().then(function (d) {
-        if (!d.exists) return; var x = d.data(); ta.value = x.body || ta.value;
+        if (!d.exists) return; var x = d.data(), regen = false; ta.value = x.body || ta.value;
+        try {
+          var fresh = leaseText(t), pick = function (txt, n) { var m = new RegExp('^' + n + '\\. [^\\n]*', 'm').exec(txt); return m ? m[0] : ''; };
+          regen = x.genKey ? x.genKey !== leaseKey(t) : (!!x.body && (x.body.indexOf(pick(fresh, 2)) < 0 || x.body.indexOf(pick(fresh, 3)) < 0));
+          if (regen) ta.value = fresh;
+        } catch (e0) { regen = false; }
         PU.ui = VQPhys.ui(pbx, { physicalRequired: !!x.physicalRequired, physicalMethods: x.physicalMethods || [] });
         NS = { esigned: !!x.sig, esignedBy: x.sig && x.sig.name, esignedAt: x.signedAt && x.signedAt.toDate ? x.signedAt.toDate().toLocaleDateString() : '', physical: !!x.physicalReceivedOn, physicalAt: x.physicalReceivedOn, submittedAt: VQPhys.when(x.physicalSubmittedAt), required: !!x.physicalRequired }; paintN();
         if (x.physicalRequired && !x.physicalReceivedOn) mk.style.display = 'inline-block';
@@ -241,6 +248,7 @@ window.VQ_APP = {
             if (!t.leaseSigned) Q.recs().doc(t.id).update({ leaseSigned: true, updatedAt: Q.FV.serverTimestamp() }).catch(function () { });
           });
         } else st.textContent = 'Shared. Waiting for the tenant to sign.';
+        if (regen) setTimeout(function () { st.textContent = 'The lease dates or rent on this tenant changed, so a new lease agreement was written for you above. The tenant still sees the old one until you tap Share for signing.'; st.style.color = '#ffb347'; }, 600);
       }, function () { /* not shared yet */ });
     });
   }

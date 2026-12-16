@@ -145,7 +145,7 @@ button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px
         docCard.style.display = 'block'; docCard.appendChild(el('h2', '', 'Lease and documents')); var seen2 = seenGet(pid), hold2 = el('div'), rows2 = []; docCard.appendChild(hold2);
         rest.forEach(function (o) {
           var x = o.x, key = 'd_' + o.id, needs = !!(x.needsSignature && !x.sig), rr = el('div', 'row' + (!seen2[key] && (needs || !x.sig) ? ' vqneon' : '')), rt = el('span', needs ? 'err' : x.sig ? 'ok' : 'mute', needs ? 'Needs your signature' : x.sig ? 'Signed' : 'View');
-          rr.appendChild(el('span', '', x.title || 'Lease agreement')); rr.appendChild(rt); rr.style.cursor = 'pointer';
+          var ttl = el('span', '', x.title || 'Lease agreement'); rr.appendChild(ttl); try { if (x.needsSignature || x.physicalRequired) VQPhys.rowMark(rr, x, ttl); } catch (rm) { /* optional */ } rr.appendChild(rt); rr.style.cursor = 'pointer';
           rr.onclick = function () { seenMark(pid, key); rr.classList.remove('vqneon'); refreshNeon(); openDoc(dcol.doc(o.id), x, function () { rt.className = 'ok'; rt.textContent = 'Signed'; rr.classList.remove('vqurgent'); tflag(); }); };
           rows2.push({ el: rr, urgent: needs });
           if (x.physicalRequired) VQPhys.popup([{ id: 'l_' + o.id, title: x.title || 'Lease agreement', d: x }]);
