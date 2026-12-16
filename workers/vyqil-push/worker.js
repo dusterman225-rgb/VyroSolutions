@@ -144,6 +144,22 @@ async function community(env, who, b, hub) {
     const r = await hub.fetch('https://hub/biz', { method: 'POST', headers: { 'x-uid': who.uid }, body: JSON.stringify({ dup: 'tmsg:' + String(mg.portalId), win: 600000, biz: [mg.bizId], title: 'Message from ' + String(pt.tenantName || 'a tenant').slice(0, 40), body: 'Open VyqilLandlord to read it', url: appUrl('landlord') }) });
     return { status: r.status, body: await r.json() };
   }
+  if (kind === 'cmsg' || kind === 'cmsgr') {
+    // A customer wrote to the business (cmsg), or the business wrote back (cmsgr), in the customer portal. Wording is fixed; names come from the business's own portal record.
+    const mid = String(b.requestId || ''); if (!/^[A-Za-z0-9]{8,40}$/.test(mid)) return { status: 400, body: { error: 'bad-request' } };
+    const mg = await fsDoc(env, 'custMsgs/' + mid, who.token); if (!mg || mg.from !== (kind === 'cmsg' ? 'customer' : 'business')) return { status: 403, body: { error: 'not-allowed' } };
+    const age = Date.now() - Date.parse(mg.createdAt || 0); if (!(age > -60000 && age < 20 * 60000)) return { status: 403, body: { error: 'not-allowed' } };
+    const pt = await fsDoc(env, 'custPortals/' + String(mg.portalId || ''), who.token); if (!pt || pt.bizId !== mg.bizId) return { status: 403, body: { error: 'not-allowed' } };
+    const pg = (await fsDoc(env, 'bookingPages/' + mg.bizId, who.token)) || {}, product = PRODUCTS.indexOf(pg.product) >= 0 ? pg.product : 'contractor';
+    if (kind === 'cmsg') {
+      if (mg.custUid !== who.uid) return { status: 403, body: { error: 'not-allowed' } };
+      const r = await hub.fetch('https://hub/biz', { method: 'POST', headers: { 'x-uid': who.uid }, body: JSON.stringify({ dup: 'cmsg:' + String(mg.portalId), win: 600000, biz: [mg.bizId], title: 'Message from ' + String(pt.custName || 'a customer').slice(0, 40), body: 'Open your Vyqil app to read it', url: appUrl(product) }) });
+      return { status: r.status, body: await r.json() };
+    }
+    if (!(await fsGet(env, 'businesses/' + mg.bizId + '/members/' + who.uid, who.token))) return { status: 403, body: { error: 'not-allowed' } };
+    const x = await hub.fetch('https://hub/notify', { method: 'POST', headers: { 'x-uid': who.uid }, body: JSON.stringify({ q: { to: 'customer', email: String(pt.custEmail || '').toLowerCase(), title: String(pt.bizName || 'Your business').slice(0, 60), body: 'You have a new message.', url: '/' + product + '/portal.html' }, portalId: String(mg.portalId), kind: 'cmsgr' }) });
+    return { status: x.status, body: await x.json() };
+  }
   if (kind === 'trepair') {
     // A tenant sent a repair request: alert the landlord's business. Wording is fixed and the names come from the landlord's own portal record.
     const rid = String(b.requestId || ''); if (!/^[A-Za-z0-9]{8,40}$/.test(rid)) return { status: 400, body: { error: 'bad-request' } };
