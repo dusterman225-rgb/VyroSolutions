@@ -3,6 +3,7 @@
   // Secret (set in Cloudflare, never in this file):  PAY_MASTER_KEY  = random 32 bytes, base64 (make one privately with pay/keygen.html).
   "name": "vyqil-pay",
   "main": "worker.js",
+  "workers_dev": true,
   "compatibility_date": "2025-01-01",
   "vars": {
     // The VyqilPay Firebase project that signs people in and holds the receipts.
