@@ -395,8 +395,61 @@
     // signing; the sender and the recipient can both read it. Nobody else can.
     function paymentsCol() { return firebaseDB.collection("payments"); }
 
+    // ---------- encrypted receipts: the vyqil-pay worker ----------
+    // The worker checks who is asking, encrypts the private details (usernames, wallet addresses, note) and stores the record.
+    function recordsBase() { return String((window.VYRO_CONFIG || {}).recordsUrl || "").replace(/\/+$/, ""); }
+    async function recApi(path, body) {
+        const base = recordsBase(); if (!base) throw new Error("no-worker");
+        const me = firebaseAuth.currentUser; if (!me) throw new Error("no-user");
+        const token = await me.getIdToken();
+        const ctl = typeof AbortController === "function" ? new AbortController() : null;
+        const timer = ctl ? setTimeout(function () { ctl.abort(); }, 12000) : null;
+        try {
+            const r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token }, body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined });
+            const j = await r.json().catch(function () { return {}; });
+            if (!r.ok) { const e = new Error(j.error || ("http-" + r.status)); e.status = r.status; e.detail = j.detail; throw e; }
+            return j;
+        } finally { if (timer) clearTimeout(timer); }
+    }
+    // Fills in the private details of receipts/requests that the worker stored encrypted. Records saved the older way are left as they are.
+    async function openRecords(col, list) {
+        const need = list.filter(function (r) { return r && r.enc && r.id; });
+        if (!need.length || !recordsBase()) return list;
+        let opened = {};
+        try {
+            for (let i = 0; i < need.length; i += 50) {
+                const j = await recApi("/open", { col: col, ids: need.slice(i, i + 50).map(function (r) { return r.id; }) });
+                Object.assign(opened, j.records || {});
+            }
+        } catch (e) { console.warn("VYQIL: could not open encrypted records", e); }
+        list.forEach(function (r) {
+            const o = r && opened[r.id];
+            if (o) { Object.assign(r, o); r.encChecked = !!o.checked; delete r.checked; }
+            else if (r && r.enc) { r.fromUsername = r.fromUsername || ""; r.toUsername = r.toUsername || ""; r.locked = true; }
+        });
+        return list;
+    }
+    // Saves one receipt or request through the worker, falling back to the older plain way while that is still allowed.
+    async function saveVia(col, record, legacy) {
+        if (recordsBase()) {
+            try { const c = Object.assign({}, record); await recApi("/save", { col: col, rec: c }); return { ok: true, encrypted: true }; }
+            catch (e) { console.warn("VYQIL: encrypted save failed, trying the plain way", e); if (e && (e.status === 400 || e.status === 403) && e.message === "recipient-mismatch") throw e; }
+        }
+        return legacy();
+    }
+
     // Resolves to { noteDropped } so the sender can be told if the note could not be saved.
     function saveRecord(record) {
+        try {
+            if (recordsBase()) {
+                return saveVia("payments", record, function () { return saveRecordPlain(record); })
+                    .then(function (r) { return r && r.encrypted ? { noteDropped: false } : r; })
+                    .catch(function (e) { console.warn("VYQIL: could not save history", e); return { noteDropped: !!record.note }; });
+            }
+        } catch (e) { /* fall through to the plain way */ }
+        return saveRecordPlain(record);
+    }
+    function saveRecordPlain(record) {
         try {
             const full = Object.assign({}, record, { createdAt: firebase.firestore.FieldValue.serverTimestamp() });
             return paymentsCol().doc(record.id).set(full).then(function () { return { noteDropped: false }; })
@@ -435,6 +488,12 @@
     // a receipt just because someone wrote it: check the transfer itself.
     async function verifyReceived(rec) {
         try {
+            // A receipt saved the older, plain way could have been written by the sender with ANY address. Only trust it if that address is one
+            // this person receives on. (Receipts saved through the encrypted worker were checked against the directory when they were saved.)
+            if (!rec.encChecked && !rec.locked && rec.recipientAddress) {
+                const mine = (await COINS.loadReceive()) || {}, addrs = Object.keys(mine).map(function (k) { return mine[k]; }).filter(Boolean);
+                if (addrs.length && addrs.indexOf(rec.recipientAddress) < 0) return "Unverified";
+            }
             const asset = rec.asset || "USDC";
             const coin = COINS.get(asset) || COINS.get("USDC");
             const units = VYROTransfer.parseAmount(rec.amount, coin.decimals);
@@ -513,8 +572,10 @@
             paymentsCol().where("toUid", "==", me.uid).limit(100).get()
         ]);
         const byId = {};
-        results.forEach(function (snap) { snap.docs.forEach(function (d) { byId[d.id] = d.data(); }); });
-        const list = Object.keys(byId).map(function (id) { return decorate(byId[id], me.uid); });
+        results.forEach(function (snap) { snap.docs.forEach(function (d) { byId[d.id] = Object.assign({ id: d.id }, d.data()); }); });
+        const raw = Object.keys(byId).map(function (id) { return byId[id]; });
+        await openRecords("payments", raw);
+        const list = raw.map(function (r) { return decorate(r, me.uid); });
         list.sort(function (a, b) { return b.time - a.time; });
         const recent = list.slice(0, 50);
 
@@ -630,6 +691,12 @@
         const reqNote = String(noteText || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 140);
         if (reqNote) doc.note = reqNote;
         const ref = requestsCol().doc();
+        if (recordsBase()) {
+            try {
+                await saveVia("requests", Object.assign({ id: ref.id }, doc, { createdAt: undefined }), function () { throw new Error("plain"); });
+                return Object.assign({ id: ref.id }, doc);
+            } catch (e) { if (e && e.message === "recipient-mismatch") throw userError("Could not send the request. Check the username and try again."); /* otherwise: the plain way below */ }
+        }
         try { await ref.set(doc); }
         catch (e) {
             // If the database rules do not know the dollar field yet, send the request without it (it then stays a fixed coin amount).
@@ -651,6 +718,7 @@
         ]);
         const byId = {};
         results.forEach(function (snap) { snap.docs.forEach(function (d) { byId[d.id] = Object.assign({ id: d.id }, d.data()); }); });
+        await openRecords("requests", Object.keys(byId).map(function (k) { return byId[k]; }));
         // Business requests sent to this username (kept apart from person-to-person requests).
         let invites = [];
         let bizError = "";
@@ -690,8 +758,10 @@
         if (!me) return [];
         const snap = await firebaseDB.collection("payments").where("toUid", "==", me.uid).limit(30).get();
         const out = [];
-        snap.docs.forEach(function (d) {
-            const r = Object.assign({ id: d.id }, d.data());
+        const rawM = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+        await openRecords("payments", rawM);
+        rawM.forEach(function (r) {
+            const d = { id: r.id };
             if (!r.note) return;
             let rec = r;
             try { if (typeof decorate === "function") rec = decorate(r, me.uid) || r; } catch (e) { rec = r; }
@@ -724,7 +794,8 @@
         let snap;
         try { snap = await requestsCol().doc(p.requestId).get(); }
         catch (e) { throw userError("Could not check this request. Please try again."); }
-        const r = snap.exists ? snap.data() : null;
+        const r = snap.exists ? Object.assign({ id: snap.id }, snap.data()) : null;
+        if (r) await openRecords("requests", [r]);
         const me = firebaseAuth.currentUser;
         if (!r || !me || r.toUid !== me.uid) throw userError("This request is no longer available.");
         if (r.status !== "Pending") throw userError("This request was already " + String(r.status).toLowerCase() + ".");

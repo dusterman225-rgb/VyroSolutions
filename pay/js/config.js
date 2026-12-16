@@ -11,6 +11,11 @@ window.VYRO_CONFIG = Object.freeze({
     // VyqilPay merchant service (payment requests, business QR, webhooks). Deploy js/merchant-worker.js as its own Cloudflare Worker, then put its address here.
     merchantUrl: "https://vyqil-merchant.dusterman225.workers.dev",
 
+    // VyqilPay encrypted receipts (workers/vyqil-pay). Payment receipts and requests are sent here and stored with their private details
+    // (usernames, wallet addresses, note) encrypted. If this address is empty or the worker is unreachable, the app falls back to the older plain receipts
+    // until the database rules switch enforceEnc() is turned on.
+    recordsUrl: "https://vyqil-pay.dusterman225.workers.dev",
+
     network: "solana",
     asset: "USDC",
 

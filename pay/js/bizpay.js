@@ -230,13 +230,22 @@
         try {
             const me = firebaseAuth.currentUser;
             if (!me) return;
-            firebaseDB.collection("payments").doc(id).set({
+            const rec = {
                 id: id, fromUid: me.uid, fromUsername: (VYROWallet.getUsername && VYROWallet.getUsername()) || "",
                 toUid: "", toUsername: d.biz, fromWallet: sender, recipientAddress: d.to,
                 amount: T.formatUnits(d.units, d.dec), asset: d.coin, network: COINS.get(d.coin).network,
-                status: "Submitted", type: "Send", businessPayment: true, invoice: d.inv,
-                createdAt: firebase.firestore.FieldValue.serverTimestamp()
-            }).catch(function (e) { console.warn("VYQIL: could not save history", e); });
+                status: "Submitted", type: "Send", businessPayment: true, invoice: d.inv
+            };
+            const plain = function () {
+                return firebaseDB.collection("payments").doc(id).set(Object.assign({}, rec, { createdAt: firebase.firestore.FieldValue.serverTimestamp() }));
+            };
+            // Saved through the encrypted worker when it is set up; the older plain way only if the worker cannot be reached.
+            const base = String((window.VYRO_CONFIG || {}).recordsUrl || "").replace(/\/+$/, "");
+            const viaWorker = base ? me.getIdToken().then(function (tok) {
+                return fetch(base + "/save", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + tok }, body: JSON.stringify({ col: "payments", rec: rec }) })
+                    .then(function (r) { if (!r.ok) throw new Error("worker-" + r.status); });
+            }) : Promise.reject(new Error("no-worker"));
+            viaWorker.catch(function () { return plain(); }).catch(function (e) { console.warn("VYQIL: could not save history", e); });
         } catch (e) { console.warn("VYQIL: could not save history", e); }
     }
 
