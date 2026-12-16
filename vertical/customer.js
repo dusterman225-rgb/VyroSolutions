@@ -46,7 +46,7 @@
   }
   function field(parent, label, input, note) { parent.appendChild(el('label', 'f', label)); parent.appendChild(input); if (note) parent.appendChild(el('div', 'note', note)); return input; }
   function api(path, body, tok) { var h = { 'Content-Type': 'application/json' }; if (tok) h.Authorization = 'Bearer ' + tok; return fetch(PUSH + path, { method: 'POST', headers: h, body: JSON.stringify(body) }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j._status = r.status; return j; }); }); }
-  var msgsAll = [], msgPaint = {};
+  var msgsAll = [], msgPaint = {}, goneN = 0;
   function msMs(m) { return m.createdAt && m.createdAt.toMillis ? m.createdAt.toMillis() : Date.now(); }
   function notify(kind, id) { if (!auth || !auth.currentUser) return; auth.currentUser.getIdToken().then(function (t) { return api('/community', { kind: kind, requestId: id }, t); }).catch(function () { /* alerts are optional */ }); }
   function loadPM(fn) { if (window.VQPayMethods) return fn(); var sc = document.createElement('script'); sc.src = '../shared/paymethods.js'; sc.onload = fn; document.head.appendChild(sc); }
@@ -162,7 +162,11 @@
         }
         function paint(portals) {
           list.textContent = '';
-          if (!portals.length) { list.appendChild(el('div', 'card', 'No customer portal is set up for this email yet. Ask the business to invite you.')); return; }
+          if (!portals.length) {
+            var nc = el('div', 'card'); nc.appendChild(el('div', '', goneN ? 'The business behind your portal has closed its account.' : 'There is no customer portal for ' + email + ' yet.'));
+            if (!goneN) nc.appendChild(el('div', 'hint', 'Ask the business to invite this email. If you are a business owner testing, you are still signed in to your business account on this phone. Sign out, then sign in with the customer email you were invited with.'));
+            var so = el('button', 'btn wide', 'Sign out and use a different email'); so.type = 'button'; so.style.marginTop = '10px'; so.onclick = function () { auth.signOut(); }; nc.appendChild(so); list.appendChild(nc); return;
+          }
           var cur = openKey ? portals.filter(function (p) { return pkey(p) === openKey; })[0] : null;
           if (cur) {
             var bk = el('button', 'link', '\u2190 All my ' + W.many); bk.type = 'button'; bk.onclick = function () { openKey = null; flagMemo = {}; paint(portals); window.scrollTo(0, 0); }; list.appendChild(bk);
@@ -191,7 +195,7 @@
         }
         var portals = []; db.collection('custPortals').where('custEmail', '==', email).get().then(function (sn) {
           portals = sn.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
-          return Promise.all(portals.map(function (p) { if (aliveOk(p.bizId)) { p._gone = false; return Promise.resolve(); } return db.collection('alive').doc(p.bizId).get().then(function () { p._gone = false; aliveSet(p.bizId); }, function (e) { p._gone = !!(e && e.code === 'permission-denied'); }); })).then(function () { portals = portals.filter(function (p) { return !p._gone; }); return Promise.all(portals.map(function (p) { return db.collection('bookingPages').doc(p.bizId).get().then(function (d) { pages[p.bizId] = d.exists ? d.data() : null; }); })); });
+          return Promise.all(portals.map(function (p) { if (aliveOk(p.bizId)) { p._gone = false; return Promise.resolve(); } return db.collection('alive').doc(p.bizId).get().then(function () { p._gone = false; aliveSet(p.bizId); }, function (e) { p._gone = !!(e && e.code === 'permission-denied'); }); })).then(function () { goneN = portals.filter(function (p) { return p._gone; }).length; portals = portals.filter(function (p) { return !p._gone; }); return Promise.all(portals.map(function (p) { return db.collection('bookingPages').doc(p.bizId).get().then(function (d) { pages[p.bizId] = d.exists ? d.data() : null; }); })); });
         }).then(function () { paint(portals); startMsgs(); db.collection('apptRequests').where('email', '==', email).onSnapshot(function (sn) { reqsAll = sn.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
             if (!portals.length && reqsAll.length) {
               // Booked through the booking page but not invited to a portal yet: still show their requests and appointments.

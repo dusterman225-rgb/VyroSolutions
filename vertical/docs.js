@@ -135,8 +135,35 @@
   var oldMenu = A.menu;
   A.menu = function () { var m = oldMenu ? oldMenu() : []; try { if (m[0] && m[0].items && !JSON.stringify(m).match(/'?tab"?:"contract"/)) m[0].items.push({ l: 'Contracts', tab: 'contract' }); } catch (e) { /* ignore */ } return m; };
 
-  // ---- keep notices fresh: look once at everything already shared ----
+  // ---- keep notices fresh, and tell the business on the home screen when a customer answers a document ----
+  function ackKey() { return 'vq_docack_' + (Q.S && Q.S.biz ? Q.S.biz.id : ''); }
+  function acks() { try { return JSON.parse(localStorage.getItem(ackKey()) || '{}') || {}; } catch (e) { return {}; } }
+  function setAck(k) { try { var m = acks(); m[k] = 1; var ks = Object.keys(m); if (ks.length > 300) delete m[ks[0]]; localStorage.setItem(ackKey(), JSON.stringify(m)); } catch (e) { /* optional */ } }
+  function answerOf(kind, r) { return r.esignedBy ? 'signed' : r.approvedBy ? 'approved' : (r.status === 'Declined' && r.docShared) ? 'declined' : ''; }
+  function answered() {
+    var a = acks(), out = [];
+    ['contract', 'quote', 'invoice'].forEach(function (k) { if (!K[k]) return; Q.byKind(k).forEach(function (r) { var w = answerOf(k, r); if (!r.docShared || !w) return; var key = k + ':' + r.id + ':' + w; if (!a[key]) out.push({ kind: k, r: r, what: w, key: key }); }); });
+    return out;
+  }
+  Q.banners.push(function (v) {
+    answered().slice(0, 4).forEach(function (x) {
+      var who = x.what === 'signed' ? x.r.esignedBy : x.what === 'approved' ? x.r.approvedBy : (custOf(x.r) && custOf(x.r).name) || 'the customer';
+      var b = el('button', 'vq-note blue'); b.type = 'button'; b.appendChild(el('span', 'dot', '1'));
+      var t = el('div', 't'); t.appendChild(el('b', '', x.what === 'declined' ? 'Customer declined' : x.what === 'signed' ? 'Customer signed' : 'Customer approved')); t.appendChild(el('span', '', (K[x.kind].title ? K[x.kind].title(x.r) : K[x.kind].label) + (who ? ' · ' + who : ''))); b.appendChild(t); b.appendChild(el('span', 'go', '\u203a'));
+      b.onclick = function () { setAck(x.key); b.remove(); Q.openForm(x.kind, x.r); }; v.appendChild(b);
+    });
+  });
   Q.onStart.push(function () {
-    setTimeout(function () { ['contract', 'quote', 'invoice'].forEach(function (k) { if (!K[k]) return; Q.byKind(k).filter(function (r) { return r.docShared && !r.esignedBy && !r.approvedBy; }).slice(0, 15).forEach(function (r) { check(k, r, true); }); }); }, 5000);
+    setTimeout(function () {
+      try { if (localStorage.getItem(ackKey()) === null) { answered().forEach(function (x) { setAck(x.key); }); localStorage.setItem(ackKey(), JSON.stringify(acks())); } } catch (e) { /* optional */ }
+      var before = answered().length; var jobs = [];
+      ['contract', 'quote', 'invoice'].forEach(function (k) { if (!K[k]) return; Q.byKind(k).filter(function (r) { return r.docShared && !r.esignedBy && !r.approvedBy; }).slice(0, 15).forEach(function (r) { jobs.push({ k: k, r: r }); }); });
+      // Live: when a customer answers while the app is open, update the record and show the notice at once.
+      jobs.forEach(function (j) {
+        var c = custOf(j.r); if (!c || !c.portalId) return; var first = true;
+        ref(c, j.r.id).onSnapshot(function () { if (first) { first = false; check(j.k, j.r, true).then(nudge); return; } check(j.k, j.r, true).then(nudge); }, function () { /* optional */ });
+      });
+      function nudge() { var n = answered().length; if (n > before) { before = n; Q.toast('A customer answered a document. See your home screen.'); if (Q.render && !document.querySelector('.modal')) Q.render(); } }
+    }, 5000);
   });
 })();

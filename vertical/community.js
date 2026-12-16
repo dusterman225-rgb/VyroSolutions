@@ -220,31 +220,31 @@
             if (o.priceNote) mm.appendChild(el('span', '', 'Price: ' + o.priceNote)); if (o.message) mm.appendChild(el('span', '', o.message));
             var th = V.phoneHref(o.phone); if (th) { var a = el('a', '', 'Call ' + o.phone); a.href = th; a.style.display = 'block'; mm.appendChild(a); }
             if (o.email) { var e = el('span', '', o.email); e.style.display = 'block'; mm.appendChild(e); }
-            r.appendChild(mm);
-            var mb = mk('Messages', 'ghost sm', function () { V.openThread(db(), l.id, o.bizId, S.user.uid, true, o.bizName); }); r.appendChild(mb);
-            if (l.status === 'open') { var ch = mk('Choose', 'sm', null); ch.onclick = function () { choose(l, o, ch); }; r.appendChild(ch); }
+            r.appendChild(mm); r.style.display = 'block'; var bx = el('div'); bx.style.cssText = 'display:flex;flex-direction:column;gap:8px;margin-top:10px'; r.appendChild(bx);
+            var mb = mk('Messages', 'ghost sm', function () { V.openThread(db(), l.id, o.bizId, S.user.uid, true, o.bizName); }); mb.style.width = '100%'; bx.appendChild(mb);
+            if (l.status === 'open') { var ch = mk('Choose', 'sm', null); ch.style.width = '100%'; ch.onclick = function () { choose(l, o, ch); }; bx.appendChild(ch); }
             var dr2 = mk('Delete', 'ghost sm', function () {
               if (!confirm('Delete this reply? It is removed for both of you.')) return; dr2.disabled = true;
               db().collection('communityLeads').doc(l.id).collection('offers').doc(o.bizId).delete().then(function () { Q.toast('Reply deleted.'); draw(); }, function (e) { dr2.disabled = false; Q.toast(Q.friendly(e)); });
-            }); r.appendChild(dr2);
+            }); dr2.style.width = '100%'; bx.appendChild(dr2);
             card.appendChild(r);
           });
           (ests[l.id] || []).forEach(function (e) {
             var er = el('div', 'row' + (estSeen()[e.id] ? '' : ' vqneon')), em = el('div', 'm'); em.appendChild(el('b', '', 'Estimate from ' + (l.chosenName || 'the business'))); em.appendChild(el('span', '', e.text)); er.appendChild(em);
-            er.appendChild(mk('Messages', 'ghost sm', function () { V.openThread(db(), l.id, l.chosen, S.user.uid, true, l.chosenName); })); card.appendChild(er);
+            er.style.display = 'block'; var eb = mk('Messages', 'ghost sm', function () { V.openThread(db(), l.id, l.chosen, S.user.uid, true, l.chosenName); }); eb.style.cssText = 'width:100%;margin-top:10px'; er.appendChild(eb); card.appendChild(er);
           });
           if (l.status === 'assigned') {
             var dr = el('div', 'row'), rs = opt(el('select'), ['5', '4', '3', '2', '1']); Array.prototype.forEach.call(rs.options, function (o) { o.textContent = o.value + (o.value === '1' ? ' star' : ' stars'); });
             var dn = mk('Job done', 'sm', null); dn.onclick = function () { dn.disabled = true; db().collection('communityLeads').doc(l.id).update({ status: 'done', rating: +rs.value, closedAt: Q.FV.serverTimestamp() }).then(function () { Q.toast('Thanks. This counts toward ' + (l.chosenName || 'their') + ' community record.'); }, function (e3) { dn.disabled = false; Q.toast(Q.friendly(e3)); }); };
             dr.appendChild(el('span', 'hint', 'Finished? Rate ' + (l.chosenName || 'them') + ':')); dr.appendChild(rs); dr.appendChild(dn); card.appendChild(dr);
           }
-          if (l.status === 'open') { var cl = mk('Close this request', 'ghost sm', null); cl.style.margin = '8px 0'; cl.onclick = function () { db().collection('communityLeads').doc(l.id).update({ status: 'closed', closedAt: Q.FV.serverTimestamp() }).then(function () { Q.toast('Request closed.'); }, function (e2) { Q.toast(Q.friendly(e2)); }); }; card.appendChild(cl); }
+          if (l.status === 'open') { var cl = mk('Close this request', 'ghost sm', null); cl.style.cssText = 'display:block;width:100%;margin:8px 0'; cl.onclick = function () { db().collection('communityLeads').doc(l.id).update({ status: 'closed', closedAt: Q.FV.serverTimestamp() }).then(function () { Q.toast('Request closed.'); }, function (e2) { Q.toast(Q.friendly(e2)); }); }; card.appendChild(cl); }
           var dq = mk('Delete request', 'ghost sm', function () {
             if (!confirm('Delete this request and all its replies? This cannot be undone.')) return; dq.disabled = true;
             var ref = db().collection('communityLeads').doc(l.id);
             ref.collection('offers').get().then(function (sn) { return Promise.all(sn.docs.map(function (d) { return d.ref.delete().catch(function () { /* the request itself is still deleted below */ }); })); })
               .then(function () { return ref.delete(); }).then(function () { Q.toast('Request deleted.'); draw(); }, function (e) { dq.disabled = false; Q.toast(Q.friendly(e)); });
-          }); dq.style.margin = '8px 0'; card.appendChild(dq);
+          }); dq.style.cssText = 'display:block;width:100%;margin:8px 0'; card.appendChild(dq);
           body.appendChild(card);
         });
       }

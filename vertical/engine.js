@@ -585,6 +585,7 @@
   }
   function openForm(k, rec, preset) {
     var kd = K(k), isNew = !rec, r = rec ? JSON.parse(JSON.stringify(rec)) : Object.assign({}, preset || {});
+    if (isNew && kd.prefill) { try { kd.prefill(r); } catch (e0) { /* optional */ } }
     modal(function (s, close) {
       s.appendChild(el('h3', '', (isNew ? 'New ' : '') + kd.label));
       // Actions marked top:true sit right under the title as big buttons (for example "Send to the tenant portal").
