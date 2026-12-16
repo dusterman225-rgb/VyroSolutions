@@ -86,6 +86,7 @@
       if (d.sig && !r.esignedBy) { up.esignedBy = d.sig.name; up.esignedAt = when; if (kind === 'contract') up.status = 'Signed'; }
       if (d.approvedAt && !r.approvedBy) { up.approvedBy = d.approvedBy || 'customer'; up.status = 'Accepted'; }
       if (d.response === 'declined' && r.status !== 'Declined') up.status = 'Declined';
+      if (d.physicalSubmittedAt && !d.physicalReceivedOn && !r.physOnWay) up.physOnWay = new Date().toISOString().slice(0, 10);
       if (Object.keys(up).length) { await Q.tools.upd(r.id, up); Object.assign(r, up); }
       return d;
     } catch (e) { if (!quiet) Q.toast(Q.friendly(e)); return null; }
@@ -142,14 +143,14 @@
   function answerOf(kind, r) { return r.esignedBy ? 'signed' : r.approvedBy ? 'approved' : (r.status === 'Declined' && r.docShared) ? 'declined' : ''; }
   function answered() {
     var a = acks(), out = [];
-    ['contract', 'quote', 'invoice'].forEach(function (k) { if (!K[k]) return; Q.byKind(k).forEach(function (r) { var w = answerOf(k, r); if (!r.docShared || !w) return; var key = k + ':' + r.id + ':' + w; if (!a[key]) out.push({ kind: k, r: r, what: w, key: key }); }); });
+    ['contract', 'quote', 'invoice'].forEach(function (k) { if (!K[k]) return; Q.byKind(k).forEach(function (r) { var w = answerOf(k, r); if (r.docShared && w) { var key = k + ':' + r.id + ':' + w; if (!a[key]) out.push({ kind: k, r: r, what: w, key: key }); } if (r.docShared && r.physOnWay && !r.physicalReceivedOn) { var k2 = k + ':' + r.id + ':onway'; if (!a[k2]) out.push({ kind: k, r: r, what: 'onway', key: k2 }); } }); });
     return out;
   }
   Q.banners.push(function (v) {
     answered().slice(0, 4).forEach(function (x) {
-      var who = x.what === 'signed' ? x.r.esignedBy : x.what === 'approved' ? x.r.approvedBy : (custOf(x.r) && custOf(x.r).name) || 'the customer';
+      var who = x.what === 'onway' ? ((custOf(x.r) && custOf(x.r).name) || 'the customer') : x.what === 'signed' ? x.r.esignedBy : x.what === 'approved' ? x.r.approvedBy : (custOf(x.r) && custOf(x.r).name) || 'the customer';
       var b = el('button', 'vq-note blue'); b.type = 'button'; b.appendChild(el('span', 'dot', '1'));
-      var t = el('div', 't'); t.appendChild(el('b', '', x.what === 'declined' ? 'Customer declined' : x.what === 'signed' ? 'Customer signed' : 'Customer approved')); t.appendChild(el('span', '', (K[x.kind].title ? K[x.kind].title(x.r) : K[x.kind].label) + (who ? ' · ' + who : ''))); b.appendChild(t); b.appendChild(el('span', 'go', '\u203a'));
+      var t = el('div', 't'); t.appendChild(el('b', '', x.what === 'onway' ? 'Signed copy is on the way' : x.what === 'declined' ? 'Customer declined' : x.what === 'signed' ? 'Customer signed' : 'Customer approved')); t.appendChild(el('span', '', (K[x.kind].title ? K[x.kind].title(x.r) : K[x.kind].label) + (who ? ' · ' + who : ''))); b.appendChild(t); b.appendChild(el('span', 'go', '\u203a'));
       b.onclick = function () { setAck(x.key); b.remove(); Q.openForm(x.kind, x.r); }; v.appendChild(b);
     });
   });
@@ -157,7 +158,7 @@
     setTimeout(function () {
       try { if (localStorage.getItem(ackKey()) === null) { answered().forEach(function (x) { setAck(x.key); }); localStorage.setItem(ackKey(), JSON.stringify(acks())); } } catch (e) { /* optional */ }
       var before = answered().length; var jobs = [];
-      ['contract', 'quote', 'invoice'].forEach(function (k) { if (!K[k]) return; Q.byKind(k).filter(function (r) { return r.docShared && !r.esignedBy && !r.approvedBy; }).slice(0, 15).forEach(function (r) { jobs.push({ k: k, r: r }); }); });
+      ['contract', 'quote', 'invoice'].forEach(function (k) { if (!K[k]) return; Q.byKind(k).filter(function (r) { return r.docShared && ((!r.esignedBy && !r.approvedBy) || (r.physReq && !r.physicalReceivedOn)); }).slice(0, 15).forEach(function (r) { jobs.push({ k: k, r: r }); }); });
       // Live: when a customer answers while the app is open, update the record and show the notice at once.
       jobs.forEach(function (j) {
         var c = custOf(j.r); if (!c || !c.portalId) return; var first = true;

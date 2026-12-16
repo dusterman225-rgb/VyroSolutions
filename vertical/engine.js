@@ -580,8 +580,8 @@
   // ---------- add / edit ----------
   function checklistFor(r) {
     var kd = K(r.kind); if (!kd.checklist) return null; var tpl = C.checklists[kd.checklist.tpl];
-    var base = r[kd.checklist.base]; if (!isDate(base)) return { error: 'Set the ' + (fieldOf(r.kind, kd.checklist.base).l || 'date').toLowerCase() + ' first, then add the checklist.' };
-    return { items: tpl.map(function (x) { var b = x.from && isDate(r[x.from]) ? r[x.from] : base; return { t: x.t, due: addDays(b, x.off || 0), done: false }; }) };
+    var base = r[kd.checklist.base], assumed = false; if (!isDate(base)) { base = new Date().toISOString().slice(0, 10); assumed = true; }   // no date yet: count from today so the button always works
+    return { assumed: assumed, items: tpl.map(function (x) { var b = x.from && isDate(r[x.from]) ? r[x.from] : base; return { t: x.t, due: addDays(b, x.off || 0), done: false }; }) };
   }
   function openForm(k, rec, preset) {
     var kd = K(k), isNew = !rec, r = rec ? JSON.parse(JSON.stringify(rec)) : Object.assign({}, preset || {});
@@ -633,7 +633,7 @@
         s.appendChild(el('div', 'sec', 'Checklist')); var box = el('div'); s.appendChild(box);
         var drawCl = function () {
           box.textContent = '';
-          if (!cl || !cl.length) { var ab = el('button', 'btn ghost sm', 'Add the ' + kd.checklist.name + ' checklist'); ab.type = 'button'; ab.onclick = function () { var c = collect(); var res = checklistFor(Object.assign({ kind: k }, r, c.o)); if (res.error) { msg.textContent = res.error; return; } msg.textContent = ''; cl = res.items; drawCl(); }; box.appendChild(ab); box.appendChild(el('div', 'note', 'Dates are worked out from the ' + (fieldOf(k, kd.checklist.base).l || 'date').toLowerCase() + '. You can change any date after.')); return; }
+          if (!cl || !cl.length) { var ab = el('button', 'btn ghost sm', 'Add the ' + kd.checklist.name + ' checklist'); ab.type = 'button'; ab.onclick = function () { var c = collect(); var res = checklistFor(Object.assign({ kind: k }, r, c.o)); if (res.error) { msg.textContent = res.error; return; } msg.textContent = ''; cl = res.items; drawCl(); if (res.assumed) { var an = el('div', 'note', 'You have not set the ' + (fieldOf(k, kd.checklist.base).l || 'date').toLowerCase() + ' yet, so these dates count from today. Change any date below.'); box.insertBefore(an, box.firstChild); } }; box.appendChild(ab); box.appendChild(el('div', 'note', 'Dates are worked out from the ' + (fieldOf(k, kd.checklist.base).l || 'date').toLowerCase() + '. You can change any date after.')); return; }
           cl.forEach(function (it, idx) {
             var row = el('div', 'ck' + (it.done ? ' done' : '')), ch = el('input'); ch.type = 'checkbox'; ch.checked = !!it.done; ch.onchange = function () { it.done = ch.checked; drawCl(); };
             var m = el('div', 'm'); m.appendChild(el('b', '', it.t)); var d = el('input'); d.type = 'date'; d.value = it.due || ''; d.style.cssText = 'margin-top:4px;min-height:34px;padding:4px 8px;font-size:14px'; d.onchange = function () { it.due = d.value; }; m.appendChild(d);
