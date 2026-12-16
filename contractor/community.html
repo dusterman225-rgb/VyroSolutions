@@ -24,9 +24,9 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
 .pill{display:inline-block;border:1px solid var(--cm-line);border-radius:999px;padding:1px 8px;font-size:.7rem;color:var(--cm-mut);white-space:nowrap}.pill.ok{color:#2fbf8b;border-color:#2b5a45}
 .btn.sm{min-height:34px;padding:0 10px;font-size:.78rem}
 .sheet .row .m,.sheet .row .m b{text-align:left}.sheet .row .btn{width:auto;flex:none;margin:0;white-space:nowrap}.sheet .row a{color:#7fb4ff}
-.sec.lead-new{border-color:#64bcf7!important;background:rgba(100,188,247,.12)!important;box-shadow:0 0 0 1px rgba(100,188,247,.55),0 0 18px rgba(100,188,247,.25)}
-.sec.lead-old{background:#04070a!important;border-color:rgba(255,255,255,.06)!important;opacity:.78}
-.sec.lead-new summary{color:#9fd6fb}
+.sec.lead-new,.card.lead-new{border-color:#64bcf7!important;background:rgba(100,188,247,.12)!important;box-shadow:0 0 0 1px rgba(100,188,247,.55),0 0 18px rgba(100,188,247,.25)}
+.sec.lead-old,.card.lead-old{background:#04070a!important;border-color:rgba(255,255,255,.06)!important;opacity:.78}
+.card.lead-new h2,.sec.lead-new summary{color:#9fd6fb}
 .vqneon{outline:2px solid #00e5ff;outline-offset:2px;border-radius:10px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;z-index:60;background:#11283d;border:1px solid #2f7cf6;color:#fff;padding:10px 14px;border-radius:12px;max-width:90vw}
 </style>
@@ -42,8 +42,7 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
 
   <div class="card" id="wonCard" style="display:none"><h2>Jobs you won</h2><p>People who chose you. Message them, then make your estimate.</p><div id="won"></div></div>
 
-  <details class="sec" id="nearSec">
-    <summary>Nearby requests <small id="nearSum"></small></summary>
+  <div class="card" id="nearSec"><h2>Nearby requests <small id="nearSum"></small></h2>
     <div class="in">
       <p class="note"><a href="../community-terms.html" target="_blank">How sharing works and what to avoid posting</a></p>
       <p>Businesses in the VyqilCommunity near you post jobs here. Reply with your details, or add the job straight to your Leads.</p>
@@ -52,21 +51,18 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
       <div id="reqs"></div>
       <div class="note" id="reqMsg"></div>
     </div>
-  </details>
+  </div>
 
 
-  <details class="sec" id="needSec">
-    <summary>Need A Vyqil Member</summary>
+  <div class="card" id="needSec"><h2>Need A Vyqil Member</h2>
     <div class="in"><div id="out"></div></div>
-  </details>
+  </div>
 
-  <details class="sec" id="mineSec" open>
-    <summary>My requests and replies</summary>
+  <div class="card" id="mineSec"><h2>My requests and replies</h2>
     <div class="in"><div id="mineOut"></div></div>
-  </details>
+  </div>
 
-  <details class="sec" id="setupSec" open>
-    <summary>Your community listing <small id="setupSum"></small></summary>
+  <div class="card" id="setupSec"><h2>Your community listing <small id="setupSum"></small></h2>
     <div class="in">
       <p>Vyqil uses the place you set here, not live tracking, to show you requests within your range. Landlords near you can also find you in their "Find VyqilContractor" list. Only the town and an approximate point are saved, never your street address.</p>
       <label class="field"><span>Where do you work from? (address or ZIP) *</span><input id="place" type="text" maxlength="120" placeholder="62701 or Springfield, IL"></label>
@@ -84,9 +80,9 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
       <button class="btn" id="save" type="button">Save</button>
       <div class="note" id="msg"></div>
     </div>
-  </details>
+  </div>
 
-  <details class="sec" id="profSec"><summary>What other businesses see about you</summary><div class="in" id="profBox"></div></details>
+  <div class="card" id="profSec"><h2>What other businesses see about you</h2><div class="in" id="profBox"></div></div>
 
   <a class="back" href="app.html">Back to dashboard</a>
   <div class="note err" id="err"></div>
@@ -188,8 +184,8 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
       if (nNew && !nearTouched) $('nearSec').open = true;
       $('reqMsg').textContent = list.length ? '' : (me.lat == null ? '' : 'No open requests within ' + me.radius + ' miles right now. New ones appear here by themselves.');
       list.forEach(function (l) {
-        var isNew = !seenMap()[l.id], d = el('details', isNew ? 'sec lead-new' : 'sec lead-old'); d.style.marginTop = '8px'; var sm = el('summary', '', (isNew ? 'NEW \u00b7 ' : '') + (l.urgent ? 'Urgent: ' : '') + l.title);
-        d.addEventListener('toggle', function () { if (d.open && isNew) { isNew = false; markSeen([l.id]); d.className = 'sec lead-old'; sm.firstChild.textContent = sm.firstChild.textContent.replace(/^NEW \u00b7 /, ''); } }); var sub = el('small', '', ' ' + l.trade + ' · ' + Math.round(l._mi) + ' mi · ' + l.city); sm.appendChild(sub);
+        var isNew = !seenMap()[l.id], d = el('div', isNew ? 'card lead-new' : 'card lead-old'); d.style.marginTop = '8px'; var sm = el('h2', '', (isNew ? 'NEW \u00b7 ' : '') + (l.urgent ? 'Urgent: ' : '') + l.title);
+        d.addEventListener('click', function () { if (isNew) { isNew = false; markSeen([l.id]); d.className = 'card lead-old'; sm.firstChild.textContent = sm.firstChild.textContent.replace(/^NEW \u00b7 /, ''); } }); var sub = el('small', '', ' ' + l.trade + ' · ' + Math.round(l._mi) + ' mi · ' + l.city); sm.appendChild(sub);
         if (l.to) { var p = el('small', 'late', ' asked you'); sm.appendChild(p); } if (mine[l.id]) sm.appendChild(el('small', '', ' · you replied'));
         d.appendChild(sm); var inn = el('div', 'in');
         function info(a, b) { if (!b) return; var r = el('div', 'row'); r.appendChild(el('span', '', a)); r.appendChild(el('b', '', b)); inn.appendChild(r); }
