@@ -575,6 +575,7 @@ export default {
     if (origins(env).indexOf(origin) < 0) return out(env, origin, { error: 'Not allowed', detail: 'origin-not-allowed (ALLOWED_ORIGIN must list your site address exactly)' }, 403);
     const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''); const uid = token ? uidFromToken(token) : null;
     if (!uid) return out(env, origin, { error: 'signin' }, 401);
+    if (Number(req.headers.get('Content-Length') || 0) > 8000000) return out(env, origin, { error: 'too big' }, 413);
     let body; try { body = await req.json(); } catch (e) { return out(env, origin, { error: 'bad' }, 400); }
     const path = new URL(req.url).pathname; let res;
     try { res = path === '/scan' ? await scan(env, token, uid, body) : path === '/status' ? await status(env, token, uid, body) : path === '/report' ? await report(env, token, uid, body) : path === '/admin' ? await admin(env, token, uid, body) : path === '/sub/status' ? await subStatus(env, token, uid, body) : path === '/pp/subscribe' ? await ppSubscribe(env, token, uid, body) : path === '/pp/topup' ? await ppTopup(env, token, uid, body) : path === '/pp/confirm' ? await ppConfirm(env, token, uid, body) : path === '/pp/cancel' ? await ppCancel(env, token, uid, body) : path === '/pp/setup' ? await ppAdminSetup(env, token, uid) : path === '/checkout' ? await checkout(env, token, uid, body) : path === '/portal' ? await portal(env, token, uid, body) : path === '/chat' ? await chat(env, token, uid, body) : { status: 404, data: { error: 'not found' } }; }
