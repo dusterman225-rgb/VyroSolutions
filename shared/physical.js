@@ -12,6 +12,7 @@
     var s = document.createElement('style'); s.id = 'vqphcss';
     s.textContent = '.vqph{border:1px solid rgba(120,140,170,.35);border-radius:12px;padding:12px;margin:12px 0}.vqph label.ck{display:flex;gap:10px;align-items:flex-start;margin:6px 0;font-size:.95rem;cursor:pointer}.vqph input[type=checkbox]{width:20px;height:20px;flex:none;margin-top:1px}.vqph .sub{margin:4px 0 0 28px}.vqph .hint{font-size:.8rem;opacity:.75;margin:6px 0 0 0}'
       + '.vqnote{display:flex;gap:10px;align-items:center;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:.92rem;border:1px solid rgba(120,140,170,.4)}.vqnote.on{border-color:#2ecc71;background:rgba(46,204,113,.12)}.vqnote.off{opacity:.8}.vqnote.red{border:2px solid #ff4d4d;box-shadow:0 0 10px rgba(255,77,77,.55);opacity:1}.vqphc button.vqsub{margin-top:12px;width:100%;background:#ff4d4d;color:#fff;font-weight:700;border:0;border-radius:10px;padding:12px;font-size:1rem}.vqnote b{display:block}.vqnote small{display:block;opacity:.8}'
+      + '.vqphrow{border:2px solid #ff4d4d!important;box-shadow:0 0 10px rgba(255,77,77,.55)!important}.vqphtag{display:inline-block;background:#ff4d4d;color:#fff;font-weight:700;font-size:.72rem;border-radius:6px;padding:2px 7px;margin-top:3px}.vqphtag.ok{background:#2e7d32}.vqphtag.on{background:#c77800}'
       + '.vqphc{border:2px solid #ff4d4d;box-shadow:0 0 10px rgba(255,77,77,.55);border-radius:12px;padding:12px;margin:12px 0;font-size:.93rem;line-height:1.45}.vqphc b{display:block;margin-bottom:4px}.vqphc ul{margin:6px 0 0 18px;padding:0}';
     document.head.appendChild(s);
   }
@@ -63,12 +64,12 @@
     d = d || {}; if (!d.physicalRequired) return '';
     css();
     if (d.physicalReceivedAt || d.physicalReceivedOn) return '<div class="vqnote on"><span style="font-size:1.3rem">✅</span><span><b>Physically signed copy received</b><small>' + esc(d.physicalReceivedOn || '') + '</small></span></div>';
-    var lines = String(d.physicalMessage || '').split(/\n\s*\n|\n/).filter(function (l) { return l.trim(); }), h = '<div class="vqphc"><b>Physically signed copy required</b>' + esc(lines[0] || '');
+    var lines = String(d.physicalMessage || '').split(/\n\s*\n|\n/).filter(function (l) { return l.trim(); }), h = '<div class="vqphc"><b>PHYSICAL SIGNATURE REQUIRED</b>This document must be printed and signed by hand. Signing it online is not enough. ' + esc(lines[0] || '');
     lines.slice(1).forEach(function (l) { h += '<div style="margin-top:12px">' + esc(l) + '</div>'; });
     if (d.physicalSubmittedAt) {
       var at = ''; try { at = (d.physicalSubmittedAt.toDate ? d.physicalSubmittedAt.toDate() : new Date()).toLocaleDateString(); } catch (e) { at = ''; }
       h += '<div style="margin-top:12px"><b>Marked as submitted' + (at ? ' on ' + esc(at) : '') + '</b>This outline stays red until the business confirms they received it.</div>';
-    } else h += '<button type="button" class="vqsub" data-vqph-submit="1">Submitted</button>';
+    } else h += '<button type="button" class="vqsub" data-vqph-submit="1">Tap here when your signed copy is on the way</button>';
     return h + '</div>';
   }
   // Wires the Submitted button inside el. ref = Firestore doc ref of the document, notify(text) tells the business.
@@ -81,7 +82,7 @@
         var o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:16px';
         o.innerHTML = '<div style="background:#0b1f33;color:#fff;border:2px solid #ff4d4d;border-radius:14px;max-width:420px;width:100%;padding:18px;font:15px/1.45 system-ui,Arial,sans-serif"><h2 style="margin:0 0 8px;font-size:1.15rem">Marked as submitted</h2><p>The outline will remain red until the business clicks Received.</p><button type="button" style="width:100%;background:#ff4d4d;color:#fff;font-weight:700;border:0;border-radius:10px;padding:12px;font-size:1rem">OK</button></div>';
         document.body.appendChild(o); o.querySelector('button').onclick = function () { o.remove(); };
-        try { if (notify) notify('Customer delivered contract: ' + (d.title || 'document')); } catch (e) { /* ignore */ }
+        try { if (notify) notify('Signed copy is on the way: ' + (d.title || 'document') + '. Please mark it received when it arrives.'); } catch (e) { /* ignore */ }
         if (repaint) repaint(); else { el.innerHTML = customerHTML(d); }
       }).catch(function () { b.disabled = false; alert('Could not mark it submitted. Please try again.'); });
     };
@@ -111,6 +112,16 @@
       o.onclick = function () { o.remove(); }; document.body.appendChild(o); setTimeout(function () { if (o.parentNode) o.remove(); }, 3200);
     } catch (e) { /* the message is only a courtesy */ }
   }
+  // Marks a document row in the customer's list: red outline until the business marks the signed copy received, and a plain label saying whether a physical signature is needed.
+  function rowMark(row, d, textEl) {
+    d = d || {}; css();
+    var t = document.createElement('div'), need = !!d.physicalRequired, got = !!(d.physicalReceivedOn || d.physicalReceivedAt);
+    t.className = 'vqphtag';
+    if (need && !got) { row.classList.add('vqphrow'); t.textContent = d.physicalSubmittedAt ? 'PHYSICAL SIGNATURE: your copy is on the way' : 'PHYSICAL SIGNATURE REQUIRED'; if (d.physicalSubmittedAt) t.className += ' on'; }
+    else if (need && got) { t.className += ' ok'; t.textContent = 'Physically signed copy received'; }
+    else { t.className += ' ok'; t.textContent = 'Online signature only, no paper copy needed'; t.style.background = '#37506b'; }
+    if (textEl) textEl.appendChild(document.createElement('br')); (textEl || row).appendChild(t);
+  }
   function when(t) { try { return t ? (t.toDate ? t.toDate() : new Date(t)).toLocaleDateString() : ''; } catch (e) { return ''; } }
-  window.VQPhys = { sent: sent, when: when, popup: popup, missing: missing, ui: ui, fields: fields, message: message, notices: notices, customerHTML: customerHTML, wire: wire };
+  window.VQPhys = { rowMark: rowMark, sent: sent, when: when, popup: popup, missing: missing, ui: ui, fields: fields, message: message, notices: notices, customerHTML: customerHTML, wire: wire };
 })();

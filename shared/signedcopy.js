@@ -7,9 +7,9 @@
   function css() {
     if (document.getElementById('vqscCss')) return; var s = document.createElement('style'); s.id = 'vqscCss';
     s.textContent = '#vqsc{position:fixed;inset:0;z-index:99999;background:#e9edf2;overflow:auto;padding:12px;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom));font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111}' +
-      '#vqsc .bar{max-width:820px;margin:0 auto 10px;display:flex;gap:8px;flex-wrap:wrap}' +
-      '#vqsc .bar button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #1f6fb8;background:#1f6fb8;color:#fff;font-weight:700;font-size:15px}' +
-      '#vqsc .bar button.g{background:#fff;color:#1f6fb8}' +
+      '#vqsc .vqbar{max-width:820px;margin:0 auto 10px;display:flex;gap:8px;flex-wrap:wrap}' +
+      '#vqsc .vqbar button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #1f6fb8;background:#1f6fb8;color:#fff;font-weight:700;font-size:15px}' +
+      '#vqsc .vqbar button.g{background:#fff;color:#1f6fb8}' +
       '#vqsc .paper{max-width:820px;margin:0 auto;background:#fff;border-radius:6px;padding:26px 24px;box-shadow:0 2px 12px rgba(0,0,0,.15)}' +
       '#vqsc h1{font-size:20px;margin:0 0 4px}#vqsc h2{font-size:15px;margin:22px 0 8px;border-top:2px solid #111;padding-top:12px}' +
       '#vqsc pre{white-space:pre-wrap;word-wrap:break-word;font:14px/1.55 Georgia,"Times New Roman",serif;margin:12px 0}' +
@@ -204,7 +204,7 @@
   function show(o) {
     o = o || {}; css(); var old = document.getElementById('vqsc'); if (old) old.remove();
     var root = el('div'); root.id = 'vqsc';
-    var bar = el('div', 'bar'), db = el('button', '', 'Download PDF'), cb = el('button', 'g', 'Close'); cb.type = db.type = 'button';
+    var bar = el('div', 'vqbar'), db = el('button', '', 'Download PDF'), cb = el('button', 'g', 'Close'); cb.type = db.type = 'button';
     db.onclick = function () { downloadPdf(o, db); }; cb.onclick = function () { root.remove(); document.body.style.overflow = ''; };
     bar.appendChild(db); bar.appendChild(cb); root.appendChild(bar);
     var p = buildPaper(o);
