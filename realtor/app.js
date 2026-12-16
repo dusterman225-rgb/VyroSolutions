@@ -115,7 +115,7 @@ function comm(r) { var p = r.price || 0, c = (r.commPct == null || r.commPct ===
         s.appendChild(el('h3', '', 'Add a property'));
         function inp(label, ph, max) { var l = el('label', 'f', label), i = el('input'); i.maxLength = max; i.placeholder = ph || ''; l.appendChild(i); s.appendChild(l); return i; }
         var t = inp('Address or name', '123 Maple St', 120), pr = inp('Price', '$425,000', 30), n = inp('Note for the client', 'Open floor plan, big yard', 300), u = inp('Listing link (optional, https)', 'https://...', 300);
-        var fl = el('label', 'f', 'Photo (optional)'), fi = el('input'); fi.type = 'file'; fi.accept = 'image/*'; fl.appendChild(fi); s.appendChild(fl);
+        var fl = el('label', 'f', 'Photo (optional)'), fi = el('input'); fi.type = 'file'; fi.accept = 'image/jpeg,image/png,image/webp,image/heic,.jpg,.jpeg,.png,.webp,.heic'; fl.appendChild(fi); s.appendChild(fl);
         var pv = el('img'); pv.alt = ''; pv.style.cssText = 'display:none;width:100%;max-height:180px;object-fit:cover;border-radius:12px;margin-top:8px'; fl.appendChild(pv);
         fi.onchange = function () { if (fi.files && fi.files[0]) { try { pv.src = URL.createObjectURL(fi.files[0]); pv.style.display = 'block'; } catch (e) { /* preview is optional */ } } else pv.style.display = 'none'; };
         var add = el('button', 'btn', 'Add it'); add.type = 'button';
