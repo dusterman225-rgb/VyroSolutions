@@ -131,6 +131,25 @@ const walletsScreen =
 const VYRO_AUTH_SCREENS = ["welcome-screen", "create-account-screen", "login-screen",
     "email-verification-screen", "two-factor-screen", "two-factor-code-screen", "profile-setup-screen"];
 
+// Shows the signed-in user's own verification word on the Security screen.
+async function loadMyVerificationWord() {
+    const out = document.getElementById("my-verification-word");
+    if (!out) return;
+    out.textContent = "...";
+    try {
+        const user = firebaseAuth.currentUser;
+        if (!user) { out.textContent = "Not signed in"; return; }
+        let word = "";
+        const snap = await firebaseDB.collection("users").doc(user.uid).get();
+        if (snap.exists) word = (snap.data() || {}).verificationWord || "";
+        if (!word) {
+            const myName = (localStorage.getItem("vyro_username") || "").replace(/^@/, "");
+            if (myName) { const d = await firebaseDB.collection("usernames").doc(myName).get(); if (d.exists) word = (d.data() || {}).verificationWord || ""; }
+        }
+        out.textContent = word || "Not set yet. Tap Change below to choose one.";
+    } catch (e) { out.textContent = "Could not load. Try again."; }
+}
+
 function showScreen(screen, options) {
     if (!screen) {
         console.error("VYQIL: Screen not found.");
@@ -166,6 +185,8 @@ function showScreen(screen, options) {
 
     // Any wallet-connection panel belongs to the screen it was opened from.
     if (window.VYROWalletConnectUI) window.VYROWalletConnectUI.hide();
+
+    if (screen.id === "security-screen" || screen === securityScreen) { loadMyVerificationWord(); }
 
     if (screen.id === "home-screen" && typeof window.refreshHomeBalance === "function") {
         window.refreshHomeBalance();
