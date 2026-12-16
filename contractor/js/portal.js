@@ -205,6 +205,18 @@
   }
 
   async function exists(jobId) { return (await portals().doc(jobId).get()).exists; }
+  // A new job for a customer who already has a portal: put the job in the same portal quietly (same email, no new invitation).
+  // Returns true when the job now has a portal.
+  async function attach(ctx, jobId, job) {
+    try {
+      if (!job || job.communityLead) return false;
+      if (await exists(jobId)) return true;
+      var email = cleanEmail(job.customerEmail); if (!email) return false;
+      if (!(await hasForCustomer(ctx, job.customerId || '', email, job.customerEmail))) return false;
+      var r = await ensure(ctx, jobId, job, false, true);
+      return !!(r && r.ok);
+    } catch (e) { return false; }
+  }
 
-  window.vportal = { portalUrl: portalUrl, loginMessage: loginMessage, sendReset: sendReset, findJobs: findJobs, ensure: ensure, ensureForCustomer: ensureForCustomer, hasForCustomer: hasForCustomer, removeForCustomer: removeForCustomer, removeForJob: removeForJob, syncJob: syncJob, shareUpdate: shareUpdate, exists: exists };
+  window.vportal = { portalUrl: portalUrl, loginMessage: loginMessage, sendReset: sendReset, findJobs: findJobs, ensure: ensure, attach: attach, ensureForCustomer: ensureForCustomer, hasForCustomer: hasForCustomer, removeForCustomer: removeForCustomer, removeForJob: removeForJob, syncJob: syncJob, shareUpdate: shareUpdate, exists: exists };
 })();
