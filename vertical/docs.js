@@ -25,10 +25,10 @@
   }
   function sha(txt) { return crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(txt || ''))).then(function (d) { return Array.prototype.map.call(new Uint8Array(d), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }); }
   function custOf(r) { var id = r[CK] || r.customer || r.client; return id ? Q.get(id) : null; }
-  function physState(r) { var m = []; if (r.physEmail) m.push('email'); if (r.physMail) m.push('mail'); if (r.physHand) m.push('hand'); return { physicalRequired: !!r.physReq, physicalMethods: m }; }
+  function physState(r) { var m = []; if (r.physEmail) m.push('email'); if (r.physMail) m.push('mail'); if (r.physHand) m.push('hand'); return { physicalRequired: !!r.physReq, physicalOnly: !!r.physReq && !!r.physOnly, physicalMethods: m }; }
   function physFields(kind) {
     var d = 'Physically signed copy';
-    return [{ k: 'physReq', l: 'Must submit physically signed copy', t: 'check', drop: d }, { k: 'physEmail', l: 'Send via email', t: 'check', drop: d }, { k: 'physMail', l: 'Send via postal service', t: 'check', drop: d }, { k: 'physHand', l: 'Physically deliver to us', t: 'check', drop: d }];
+    return [{ k: 'physReq', l: 'Must submit physically signed copy', t: 'check', drop: d }, { k: 'physEmail', l: 'Send via email', t: 'check', drop: d }, { k: 'physMail', l: 'Send via postal service', t: 'check', drop: d }, { k: 'physHand', l: 'Physically deliver to us', t: 'check', drop: d }, { k: 'physOnly', l: 'Physical signature only (customer does NOT e-sign)', t: 'check', drop: d }];
   }
   function ref(c, id) { return Q.db.collection('custPortals').doc(c.portalId).collection('docs').doc(id); }
   function plain(kind, r) {
@@ -58,7 +58,7 @@
       var h = await sha(body);
       await ref(c, r.id).set(Object.assign(VQPhys.fields(physState(r), biz(), title), {
         kind: kind, title: String(title).slice(0, 160), body: body.slice(0, 39000), bodyHash: h, bizName: biz().name || '', sharedAt: Q.FV.serverTimestamp(),
-        needsSignature: kind !== 'quote', needsApproval: kind === 'quote', signBy: signBy, physicalReceivedOn: ''
+        needsSignature: kind !== 'quote' && !(r.physReq && r.physOnly), needsApproval: kind === 'quote', signBy: signBy, physicalReceivedOn: ''
       }));
       var up = { docShared: true, esignedBy: '', esignedAt: '', approvedBy: '', physicalReceivedOn: '' };
       if (kind === 'contract') { up.status = 'Shared'; up.signBy = signBy; } else if (kind === 'quote') up.status = 'Sent';

@@ -579,7 +579,7 @@
 
   // ---------- add / edit ----------
   function checklistFor(r) {
-    var kd = K(r.kind); if (!kd.checklist) return null; var tpl = C.checklists[kd.checklist.tpl];
+    var kd = K(r.kind); if (!kd.checklist) return null; var tplKey = typeof kd.checklist.tpl === 'function' ? kd.checklist.tpl(r) : kd.checklist.tpl, tpl = C.checklists[tplKey]; if (!tpl) return { error: 'No checklist is set up for this.' };
     var base = r[kd.checklist.base], assumed = false; if (!isDate(base)) { base = new Date().toISOString().slice(0, 10); assumed = true; }   // no date yet: count from today so the button always works
     return { assumed: assumed, items: tpl.map(function (x) { var b = x.from && isDate(r[x.from]) ? r[x.from] : base; return { t: x.t, due: addDays(b, x.off || 0), done: false }; }) };
   }
