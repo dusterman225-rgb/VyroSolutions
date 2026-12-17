@@ -1,0 +1,62 @@
+import { whoIs } from './auth.js';
+import { chat } from './gateway.js';
+import { configured, PRICES_VERSION } from './providers.js';
+
+const SAFE = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+function out(obj, status, extra) { return new Response(JSON.stringify(obj), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json' }, SAFE, extra || {}) }); }
+
+// The app and this API share one address, so a browser call from another website is refused unless it is listed in ALLOWED_ORIGIN.
+function originOk(req, env, url) {
+  const o = req.headers.get('Origin'); if (!o) return true;
+  return o === url.origin || String(env.ALLOWED_ORIGIN || '').split(',').map(s => s.trim()).filter(Boolean).indexOf(o) >= 0;
+}
+
+// Fair-use counters. In memory per server (best effort); if a KV namespace named USAGE is connected, the daily count is kept there too.
+const mem = { min: new Map(), day: new Map() };
+function perMinuteOk(uid, now) {
+  const a = (mem.min.get(uid) || []).filter(t => now - t < 60000);
+  if (a.length >= 12) { mem.min.set(uid, a); return false; }
+  a.push(now); mem.min.set(uid, a);
+  if (mem.min.size > 5000) mem.min.clear();
+  return true;
+}
+async function takeDaily(env, uid, now) {
+  const limit = Math.max(1, +env.DAILY_FREE_REQUESTS || 40), day = new Date(now).toISOString().slice(0, 10), key = 'd:' + uid + ':' + day;
+  let n = mem.day.get(key) || 0;
+  if (env.USAGE) { try { n = Math.max(n, +(await env.USAGE.get(key)) || 0); } catch (e) { /* use the in-memory count */ } }
+  if (n >= limit) return false;
+  n++; mem.day.set(key, n); if (mem.day.size > 20000) mem.day.clear();
+  if (env.USAGE) { try { await env.USAGE.put(key, String(n), { expirationTtl: 172800 }); } catch (e) { /* ignore */ } }
+  return true;
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
+    if (req.method === 'OPTIONS') {
+      const o = req.headers.get('Origin');
+      return new Response(null, { status: 204, headers: originOk(req, env, url) && o ? { 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Vary': 'Origin' } : {} });
+    }
+    if (!originOk(req, env, url)) return out({ error: 'origin' }, 403);
+    const cors = req.headers.get('Origin') && req.headers.get('Origin') !== url.origin ? { 'Access-Control-Allow-Origin': req.headers.get('Origin'), 'Vary': 'Origin' } : {};
+
+    if (url.pathname === '/api/health' && req.method === 'GET')
+      return out({ ok: true, service: 'vyqil-personal', projectSet: !!env.FIREBASE_PROJECT_ID && !/^REPLACE/.test(env.FIREBASE_PROJECT_ID), models: configured(env), pricesVersion: PRICES_VERSION }, 200, cors);
+
+    if (url.pathname === '/api/chat' && req.method === 'POST') {
+      const me = await whoIs(req, env);
+      if (!me) return out({ error: 'sign-in' }, 401, cors);
+      const now = Date.now();
+      if (!perMinuteOk(me.uid, now)) return out({ error: 'slow-down', message: 'Slow down a little and try again in a minute.' }, 429, cors);
+      if (Number(req.headers.get('Content-Length') || 0) > 40000) return out({ error: 'too-big' }, 413, cors);
+      let body; try { body = await req.json(); } catch (e) { return out({ error: 'bad-request' }, 400, cors); }
+      if (!body || typeof body !== 'object') return out({ error: 'bad-request' }, 400, cors);
+      const r = await chat(env, body, now, fetch, () => takeDaily(env, me.uid, now));
+      if (r.error === 'empty') return out({ error: 'bad-request' }, 400, cors);
+      const status = r.error === 'daily-limit' ? 429 : r.error ? 503 : 200;
+      return out(r, status, cors);
+    }
+    return out({ error: 'not-found' }, 404, cors);
+  }
+};
