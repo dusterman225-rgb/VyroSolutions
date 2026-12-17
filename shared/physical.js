@@ -11,7 +11,7 @@
     if (document.getElementById('vqphcss')) return;
     var s = document.createElement('style'); s.id = 'vqphcss';
     s.textContent = '.vqph{border:1px solid rgba(120,140,170,.35);border-radius:12px;padding:12px;margin:12px 0}.vqph label.ck{display:flex;gap:10px;align-items:flex-start;margin:6px 0;font-size:.95rem;cursor:pointer}.vqph input[type=checkbox]{width:20px;height:20px;flex:none;margin-top:1px}.vqph .sub{margin:4px 0 0 28px}.vqph .hint{font-size:.8rem;opacity:.75;margin:6px 0 0 0}'
-      + '.vqnote{display:flex;gap:10px;align-items:center;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:.92rem;border:1px solid rgba(120,140,170,.4)}.vqnote.on{border-color:#2ecc71;background:rgba(46,204,113,.12)}.vqnote.off{opacity:.8}.vqnote.red{border:2px solid #ff4d4d;box-shadow:0 0 10px rgba(255,77,77,.55);opacity:1}.vqphc button.vqsub{margin-top:12px;width:100%;background:#ff4d4d;color:#fff;font-weight:700;border:0;border-radius:10px;padding:12px;font-size:1rem}.vqnote b{display:block}.vqnote small{display:block;opacity:.8}'
+      + '.vqnote{display:flex;gap:10px;align-items:center;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:.92rem;border:1px solid rgba(120,140,170,.4)}.vqnote.on{border-color:#2ecc71;background:rgba(46,204,113,.12)}.vqnote.off{opacity:.8}.vqnote.red{border:2px solid #ff4d4d;box-shadow:0 0 10px rgba(255,77,77,.55);opacity:1}button.vqsub{display:flex;align-items:center;justify-content:center;margin-top:12px;width:100%;background:#ff4d4d;color:#fff;border:1px solid #ff4d4d;min-height:44px;padding:0 16px;border-radius:12px;font:700 .8rem system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;line-height:1.2;cursor:pointer;box-shadow:0 0 14px rgba(255,77,77,.35)}button.vqsub:disabled{opacity:.5}.vqnote b{display:block}.vqnote small{display:block;opacity:.8}'
       + '.vqphrow{border:2px solid #ff4d4d!important;box-shadow:0 0 10px rgba(255,77,77,.55)!important}.vqphtag{display:inline-block;background:#ff4d4d;color:#fff;font-weight:700;font-size:.72rem;border-radius:6px;padding:2px 7px;margin-top:3px}.vqphtag.ok{background:#2e7d32}.vqphtag.on{background:#c77800}'
       + '.vqphc{border:2px solid #ff4d4d;box-shadow:0 0 10px rgba(255,77,77,.55);border-radius:12px;padding:12px;margin:12px 0;font-size:.93rem;line-height:1.45}.vqphc b{display:block;margin-bottom:4px}.vqphc ul{margin:6px 0 0 18px;padding:0}';
     document.head.appendChild(s);
@@ -54,7 +54,7 @@
   function notices(el, o) {
     css(); o = o || {};
     function row(on, t, sub) { return '<div class="vqnote ' + (on ? 'on' : 'off') + '"><span style="font-size:1.3rem">' + (on ? '✅' : '○') + '</span><span><b>' + esc(t) + '</b><small>' + esc(sub) + '</small></span></div>'; }
-    el.innerHTML = row(!!o.esigned, 'Contract e-signed', o.esigned ? 'Signed electronically' + (o.esignedBy ? ' by ' + o.esignedBy : '') + (o.esignedAt ? ' on ' + o.esignedAt : '') + '.' : 'Not e-signed yet.')
+    el.innerHTML = (o.only ? '' : row(!!o.esigned, 'Contract e-signed', o.esigned ? 'Signed electronically' + (o.esignedBy ? ' by ' + o.esignedBy : '') + (o.esignedAt ? ' on ' + o.esignedAt : '') + '.' : 'Not e-signed yet.'))
       + (function () {
         if (o.physical) return row(true, 'Contract physically signed', 'Physically signed copy received' + (o.physicalAt ? ' on ' + o.physicalAt : '') + '.');
         if (o.required && o.submittedAt) return row(false, 'Customer delivered contract', 'Customer says it was delivered on ' + o.submittedAt + '. Tap Received once you have it.').replace('vqnote off', 'vqnote red');
@@ -71,7 +71,7 @@
     if (d.physicalSubmittedAt) {
       var at = ''; try { at = (d.physicalSubmittedAt.toDate ? d.physicalSubmittedAt.toDate() : new Date()).toLocaleDateString(); } catch (e) { at = ''; }
       h += '<div style="margin-top:12px"><b>Marked as submitted' + (at ? ' on ' + esc(at) : '') + '</b>This outline stays red until the business confirms they received it.</div>';
-    } else h += '<button type="button" class="vqsub" data-vqph-submit="1">Tap here when your signed copy is on the way</button>';
+    } else h += '<button type="button" class="vqsub" data-vqph-submit="1">My signed copy is on the way</button>';
     return h + '</div>';
   }
   // Wires the Submitted button inside el. ref = Firestore doc ref of the document, notify(text) tells the business.
@@ -126,7 +126,7 @@
     if (textEl) textEl.appendChild(document.createElement('br')); (textEl || row).appendChild(t);
     if (act && act.ref && need && !got && !d.physicalSubmittedAt) {
       var box = document.createElement('div'); box.style.marginTop = '8px';
-      box.innerHTML = '<button type="button" class="vqsub" data-vqph-submit="1">Tap here when your signed copy is on the way</button>';
+      box.innerHTML = '<button type="button" class="vqsub" data-vqph-submit="1">My signed copy is on the way</button>';
       box.addEventListener('click', function (e) { e.stopPropagation(); });
       (textEl || row).appendChild(box);
       wire(box, d, act.ref, act.notify, function () { box.remove(); t.textContent = 'PHYSICAL SIGNATURE: your copy is on the way'; t.className += ' on'; });
