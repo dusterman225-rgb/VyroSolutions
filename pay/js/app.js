@@ -3727,7 +3727,9 @@ async function refreshHomeBalance() {
         if (token !== homeBalanceToken) return;
         console.error("VYQIL: could not read balance:", error);
         amountEl.textContent = "—";
-        subEl.textContent = "BALANCE UNAVAILABLE";
+        subEl.textContent = "BALANCE UNAVAILABLE · TAP TO RETRY" + (error && error.message ? " (" + String(error.message).replace(/\s+/g, " ").slice(0, 60) + ")" : "");
+        subEl.style.cursor = "pointer";
+        subEl.onclick = function () { subEl.onclick = null; subEl.style.cursor = ""; subEl.textContent = "…"; refreshHomeBalance(); };
     }
 }
 
@@ -3790,10 +3792,25 @@ async function renderHomeBalances(token) {
     for (let i = 0; i < rows.length; i++) {
         if (!rows[i].wallet || !rows[i].coin) continue;
         try {
-            const text = await coinBalance(rows[i].wallet, rows[i].coin);
+            let text;
+            try { text = await coinBalance(rows[i].wallet, rows[i].coin); }
+            catch (first) { await new Promise(function (r) { setTimeout(r, 1500); }); text = await coinBalance(rows[i].wallet, rows[i].coin); }  // one quiet retry
             if (token !== homeBalanceToken) return;
             els[i].textContent = text;
-        } catch (e) { els[i].textContent = "unavailable"; }
+        } catch (e) {
+            if (token !== homeBalanceToken) return;
+            console.warn("VYQIL balance error:", e);
+            const why = String((e && e.message) || e || "").replace(/\s+/g, " ").slice(0, 70);
+            els[i].textContent = "unavailable (tap to retry)";
+            els[i].title = why;
+            els[i].style.cursor = "pointer";
+            els[i].onclick = function () { renderHomeBalances(++homeBalanceToken); };
+            const note = document.createElement("div");
+            note.className = "home-bal-why";
+            note.style.cssText = "font-size:.72rem;opacity:.7;width:100%;word-break:break-word";
+            note.textContent = "Reason: " + (why || "unknown");
+            els[i].parentNode.parentNode.insertBefore(note, els[i].parentNode.nextSibling);
+        }
     }
 }
 
