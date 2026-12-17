@@ -1,0 +1,64 @@
+rules_version = '2';
+// Vyqil Assistant: every person can only reach their own data under users/{their uid}.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function me(uid) { return request.auth != null && request.auth.uid == uid; }
+    function short(v, n) { return v is string && v.size() > 0 && v.size() <= n; }
+    function stamped() { return request.resource.data.createdAt == request.time; }
+
+    match /users/{uid}/tasks/{id} {
+      allow read: if me(uid);
+      allow create: if me(uid) && stamped() && short(request.resource.data.title, 200)
+        && request.resource.data.done is bool
+        && request.resource.data.keys().hasOnly(['title','done','dueAt','remindAt','reminded','source','createdAt']);
+      allow update: if me(uid) && request.resource.data.title == resource.data.title
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.keys().hasOnly(['title','done','dueAt','remindAt','reminded','source','createdAt','doneAt'])
+        && request.resource.data.done is bool;
+      allow delete: if me(uid);
+    }
+    match /users/{uid}/memories/{id} {
+      allow read: if me(uid);
+      allow create: if me(uid) && stamped() && short(request.resource.data.text, 300)
+        && request.resource.data.keys().hasOnly(['text','source','createdAt']);
+      allow update: if me(uid) && short(request.resource.data.text, 300)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.keys().hasOnly(['text','source','createdAt']);
+      allow delete: if me(uid);
+    }
+    // append-only: nothing here can be edited afterwards (deleting is allowed so "delete all my data" works)
+    match /users/{uid}/history/{id} {
+      allow read: if me(uid);
+      allow create: if me(uid) && stamped() && short(request.resource.data.summary, 300)
+        && request.resource.data.status in ['verified','failed','pending','rejected']
+        && request.resource.data.keys().hasOnly(['type','summary','status','via','createdAt']);
+      allow update: if false;
+      allow delete: if me(uid);
+    }
+    match /users/{uid}/chats/{id} {
+      allow read: if me(uid);
+      allow create: if me(uid) && stamped() && short(request.resource.data.text, 2000)
+        && request.resource.data.role in ['user','assistant']
+        && request.resource.data.keys().hasOnly(['role','text','via','createdAt']);
+      allow update: if false;
+      allow delete: if me(uid);
+    }
+    match /users/{uid}/usage/{id} {
+      allow read: if me(uid);
+      allow create: if me(uid) && stamped()
+        && request.resource.data.keys().hasOnly(['provider','model','inTok','outTok','costUsd','createdAt']);
+      allow update: if false;
+      allow delete: if me(uid);
+    }
+    match /users/{uid}/approvals/{id} {
+      allow read: if me(uid);
+      allow create: if me(uid) && stamped() && short(request.resource.data.text, 300)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(['text','status','via','createdAt']);
+      allow update: if me(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['approved','rejected'];
+      allow delete: if me(uid);
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
