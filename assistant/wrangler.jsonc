@@ -1,0 +1,28 @@
+{
+  // The Vyqil personal assistant: the web app (public/) and the AI gateway (src/worker.js) in one Cloudflare Worker.
+  "name": "vyqil-personal",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-09-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    // Must be the Project ID of your NEW Firebase project (Firebase console > Project settings).
+    "FIREBASE_PROJECT_ID": "REPLACE-WITH-YOUR-FIREBASE-PROJECT-ID",
+    // Extra website addresses allowed to call /api (comma separated). Leave empty to allow only the app's own address.
+    "ALLOWED_ORIGIN": "",
+    // AI requests each person can make per day (quick commands like "add task" do not count).
+    "DAILY_FREE_REQUESTS": "40",
+    // Order the AI models are tried in. A model without a key set is skipped.
+    "CASCADE": "qwen,gemini,deepseek,claude",
+    // Model names. Check each provider's current list and prices before launch.
+    "QWEN_MODEL": "qwen-flash",
+    "GEMINI_MODEL": "gemini-2.5-flash-lite",
+    "DEEPSEEK_MODEL": "deepseek-chat",
+    "CLAUDE_MODEL": "claude-haiku-5-5"
+  }
+}
