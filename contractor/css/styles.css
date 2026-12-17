@@ -43,12 +43,12 @@ body{
 
 /* Buttons */
 .btn{
-  display:block;width:100%;margin-top:16px;padding:14px;border-radius:12px;border:1px solid var(--blue);
+  display:flex;align-items:center;justify-content:center;width:100%;margin-top:16px;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--blue);
   background:linear-gradient(180deg,rgba(75,156,211,.25),rgba(75,156,211,.08));
-  color:#fff;font-weight:700;letter-spacing:.12em;text-transform:uppercase;text-align:center;text-decoration:none;
-  box-shadow:0 0 20px var(--blue-glow);
+  color:#fff;font:700 .8rem system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;text-align:center;text-decoration:none;line-height:1.2;
+  box-shadow:0 0 20px var(--blue-glow);cursor:pointer;
 }
-button.btn{font:inherit;font-weight:700;cursor:pointer}
+button.btn{font:700 .8rem system-ui,sans-serif;cursor:pointer}
 
 /* Forms */
 .field{display:block;margin-top:14px}
