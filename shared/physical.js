@@ -27,7 +27,7 @@
   function fields(st, biz, title) {
     st = st || {}; var req = !!st.physicalRequired, m = req ? (st.physicalMethods || []).slice() : [];
     if (req && !m.length) m = ['email'];
-    return { physicalRequired: req, physicalMethods: m, physicalMessage: req ? message(m, biz, title) : '' };
+    return { physicalRequired: req, physicalOnly: req && !!st.physicalOnly, physicalMethods: m, physicalMessage: req ? message(m, biz, title) : '' };
   }
   // Which contact details the chosen delivery ways need but the business profile does not have yet.
   function missing(st, biz) {
@@ -41,10 +41,12 @@
     css(); st = st || {};
     var m = st.physicalMethods || [], h = '<div class="vqph"><label class="ck"><input type="checkbox" id="vqphReq"' + (st.physicalRequired ? ' checked' : '') + '><span><b>Must submit physically signed copy</b></span></label><div class="sub" id="vqphSub" style="display:' + (st.physicalRequired ? 'block' : 'none') + '">';
     KEYS.forEach(function (k) { h += '<label class="ck"><input type="checkbox" data-m="' + k[0] + '"' + (m.indexOf(k[0]) > -1 ? ' checked' : '') + '><span>' + k[1] + '</span></label>'; });
+    h += '<label class="ck"><input type="checkbox" id="vqphOnly"' + (st.physicalOnly ? ' checked' : '') + '><span><b>Physical signature only.</b> The customer does NOT e-sign; they print, sign by hand and deliver it.</span></label>';
     h += '<p class="hint">The customer gets a message with the document telling them how to deliver it. Email shows your business email; postal service shows your business address.</p></div></div>';
     el.innerHTML = h;
-    function read() { var o = { physicalRequired: el.querySelector('#vqphReq').checked, physicalMethods: [] }; Array.prototype.forEach.call(el.querySelectorAll('[data-m]'), function (c) { if (c.checked) o.physicalMethods.push(c.getAttribute('data-m')); }); return o; }
+    function read() { var o = { physicalRequired: el.querySelector('#vqphReq').checked, physicalOnly: el.querySelector('#vqphReq').checked && el.querySelector('#vqphOnly').checked, physicalMethods: [] }; Array.prototype.forEach.call(el.querySelectorAll('[data-m]'), function (c) { if (c.checked) o.physicalMethods.push(c.getAttribute('data-m')); }); return o; }
     el.querySelector('#vqphReq').addEventListener('change', function () { el.querySelector('#vqphSub').style.display = this.checked ? 'block' : 'none'; if (this.checked && !read().physicalMethods.length) { el.querySelector('[data-m=email]').checked = true; } if (onChange) onChange(read()); });
+    el.querySelector('#vqphOnly').addEventListener('change', function () { if (onChange) onChange(read()); });
     Array.prototype.forEach.call(el.querySelectorAll('[data-m]'), function (c) { c.addEventListener('change', function () { if (onChange) onChange(read()); }); });
     return { get: read };
   }
@@ -113,14 +115,22 @@
     } catch (e) { /* the message is only a courtesy */ }
   }
   // Marks a document row in the customer's list: red outline until the business marks the signed copy received, and a plain label saying whether a physical signature is needed.
-  function rowMark(row, d, textEl) {
+  // act (optional): { ref, notify } puts the red 'on the way' button right in the row, so the customer does not have to open the document first.
+  function rowMark(row, d, textEl, act) {
     d = d || {}; css();
     var t = document.createElement('div'), need = !!d.physicalRequired, got = !!(d.physicalReceivedOn || d.physicalReceivedAt);
     t.className = 'vqphtag';
-    if (need && !got) { row.classList.add('vqphrow'); t.textContent = d.physicalSubmittedAt ? 'PHYSICAL SIGNATURE: your copy is on the way' : 'PHYSICAL SIGNATURE REQUIRED'; if (d.physicalSubmittedAt) t.className += ' on'; }
+    if (need && !got) { row.classList.add('vqphrow'); t.textContent = d.physicalSubmittedAt ? 'PHYSICAL SIGNATURE: your copy is on the way' : (d.physicalOnly || !d.needsSignature && !d.needsApproval ? 'PHYSICAL SIGNATURE ONLY: print, sign by hand, deliver' : 'PHYSICAL SIGNATURE REQUIRED'); if (d.physicalSubmittedAt) t.className += ' on'; }
     else if (need && got) { t.className += ' ok'; t.textContent = 'Physically signed copy received'; }
     else { t.className += ' ok'; t.textContent = 'Online signature only, no paper copy needed'; t.style.background = '#37506b'; }
     if (textEl) textEl.appendChild(document.createElement('br')); (textEl || row).appendChild(t);
+    if (act && act.ref && need && !got && !d.physicalSubmittedAt) {
+      var box = document.createElement('div'); box.style.marginTop = '8px';
+      box.innerHTML = '<button type="button" class="vqsub" data-vqph-submit="1">Tap here when your signed copy is on the way</button>';
+      box.addEventListener('click', function (e) { e.stopPropagation(); });
+      (textEl || row).appendChild(box);
+      wire(box, d, act.ref, act.notify, function () { box.remove(); t.textContent = 'PHYSICAL SIGNATURE: your copy is on the way'; t.className += ' on'; });
+    }
   }
   function when(t) { try { return t ? (t.toDate ? t.toDate() : new Date(t)).toLocaleDateString() : ''; } catch (e) { return ''; } }
   window.VQPhys = { rowMark: rowMark, sent: sent, when: when, popup: popup, missing: missing, ui: ui, fields: fields, message: message, notices: notices, customerHTML: customerHTML, wire: wire };
