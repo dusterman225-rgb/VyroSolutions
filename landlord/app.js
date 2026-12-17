@@ -238,7 +238,7 @@ window.VQ_APP = {
           if (regen) ta.value = fresh;
         } catch (e0) { regen = false; }
         PU.ui = VQPhys.ui(pbx, { physicalRequired: !!x.physicalRequired, physicalMethods: x.physicalMethods || [] });
-        NS = { esigned: !!x.sig, esignedBy: x.sig && x.sig.name, esignedAt: x.signedAt && x.signedAt.toDate ? x.signedAt.toDate().toLocaleDateString() : '', physical: !!x.physicalReceivedOn, physicalAt: x.physicalReceivedOn, submittedAt: VQPhys.when(x.physicalSubmittedAt), required: !!x.physicalRequired }; paintN();
+        NS = { esigned: !!x.sig, esignedBy: x.sig && x.sig.name, esignedAt: x.signedAt && x.signedAt.toDate ? x.signedAt.toDate().toLocaleDateString() : '', physical: !!x.physicalReceivedOn, physicalAt: x.physicalReceivedOn, submittedAt: VQPhys.when(x.physicalSubmittedAt), required: !!x.physicalRequired, only: !!(x.physicalOnly || (PU.ui && PU.ui.get().physicalOnly)) }; paintN();
         if (x.physicalRequired && !x.physicalReceivedOn) mk.style.display = 'inline-block';
         if (x.sig) {
           ref._signed = true; hashTxt(x.body || '').then(function (h) {
