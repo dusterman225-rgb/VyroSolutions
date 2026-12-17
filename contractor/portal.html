@@ -249,13 +249,14 @@
           var st = 'Tap to read';
           if (x.needsSignature && !x.sig) { st = 'Needs your signature' + (x.signBy ? ' by ' + new Date(x.signBy + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : '') + (x.signBy && new Date(x.signBy + 'T23:59:59') < new Date() ? ' (past due)' : '') + ': tap to read and sign'; row.classList.add('neon'); }
           else if (x.sig) st = 'Signed by you';
+          else if (x.physicalRequired && !x.physicalReceivedOn && !x.needsSignature) st = 'Print, sign by hand, then deliver it';
           if (x.needsApproval) {
             if (x.approvedAt) st = 'Approved by you';
             else if (x.response === 'declined') st = 'You declined this';
             else if (x.response === 'revise') st = 'You asked for changes. Waiting for your contractor.';
             else { st = 'Needs your review: tap to approve, revise or decline'; row.classList.add('neon'); }
           }
-          left.appendChild(h('small', '', st)); try { if (x.needsSignature || x.needsApproval || x.physicalRequired) VQPhys.rowMark(row, x, left); } catch (rm) { /* optional */ }
+          left.appendChild(h('small', '', st)); try { if (x.needsSignature || x.needsApproval || x.physicalRequired) VQPhys.rowMark(row, x, left, { ref: ref.collection('documents').doc(d.id), notify: async function (text) { var c0 = (await ref.get()).data() || {}, st0 = firebase.firestore.FieldValue.serverTimestamp(), b0 = db.batch(); b0.set(ref.collection('messages').doc(), { from: 'customer', text: String(text).slice(0, 1000), by: p.customerName || 'Customer', createdAt: st0, read: false }); b0.update(ref, { unreadCount: (c0.unreadCount || 0) + 1, lastMessageAt: st0, lastMessageText: String(text).slice(0, 80) }); await b0.commit(); if (window.vutil && vutil.pushNotify) vutil.pushNotify(id, 'cmessage'); } }); } catch (rm) { /* optional */ }
           left.addEventListener('click', function () { seenMark(id, 'd_' + d.id); location.href = 'portal-doc.html?p=' + encodeURIComponent(id) + '&d=' + encodeURIComponent(d.id); });
           row.appendChild(left);
           var open = x.needsApproval ? !(x.approvedAt || x.response === 'declined') : (x.needsSignature && !x.sig);

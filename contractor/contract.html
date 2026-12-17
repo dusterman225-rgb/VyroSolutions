@@ -114,7 +114,7 @@
       $('cWarn').textContent = n ? n + ' [bracketed] item' + (n === 1 ? ' is' : 's are') + ' still to complete or delete.' : '';
       $('cWarn').className = n ? 'note late' : 'note';
     }
-    var esg = null, physUi = VQPhys.ui($('physBox'), { physicalRequired: !!c.physicalRequired, physicalMethods: c.physicalMethods || [] });
+    var esg = null, physUi = VQPhys.ui($('physBox'), { physicalRequired: !!c.physicalRequired, physicalOnly: !!c.physicalOnly, physicalMethods: c.physicalMethods || [] });
     function paintNotices() { VQPhys.notices($('ntc'), { esigned: !!esg, esignedBy: esg && esg.by, esignedAt: esg && esg.at, physical: !!c.physicalReceivedOn, physicalAt: c.physicalReceivedOn, submittedAt: VQPhys.when(c.physicalSubmittedAt), required: !!c.physicalRequired }); }
     paintNotices();
     paint();
@@ -206,7 +206,7 @@
         if (pmiss.length && !confirm('Your ' + pmiss.join(' and ') + ' is not in your Business profile, so the customer will not see it on the physical copy notice. Add it in Menu > Business profile first.\n\nShare anyway?')) return;
         Object.assign(c, VQPhys.fields(physUi.get(), pbz, c.title));
         await vcontract.share(ctx, id, c);
-        await cref.update({ status: 'Shared', signBy: c.signBy, physicalRequired: c.physicalRequired, physicalMethods: c.physicalMethods, physicalMessage: c.physicalMessage, sharedAt: vyro.stamp(), updatedAt: vyro.stamp() });
+        await cref.update({ status: 'Shared', signBy: c.signBy, physicalRequired: c.physicalRequired, physicalOnly: !!c.physicalOnly, physicalMethods: c.physicalMethods, physicalMessage: c.physicalMessage, sharedAt: vyro.stamp(), updatedAt: vyro.stamp() });
         c.status = 'Shared'; paint();
         hmsg('Shared. The customer can open it from their portal.');
       } catch (e) { hmsg(vyro.friendly(e), 'err'); }

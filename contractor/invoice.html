@@ -326,7 +326,7 @@
       $('discount').value = i.discountCents ? (i.discountCents / 100).toFixed(2) : '';
       $('taxPct').value = i.taxPct || '';
       $('terms').value = i.terms || ''; $('internalNotes').value = i.internalNotes || '';
-      physSt = { physicalRequired: !!i.physicalRequired, physicalMethods: i.physicalMethods || [] }; physRender();
+      physSt = { physicalRequired: !!i.physicalRequired, physicalOnly: !!i.physicalOnly, physicalMethods: i.physicalMethods || [] }; physRender();
       syncCustomerUi();
     }
 
