@@ -106,8 +106,8 @@
     try { h = Array.prototype.map.call(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body))), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); } catch (e) { /* optional */ }
     await ref.set({
       kind: 'invoice', invoiceId: inv.id, title: 'Invoice ' + (inv.number || '') + (inv.title ? ' - ' + inv.title : ''), body: body, bodyHash: h, businessName: ctx.biz.name || '',
-      sharedAt: vyro.stamp(), needsApproval: false, needsSignature: true, signBy: inv.dueDate || '',
-      physicalRequired: !!inv.physicalRequired, physicalMethods: inv.physicalMethods || [], physicalMessage: inv.physicalMessage || '', physicalReceivedOn: cur.exists ? (cur.data().physicalReceivedOn || '') : '',
+      sharedAt: vyro.stamp(), needsApproval: false, needsSignature: !inv.physicalOnly, signBy: inv.dueDate || '',
+      physicalRequired: !!inv.physicalRequired, physicalOnly: !!inv.physicalOnly, physicalMethods: inv.physicalMethods || [], physicalMessage: inv.physicalMessage || '', physicalReceivedOn: cur.exists ? (cur.data().physicalReceivedOn || '') : '',
       returnMethods: Array.isArray(ctx.biz.returnMethods) ? ctx.biz.returnMethods : [], returnNote: ctx.biz.returnNote || ''
     });
   }
