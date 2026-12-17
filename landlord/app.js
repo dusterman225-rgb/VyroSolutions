@@ -225,7 +225,7 @@ window.VQ_APP = {
         var n = blanks(); if (n && !confirm(n + ' [BRACKET] item' + (n === 1 ? ' is' : 's are') + ' still unfinished. Share anyway?')) return;
         if (ref._signed && !confirm('This lease is already signed. Sharing again replaces it and removes the signature. Continue?')) return;
         sh.disabled = true; st.textContent = 'Sharing...';
-        hashTxt(ta.value).then(function (h) { return ref.set(Object.assign(VQPhys.fields(PU.ui.get(), { name: bizName(), email: prof().email, address: prof().address, phone: prof().phone }, 'Lease agreement'), { title: 'Lease agreement', body: ta.value, bodyHash: h, genKey: leaseKey(t), needsSignature: true, signBy: (function () { var d = new Date(); d.setDate(d.getDate() + 5); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })(), landlordName: bizName(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() })); })
+        hashTxt(ta.value).then(function (h) { return ref.set(Object.assign(VQPhys.fields(PU.ui.get(), { name: bizName(), email: prof().email, address: prof().address, phone: prof().phone }, 'Lease agreement'), { title: 'Lease agreement', body: ta.value, bodyHash: h, genKey: leaseKey(t), needsSignature: !PU.ui.get().physicalOnly, signBy: (function () { var d = new Date(); d.setDate(d.getDate() + 5); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })(), landlordName: bizName(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() })); })
           .then(function () { ref._signed = false; st.textContent = 'Shared. Tell the tenant to open their portal and sign.'; sh.disabled = false; }, function (e) { console.error(e); st.textContent = 'Could not share: ' + Q.friendly(e) + (e && (e.code || e.message) ? ' (' + String(e.code || e.message).slice(0, 120) + ')' : ''); sh.disabled = false; });
       };
       s.appendChild(sh); s.appendChild(mk);
@@ -452,7 +452,7 @@ window.VQ_APP = {
     var t = r.tenant ? Q.get(r.tenant) : null;
     if (!t) { Q.toast('Choose the tenant on this lease first.'); return; }
     if (!t.portalId) { withPortal(t, function () { sendLease(r); }, 'Could not set up the tenant portal.'); return; }
-    LL.portal.sendDoc(t, 'lease_' + r.id, 'Lease agreement', leaseText(r), { noEsign: !!r.noEsign, physicalRequired: !!r.physReq, physicalMethods: [r.physEmail ? 'email' : '', r.physMail ? 'mail' : '', r.physHand ? 'hand' : ''].filter(Boolean) }).then(function () {
+    LL.portal.sendDoc(t, 'lease_' + r.id, 'Lease agreement', leaseText(r), { noEsign: !!r.noEsign, physicalOnly: !!r.noEsign && !!r.physReq, physicalRequired: !!r.physReq, physicalMethods: [r.physEmail ? 'email' : '', r.physMail ? 'mail' : '', r.physHand ? 'hand' : ''].filter(Boolean) }).then(function () {
       var up = r.status === 'Signed' ? {} : { status: 'Sent', updatedAt: Q.FV.serverTimestamp() }; var done = Object.keys(up).length ? Q.recs().doc(r.id).update(up).catch(function () { /* optional */ }) : Promise.resolve();
       return done.then(function () { Q.toast('Lease sent to ' + (t.name || 'the tenant') + '\'s portal.'); LL.portal.after(t, 'your lease to sign'); });
     }, function (e) { console.error(e); Q.toast('Could not send: ' + LL.portal.why(e)); });
@@ -506,7 +506,7 @@ window.VQ_APP = {
     fields: [{ k: 'tenant', l: 'Bill to', t: 'link', to: 'tenant', req: 1 }, { k: 'number', l: 'Invoice number', t: 'text', req: 1, d: function () { return nextInvoiceNo(); } }, { k: 'description', l: 'What it is for', t: 'text', req: 1, h: 'Pet fee, late fee, repair charge, utilities' },
       { k: 'amount', l: 'Amount', t: 'money', req: 1 }, { k: 'issued', l: 'Issued', t: 'date', d: function () { return today(); } }, { k: 'due', l: 'Due', t: 'date', cal: 1, alert: { hour: 9 }, lbl: 'Invoice due', d: function () { return U().addDays(today(), 14); } },
       { k: 'status', l: 'Status', t: 'select', o: ['Draft', 'Sent', 'Paid', 'Void'], req: 1, d: 'Sent' }, { k: 'notes', l: 'Notes', t: 'area' },
-      { k: 'physReq', l: 'Must submit physically signed copy', t: 'check', drop: 'Physically signed copy' }, { k: 'physEmail', l: 'Send via email', t: 'check', drop: 'Physically signed copy' }, { k: 'physMail', l: 'Send via postal service', t: 'check', drop: 'Physically signed copy' }, { k: 'physHand', l: 'Physically deliver to landlord', t: 'check', drop: 'Physically signed copy' }],
+      { k: 'physReq', l: 'Must submit physically signed copy', t: 'check', drop: 'Physically signed copy' }, { k: 'physEmail', l: 'Send via email', t: 'check', drop: 'Physically signed copy' }, { k: 'physMail', l: 'Send via postal service', t: 'check', drop: 'Physically signed copy' }, { k: 'physHand', l: 'Physically deliver to landlord', t: 'check', drop: 'Physically signed copy' }, { k: 'physOnly', l: 'Physical signature only (tenant does NOT e-sign)', t: 'check', drop: 'Physically signed copy' }],
     title: function (r) { return (r.number || 'Invoice') + ' · ' + (nameOf(r.tenant) || ''); }, amount: function (r) { return r.amount || ''; }, sub: function (r) { return (r.description || '') + (r.due ? ' · due ' + fmt(r.due) : ''); },
     actions: [
       { l: 'Share the invoice', run: function (r) { showText('Invoice ' + (r.number || ''), invoiceText(r), r.tenant ? Q.get(r.tenant) : null, function () { window.VQ_LL.sendInvoiceById(r.id); }); } },
@@ -985,7 +985,7 @@ window.VQ_APP = {
       if (d.exists && d.data().sig && !confirm('This one is already signed by the tenant. Sending again replaces it and removes the signature. Continue?')) throw { message: 'Cancelled. Nothing was changed.' };
       var d5 = new Date(); d5.setDate(d5.getDate() + 5);
       var f = VQPhys.fields(phys || {}, { name: biz(), email: p.email || '', address: p.address || '', phone: p.phone || '' }, title);
-      return ref.set(Object.assign(f, { title: String(title).slice(0, 160), body: String(body).slice(0, 39000), needsSignature: !(phys && phys.noEsign), signBy: Q.u.ymd(d5), landlordName: biz(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() }));
+      return ref.set(Object.assign(f, { title: String(title).slice(0, 160), body: String(body).slice(0, 39000), needsSignature: !(phys && (phys.noEsign || phys.physicalOnly)), signBy: Q.u.ymd(d5), landlordName: biz(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() }));
     });
   }
   // The "Send to tenant portal" button that sits next to Share / Copy / Print. A lease (docId given) goes as a signable document; other text goes as a message.
@@ -1007,9 +1007,9 @@ window.VQ_APP = {
     var go = function () {
       // The invoice also goes into the portal as a document the tenant can open, print and e-sign.
       var dref = Q.db.collection('tenantPortals').doc(t.portalId).collection('leases').doc('inv_' + String(r.number || r.id).replace(/[^A-Za-z0-9]/g, ''));
-      var pf = VQPhys.fields({ physicalRequired: !!r.physReq, physicalMethods: [r.physEmail ? 'email' : '', r.physMail ? 'mail' : '', r.physHand ? 'hand' : ''].filter(Boolean) }, { name: bizName(), email: prof().email || (Q.S.user && Q.S.user.email) || '', address: prof().address || '', phone: prof().phone || '' }, 'Invoice ' + (r.number || ''));
+      var pf = VQPhys.fields({ physicalRequired: !!r.physReq, physicalOnly: !!r.physReq && !!r.physOnly, physicalMethods: [r.physEmail ? 'email' : '', r.physMail ? 'mail' : '', r.physHand ? 'hand' : ''].filter(Boolean) }, { name: bizName(), email: prof().email || (Q.S.user && Q.S.user.email) || '', address: prof().address || '', phone: prof().phone || '' }, 'Invoice ' + (r.number || ''));
       var body = (A.invoiceTextFn ? A.invoiceTextFn(r) : txt) + '\n\nBy signing, I confirm I received and agree to this invoice.';
-      var write = dref.get().then(function (d) { if (d.exists && d.data().sig) return null; return dref.set(Object.assign(pf, { title: 'Invoice ' + (r.number || ''), body: body.slice(0, 39000), needsSignature: true, signBy: r.due || '', landlordName: bizName(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() })); });
+      var write = dref.get().then(function (d) { if (d.exists && d.data().sig) return null; return dref.set(Object.assign(pf, { title: 'Invoice ' + (r.number || ''), body: body.slice(0, 39000), needsSignature: !pf.physicalOnly, signBy: r.due || '', landlordName: bizName(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() })); });
       var sync = LL.syncOne(t, true).catch(function () { /* the message still goes */ });
       Promise.all([sync, write]).then(function () { Q.toast('Invoice sent to the tenant portal.'); after(t, 'an invoice'); }, function (e) { console.error(e); Q.toast('Could not send: ' + why(e)); });
     };
