@@ -39,8 +39,8 @@
   firebase.initializeApp(cfg);
   var auth = firebase.auth(), db = firebase.firestore(), SV = function () { return firebase.firestore.FieldValue.serverTimestamp(); };
 
-  var S = { user: null, tab: 'home', tasks: [], memories: [], history: [], chats: [], approvals: [], usage: [], unsubs: [], busy: false, notice: '', health: null, draft: { chat: '', task: '', due: '', mem: '' }, authMsg: '', editMem: null, notified: {} };
-  var TABS = [['home', 'Home'], ['chat', 'Chat'], ['tasks', 'Tasks'], ['memory', 'Memory'], ['history', 'History'], ['settings', 'Settings']];
+  var S = { user: null, tab: 'home', tasks: [], notes: [], noteQ: '', editNote: null, memories: [], history: [], chats: [], approvals: [], usage: [], unsubs: [], busy: false, notice: '', health: null, draft: { chat: '', task: '', due: '', mem: '', nt: '', ntx: '' }, authMsg: '', editMem: null, notified: {} };
+  var TABS = [['home', 'Home'], ['chat', 'Chat'], ['tasks', 'Tasks'], ['notes', 'Notes'], ['memory', 'Memory'], ['history', 'History'], ['settings', 'Settings']];
 
   function col(n) { return db.collection('users').doc(S.user.uid).collection(n); }
 
@@ -60,6 +60,11 @@
         var tr = col('tasks').doc(g.id); await tr.update({ done: true, doneAt: SV() });
         var tb = await tr.get({ source: 'server' }); if (!tb.exists || tb.data().done !== true) throw new Error('could not confirm');
         await record(a.type, 'Completed task: ' + tb.data().title, 'verified', via);
+      } else if (a.type === 'note.create') {
+        var nref = await col('notes').add({ title: g.title || '', text: g.text, source: String(via).slice(0, 30), createdAt: SV() });
+        var nb = await nref.get({ source: 'server' });
+        if (!nb.exists || nb.data().text !== g.text) throw new Error('could not confirm');
+        await record(a.type, 'Saved a note: ' + g.text.slice(0, 80), 'verified', via);
       } else if (a.type === 'memory.propose') {
         await col('approvals').add({ text: g.text, status: 'pending', via: String(via).slice(0, 30), createdAt: SV() });
         await record(a.type, 'Waiting for your approval to remember: ' + g.text, 'pending', via);
@@ -83,14 +88,14 @@
   async function sendChat(text) {
     text = text.trim(); if (!text || S.busy) return;
     S.busy = true; S.draft.chat = ''; S.notice = ''; render();
-    var recent = S.chats.slice(0, 8).reverse().map(function (c) { return { role: c.role, text: c.text }; });
+    var relNotes = relevantNotes(text), recent = S.chats.slice(0, 8).reverse().map(function (c) { return { role: c.role, text: c.text }; });
     try { await col('chats').add({ role: 'user', text: text.slice(0, 2000), createdAt: SV() }); } catch (e) { S.busy = false; S.notice = nice(e); render(); return; }
     var out, status = 0;
     try {
       var tok = await S.user.getIdToken();
       var r = await fetch(API + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({
         text: text, tz: new Date().getTimezoneOffset(),
-        context: { memories: S.memories.slice(0, 40).map(function (m) { return { text: m.text }; }), tasks: S.tasks.slice(0, 60).map(function (t) { return { id: t.id, title: t.title, done: !!t.done, dueAt: t.dueAt || null }; }), recent: recent } }) });
+        context: { notes: relNotes, memories: S.memories.slice(0, 40).map(function (m) { return { text: m.text }; }), tasks: S.tasks.slice(0, 60).map(function (t) { return { id: t.id, title: t.title, done: !!t.done, dueAt: t.dueAt || null }; }), recent: recent } }) });
       status = r.status; out = await r.json();
     } catch (e) { out = { error: 'network', message: 'I could not reach the assistant. Check your connection and try again.' }; }
     (out.spent || []).forEach(function (u) { col('usage').add({ provider: String(u.provider).slice(0, 20), model: String(u.model || '').slice(0, 60), inTok: u.inTok | 0, outTok: u.outTok | 0, costUsd: +u.costUsd || 0, createdAt: SV() }).catch(function () { }); });
@@ -104,6 +109,55 @@
     }
     S.busy = false; render();
   }
+
+  function relevantNotes(text) {
+    var words = String(text).toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length > 3; });
+    if (!words.length) return [];
+    return S.notes.map(function (n) {
+      var hay = ((n.title || '') + ' ' + n.text).toLowerCase(), sc = 0; words.forEach(function (w) { if (hay.indexOf(w) >= 0) sc++; });
+      return { n: n, sc: sc };
+    }).filter(function (x) { return x.sc > 0; }).sort(function (a, b) { return b.sc - a.sc; }).slice(0, 5).map(function (x) { return { title: x.n.title || '', text: x.n.text.slice(0, 400) }; });
+  }
+
+  // ---------- phone alerts (reminders that arrive when the app is closed) ----------
+  var PUSH = (function () {
+    var FLAG = 'vqa_push', last = '', timer = null;
+    function flag() { try { return localStorage.getItem(FLAG) === '1'; } catch (e) { return false; } }
+    function setFlag(v) { try { if (v) localStorage.setItem(FLAG, '1'); else localStorage.removeItem(FLAG); } catch (e) { /* ignore */ } }
+    function supported() { return !!(window.Notification && 'serviceWorker' in navigator && 'PushManager' in window); }
+    function iosNeedsInstall() { var ios = /iPhone|iPad|iPod/.test(navigator.userAgent), st = window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches); return ios && !st; }
+    function reg() { return navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; }); }
+    function current() { return reg().then(function (r) { return r.pushManager.getSubscription(); }); }
+    function key(b) { var x = b.replace(/-/g, '+').replace(/_/g, '/'); while (x.length % 4) x += '='; var r = atob(x), o = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o; }
+    function api(path, body) {
+      if (!S.user) return Promise.reject(new Error('Please sign in again.'));
+      return S.user.getIdToken().then(function (tok) { return fetch(API + '/api/push' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify(body || {}) }); })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.message || ('The alerts service said no (' + (j.error || r.status) + ').')); return j; }); });
+    }
+    function build() {
+      var now = Date.now() + 20000, to = Date.now() + 14 * 86400000;
+      return S.tasks.filter(function (t) { return !t.done && t.remindAt && t.remindAt > now && t.remindAt < to; }).slice(0, 100).map(function (t) { return { id: t.id + '|' + t.remindAt, at: t.remindAt, title: 'Reminder', body: String(t.title).slice(0, 160) }; });
+    }
+    function sync(force) {
+      if (!flag() || !supported() || Notification.permission !== 'granted' || !S.user) return Promise.resolve(false);
+      return current().then(function (sub) {
+        if (!sub) { setFlag(false); return false; }
+        var items = build(), sig = JSON.stringify(items); if (!force && sig === last) return true;
+        return api('/sync', { sub: sub.toJSON(), items: items }).then(function () { last = sig; return true; });
+      }).catch(function () { return false; });
+    }
+    function enable() {
+      if (!supported()) return Promise.reject(new Error('This browser cannot receive alerts while it is closed.'));
+      if (iosNeedsInstall()) return Promise.reject(new Error('On iPhone, first add this app to your Home Screen (Share, then Add to Home Screen), open it from there, and turn alerts on again.'));
+      return Notification.requestPermission().then(function (p) { if (p !== 'granted') throw new Error('Alerts are blocked. Allow notifications for this site in your browser or phone settings, then try again.'); return reg(); })
+        .then(function (r) { return fetch(API + '/api/push/vapid').then(function (x) { return x.json(); }).then(function (v) { if (!v.key) throw new Error(v.message || 'The alerts service is not set up yet.'); return r.pushManager.getSubscription().then(function (old) { return old || r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(v.key) }); }); }); })
+        .then(function (sub) { return api('/sync', { sub: sub.toJSON(), items: build() }).then(function () { setFlag(true); last = ''; return sync(true); }); })
+        .catch(function (e) { if (/Failed to fetch|NetworkError|Load failed/i.test(e && e.message)) throw new Error('Could not reach the alerts service.'); throw e; });
+    }
+    function disable() { return current().then(function (sub) { setFlag(false); last = ''; if (!sub) return; return api('/off', { endpoint: sub.endpoint }).catch(function () { /* ignore */ }).then(function () { return sub.unsubscribe().catch(function () { /* ignore */ }); }); }); }
+    function test() { return current().then(function (sub) { if (!sub) throw new Error('Turn alerts on first.'); return api('/test', { sub: sub.toJSON() }); }); }
+    return { on: function () { return flag() && window.Notification && Notification.permission === 'granted'; }, supported: supported, iosNeedsInstall: iosNeedsInstall, enable: enable, disable: disable, test: test, soon: function () { clearTimeout(timer); timer = setTimeout(function () { sync(false); }, 3000); } };
+  })();
 
   // ---------- reminders (shown and notified while the app is open) ----------
   function dueReminders() { var n = Date.now(); return S.tasks.filter(function (t) { return !t.done && t.remindAt && t.remindAt <= n && !t.reminded; }); }
@@ -139,6 +193,7 @@
       });
       el.appendChild(c);
     }
+    el.appendChild(briefingCard());
     var end = new Date(); end.setHours(23, 59, 59, 999);
     var open = S.tasks.filter(function (t) { return !t.done; });
     var today = open.filter(function (t) { return !t.dueAt || t.dueAt <= end.getTime(); }).slice(0, 8);
@@ -149,6 +204,25 @@
     el.appendChild(h('div', { class: 'card' }, h('h2', { text: 'Ask Vyqil' }), h('p', { class: 'mute', text: 'Quick commands work instantly: "add task buy milk", "remind me in 2 hours to stretch", "remember that I like tea", "what are my tasks".' }),
       h('button', { text: 'Open chat', onclick: function () { S.tab = 'chat'; render(); } })));
     return el;
+  }
+  function briefingCard() {
+    var d0 = new Date(); d0.setHours(0, 0, 0, 0); var ds = d0.getTime(), de = ds + 86400000, we = ds + 8 * 86400000, now = Date.now();
+    var ot = S.tasks.filter(function (t) { return !t.done; });
+    var over = ot.filter(function (t) { return t.dueAt && t.dueAt < ds; }), today = ot.filter(function (t) { return t.dueAt && t.dueAt >= ds && t.dueAt < de; }), soon = ot.filter(function (t) { return t.dueAt && t.dueAt >= de && t.dueAt < we; }), nod = ot.filter(function (t) { return !t.dueAt; });
+    var c = h('div', { class: 'card' }, h('h2', { text: 'Your day' }));
+    function block(label, list, cls) {
+      if (!list.length) return;
+      c.appendChild(h('div', { class: 'mute ' + (cls || ''), style: 'margin-top:8px', text: label + ' (' + list.length + ')' }));
+      list.slice().sort(function (a, b) { return (a.dueAt || 0) - (b.dueAt || 0); }).slice(0, 5).forEach(function (t) { c.appendChild(h('div', { text: '• ' + t.title + (t.dueAt ? ' · ' + fmt(t.dueAt) : '') })); });
+    }
+    block('Overdue', over, 'err'); block('Today', today); block('Next 7 days', soon);
+    if (!over.length && !today.length && !soon.length) c.appendChild(h('p', { class: 'mute', text: ot.length ? 'Nothing is scheduled for the next week.' : 'Nothing is open. A free day.' }));
+    var extra = [];
+    if (nod.length) extra.push(nod.length + ' task' + (nod.length === 1 ? '' : 's') + ' with no date');
+    var td = S.tasks.filter(function (t) { return t.done && t.doneAt && ms(t.doneAt) >= ds; }).length; if (td) extra.push(td + ' finished today');
+    if (S.notes.length) extra.push(S.notes.length + ' note' + (S.notes.length === 1 ? '' : 's'));
+    if (extra.length) c.appendChild(h('p', { class: 'mute', style: 'margin-top:10px', text: extra.join(' · ') }));
+    return c;
   }
   function taskRow(t) {
     return h('div', { class: 'item' + (t.done ? ' done' : '') },
@@ -185,6 +259,34 @@
     open.forEach(function (t) { c.appendChild(taskRow(t)); }); el.appendChild(c);
     if (done.length) { var d = h('div', { class: 'card' }, h('h2', { text: 'Done (' + done.length + ')' })); done.slice(0, 30).forEach(function (t) { d.appendChild(taskRow(t)); }); el.appendChild(d); }
     return el;
+  }
+  function viewNotes() {
+    var el = h('div', {}, h('h1', { text: 'Notes' }));
+    var ti = h('input', { placeholder: 'Title (optional)', maxlength: 100, 'aria-label': 'Note title' }), ta = h('textarea', { placeholder: 'Write a note', maxlength: 4000, rows: 3, 'aria-label': 'Note text' });
+    ti.value = S.draft.nt; ta.value = S.draft.ntx;
+    ti.addEventListener('input', function () { S.draft.nt = ti.value; }); ta.addEventListener('input', function () { S.draft.ntx = ta.value; });
+    el.appendChild(h('div', { class: 'card stack' }, ti, ta, h('button', { text: 'Save note', onclick: async function () {
+      var tx = ta.value.trim(); if (!tx) return; var ttl = ti.value.trim().slice(0, 100); S.draft.nt = ''; S.draft.ntx = '';
+      await perform({ type: 'note.create', args: ttl ? { text: tx.slice(0, 4000), title: ttl } : { text: tx.slice(0, 4000) } }, 'you'); render();
+    } })));
+    var q = h('input', { type: 'search', placeholder: 'Search notes', 'aria-label': 'Search notes' }); q.value = S.noteQ;
+    q.addEventListener('input', function () { S.noteQ = q.value; var pos = q.selectionStart; render(); var nq = root.querySelector('input[type=search]'); if (nq) { nq.focus(); try { nq.setSelectionRange(pos, pos); } catch (e) { /* ignore */ } } });
+    el.appendChild(q);
+    var words = S.noteQ.toLowerCase().split(/\s+/).filter(Boolean);
+    var list = S.notes.filter(function (n) { var hay = ((n.title || '') + ' ' + n.text).toLowerCase(); return words.every(function (w) { return hay.indexOf(w) >= 0; }); });
+    var c = h('div', { class: 'card' }, h('h2', { text: (words.length ? 'Found ' : 'Saved ') + '(' + list.length + ')' }));
+    if (!list.length) c.appendChild(h('p', { class: 'mute', text: words.length ? 'No notes match.' : 'No notes yet. You can also say "note: ..." in chat.' }));
+    list.forEach(function (n) {
+      if (S.editNote === n.id) {
+        var et = h('input', { maxlength: 100 }), ex = h('textarea', { maxlength: 4000, rows: 4 }); et.value = n.title || ''; ex.value = n.text;
+        c.appendChild(h('div', { class: 'item' }, h('div', { class: 'grow stack' }, et, ex), h('div', { class: 'stack' },
+          h('button', { class: 'small fit', text: 'Save', onclick: function () { var v = ex.value.trim(); if (!v) return; col('notes').doc(n.id).update({ title: et.value.trim().slice(0, 100), text: v.slice(0, 4000), updatedAt: SV() }).then(function () { S.editNote = null; return record('note.edit', 'Changed a note', 'verified', 'you'); }).catch(function (e) { S.notice = nice(e); render(); }); } }),
+          h('button', { class: 'small ghost fit', text: 'Cancel', onclick: function () { S.editNote = null; render(); } }))));
+      } else c.appendChild(h('div', { class: 'item' }, h('div', { class: 'grow' }, n.title ? h('div', { class: 't', text: n.title }) : null, h('div', { style: 'white-space:pre-wrap;word-break:break-word', text: n.text }), h('div', { class: 'mute', text: fmt(ms(n.createdAt)) })),
+        h('div', { class: 'stack' }, h('button', { class: 'small ghost fit', text: 'Edit', onclick: function () { S.editNote = n.id; render(); } }),
+          h('button', { class: 'small ghost fit', text: 'Delete', onclick: function () { if (confirm('Delete this note?')) col('notes').doc(n.id).delete().then(function () { return record('note.delete', 'Deleted a note', 'verified', 'you'); }); } }))));
+    });
+    el.appendChild(c); return el;
   }
   function viewMemory() {
     var el = h('div', {}, h('h1', { text: 'Memory' }), h('p', { class: 'mute', text: 'Only what you approve is kept here. You can edit or delete anything, any time. The assistant sees these notes when it answers.' }));
@@ -232,26 +334,39 @@
       hc.appendChild(h('p', { text: S.health.models.length ? 'AI models connected: ' + S.health.models.join(', ') : 'No AI model is connected yet. Quick commands still work.' }));
     }
     el.appendChild(hc);
-    var nc = h('div', { class: 'card' }, h('h2', { text: 'Reminders' }), h('p', { class: 'mute', text: 'Reminders show on Home and can pop up as a notification while the app is open. Alerts when the app is closed need push notifications, which come in a later step.' }));
+    var pc = h('div', { class: 'card stack' }, h('h2', { text: 'Phone alerts' }), h('p', { class: 'mute', text: PUSH.on() ? 'On for this phone. Your reminders arrive even when the app is closed.' : 'Get your reminders as phone notifications, even when the app is closed. Each alert holds the reminder text you wrote and the time; the server keeps that until the alert is sent.' }));
+    if (!PUSH.supported()) pc.appendChild(h('p', { class: 'mute', text: 'This browser cannot receive alerts while it is closed. Try Chrome on Android, or on iPhone open the page in Safari and add it to your Home Screen.' }));
+    else {
+      if (PUSH.iosNeedsInstall()) pc.appendChild(h('p', { class: 'mute', text: 'iPhone: open this page in Safari, tap Share, then Add to Home Screen. Open it from your Home Screen and turn alerts on there.' }));
+      var pm = h('p', { class: 'mute', text: '' });
+      pc.appendChild(pm);
+      if (PUSH.on()) {
+        pc.appendChild(h('button', { class: 'ghost', text: 'Send a test alert', onclick: function () { pm.textContent = 'Sending...'; PUSH.test().then(function (r) { pm.textContent = r.ok ? 'Sent. It should arrive in a few seconds.' : 'The phone service answered ' + r.status + '. Try turning alerts off and on again.'; }).catch(function (e) { pm.textContent = e.message; }); } }));
+        pc.appendChild(h('button', { class: 'ghost', text: 'Turn alerts off', onclick: function () { PUSH.disable().then(render); } }));
+      } else pc.appendChild(h('button', { text: 'Turn on phone alerts', onclick: function () { pm.textContent = 'Setting up...'; PUSH.enable().then(function () { render(); }).catch(function (e) { pm.textContent = e.message || 'Could not turn alerts on.'; }); } }));
+    }
+    el.appendChild(pc);
+    var nc = h('div', { class: 'card' }, h('h2', { text: 'Reminders' }), h('p', { class: 'mute', text: 'Reminders also show on Home, and pop up as a notification while the app is open.' }));
     nc.appendChild(h('button', { class: 'ghost', text: ('Notification' in window) ? (Notification.permission === 'granted' ? 'Notifications are on' : 'Turn on notifications') : 'Notifications not supported here', disabled: !('Notification' in window) || Notification.permission === 'granted', onclick: function () { Notification.requestPermission().then(render); } }));
     el.appendChild(nc);
     el.appendChild(h('div', { class: 'card' }, h('h2', { text: 'Your data and privacy' }),
       h('p', { class: 'mute', text: 'Your notes, tasks, chat and history are stored in your own private area of Firebase. The database rules let only your account read or change them. They are encrypted in transit and at rest by Google, but they are not end-to-end encrypted, so Google can technically access stored data. When you use the AI, your message plus a small part of your memory and open tasks is sent to the AI companies the app is connected to. Nothing is sold or used for ads.' }),
-      h('div', { class: 'stack' }, h('button', { class: 'ghost', text: 'Download all my data', onclick: exportAll }), h('button', { class: 'danger', text: 'Delete all my data and account', onclick: wipe }), h('button', { class: 'ghost', text: 'Sign out', onclick: function () { auth.signOut(); } }))));
+      h('div', { class: 'stack' }, h('button', { class: 'ghost', text: 'Download all my data', onclick: exportAll }), h('button', { class: 'danger', text: 'Delete all my data and account', onclick: wipe }), h('button', { class: 'ghost', text: 'Sign out', onclick: function () { PUSH.disable().catch(function () { }).then(function () { auth.signOut(); }); } }))));
     return el;
   }
   async function loadHealth() { try { var r = await fetch(API + '/api/health'); S.health = await r.json(); } catch (e) { S.health = { error: 'Could not reach the assistant server.' }; } if (S.tab === 'settings') render(); }
   async function exportAll() {
     try {
       var out = { exportedAt: new Date().toISOString(), email: S.user.email };
-      for (var n of ['tasks', 'memories', 'history', 'chats', 'approvals', 'usage']) { var s = await col(n).get(); out[n] = s.docs.map(function (d) { var o = d.data(); Object.keys(o).forEach(function (k) { if (o[k] && o[k].toMillis) o[k] = new Date(o[k].toMillis()).toISOString(); }); o.id = d.id; return o; }); }
+      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage']) { var s = await col(n).get(); out[n] = s.docs.map(function (d) { var o = d.data(); Object.keys(o).forEach(function (k) { if (o[k] && o[k].toMillis) o[k] = new Date(o[k].toMillis()).toISOString(); }); o.id = d.id; return o; }); }
       var a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' })), download: 'vyqil-assistant-data.json' }); document.body.appendChild(a); a.click(); a.remove();
     } catch (e) { S.notice = nice(e); render(); }
   }
   async function wipe() {
     if (prompt('This permanently deletes everything and your account. Type DELETE to confirm.') !== 'DELETE') return;
     try {
-      for (var n of ['tasks', 'memories', 'history', 'chats', 'approvals', 'usage']) { var again = true; while (again) { var s = await col(n).limit(400).get(); again = !s.empty; var b = db.batch(); s.docs.forEach(function (d) { b.delete(d.ref); }); if (again) await b.commit(); } }
+      await PUSH.disable().catch(function () { });
+      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage']) { var again = true; while (again) { var s = await col(n).limit(400).get(); again = !s.empty; var b = db.batch(); s.docs.forEach(function (d) { b.delete(d.ref); }); if (again) await b.commit(); } }
       try { await S.user.delete(); } catch (e) { alert('Your data is deleted. To remove the account itself, sign out, sign in again and tap this button once more.'); }
       auth.signOut();
     } catch (e) { S.notice = nice(e); render(); }
@@ -275,7 +390,7 @@
   function render() {
     var keepScroll = window.scrollY; clear(root);
     if (!S.user) { root.appendChild(viewAuth()); return; }
-    var v = { home: viewHome, chat: viewChat, tasks: viewTasks, memory: viewMemory, history: viewHistory, settings: viewSettings }[S.tab]();
+    var v = { home: viewHome, chat: viewChat, tasks: viewTasks, notes: viewNotes, memory: viewMemory, history: viewHistory, settings: viewSettings }[S.tab]();
     root.appendChild(v);
     var due = dueReminders().length + S.approvals.length;
     root.appendChild(h('nav', { class: 'tabs', 'aria-label': 'Main' }, TABS.map(function (t) {
@@ -286,14 +401,15 @@
 
   // ---------- live data ----------
   function listen(name, q, key) {
-    return q.onSnapshot(function (s) { S[key] = s.docs.map(function (d) { var o = d.data(); o.id = d.id; if (o.createdAt === null) o.createdAt = Date.now(); return o; }); render(); }, function (e) { S.notice = nice(e); render(); });
+    return q.onSnapshot(function (s) { S[key] = s.docs.map(function (d) { var o = d.data(); o.id = d.id; if (o.createdAt === null) o.createdAt = Date.now(); return o; }); if (key === 'tasks') PUSH.soon(); render(); }, function (e) { S.notice = nice(e); render(); });
   }
   auth.onAuthStateChanged(function (u) {
-    S.unsubs.forEach(function (f) { f(); }); S.unsubs = []; S.user = u; S.tasks = S.memories = S.history = S.chats = S.approvals = S.usage = []; S.tab = 'home'; S.health = null;
+    S.unsubs.forEach(function (f) { f(); }); S.unsubs = []; S.user = u; S.tasks = S.notes = S.memories = S.history = S.chats = S.approvals = S.usage = []; S.tab = 'home'; S.health = null;
     if (u) {
       var ms0 = new Date(); ms0.setDate(1); ms0.setHours(0, 0, 0, 0);
       S.unsubs = [
         listen('tasks', col('tasks').orderBy('createdAt', 'desc').limit(200), 'tasks'),
+        listen('notes', col('notes').orderBy('createdAt', 'desc').limit(300), 'notes'),
         listen('memories', col('memories').orderBy('createdAt', 'desc').limit(200), 'memories'),
         listen('history', col('history').orderBy('createdAt', 'desc').limit(60), 'history'),
         listen('chats', col('chats').orderBy('createdAt', 'desc').limit(30), 'chats'),

@@ -17,7 +17,7 @@ button:disabled { opacity: .5; cursor: default; }
 .row { display: flex; gap: 8px; align-items: center; } .row > * { flex: 1; } .row > .fit { flex: 0 0 auto; }
 .stack > button { width: 100%; margin: 5px 0; }
 nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; background: #08172a; border-top: 1px solid var(--line); display: flex; padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
-nav.tabs button { flex: 1; background: transparent; color: var(--mute); border-radius: 0; font-size: .78rem; padding: 10px 2px; min-height: 54px; }
+nav.tabs button { flex: 1; background: transparent; color: var(--mute); border-radius: 0; font-size: .7rem; padding: 10px 1px; min-height: 54px; }
 nav.tabs button.on { color: var(--acc); box-shadow: inset 0 2px 0 var(--acc); }
 .msg { padding: 10px 12px; border-radius: 14px; margin: 8px 0; max-width: 92%; white-space: pre-wrap; word-wrap: break-word; }
 .msg.user { background: #1b4b73; margin-left: auto; } .msg.assistant { background: var(--card); border: 1px solid var(--line); }

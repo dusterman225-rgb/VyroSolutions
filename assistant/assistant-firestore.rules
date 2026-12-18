@@ -17,6 +17,17 @@ service cloud.firestore {
         && request.resource.data.done is bool;
       allow delete: if me(uid);
     }
+    match /users/{uid}/notes/{id} {
+      allow read: if me(uid);
+      allow create: if me(uid) && stamped() && short(request.resource.data.text, 4000)
+        && request.resource.data.title is string && request.resource.data.title.size() <= 100
+        && request.resource.data.keys().hasOnly(['title','text','source','createdAt']);
+      allow update: if me(uid) && short(request.resource.data.text, 4000)
+        && request.resource.data.title is string && request.resource.data.title.size() <= 100
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.keys().hasOnly(['title','text','source','createdAt','updatedAt']);
+      allow delete: if me(uid);
+    }
     match /users/{uid}/memories/{id} {
       allow read: if me(uid);
       allow create: if me(uid) && stamped() && short(request.resource.data.text, 300)
