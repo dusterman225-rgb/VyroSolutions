@@ -59,6 +59,7 @@ export default {
       const who = await whoIs(req, env);
       if (!who) return reply(env, origin, { error: 'signin', detail: 'Please sign in again.' }, 401);
       let body; try { body = await req.json(); } catch (e) { return reply(env, origin, { error: 'bad-json' }, 400); }
+      if (path === '/order/new' || path === '/ready/join' || path === '/ready/send') { const out = await orderRoute(env, who, path, body, hub); return reply(env, origin, out.body, out.status); }
       if (['/sync', '/off', '/test', '/join', '/notify', '/community'].indexOf(path) < 0) return reply(env, origin, { error: 'not-found' }, 404);
       if (path === '/join') {
         if (body.as === 'team') {
@@ -144,22 +145,6 @@ async function community(env, who, b, hub) {
     const r = await hub.fetch('https://hub/biz', { method: 'POST', headers: { 'x-uid': who.uid }, body: JSON.stringify({ dup: 'tmsg:' + String(mg.portalId), win: 600000, biz: [mg.bizId], title: 'Message from ' + String(pt.tenantName || 'a tenant').slice(0, 40), body: 'Open VyqilLandlord to read it', url: appUrl('landlord') }) });
     return { status: r.status, body: await r.json() };
   }
-  if (kind === 'cmsg' || kind === 'cmsgr') {
-    // A customer wrote to the business (cmsg), or the business wrote back (cmsgr), in the customer portal. Wording is fixed; names come from the business's own portal record.
-    const mid = String(b.requestId || ''); if (!/^[A-Za-z0-9]{8,40}$/.test(mid)) return { status: 400, body: { error: 'bad-request' } };
-    const mg = await fsDoc(env, 'custMsgs/' + mid, who.token); if (!mg || mg.from !== (kind === 'cmsg' ? 'customer' : 'business')) return { status: 403, body: { error: 'not-allowed' } };
-    const age = Date.now() - Date.parse(mg.createdAt || 0); if (!(age > -60000 && age < 20 * 60000)) return { status: 403, body: { error: 'not-allowed' } };
-    const pt = await fsDoc(env, 'custPortals/' + String(mg.portalId || ''), who.token); if (!pt || pt.bizId !== mg.bizId) return { status: 403, body: { error: 'not-allowed' } };
-    const pg = (await fsDoc(env, 'bookingPages/' + mg.bizId, who.token)) || {}, product = PRODUCTS.indexOf(pg.product) >= 0 ? pg.product : 'contractor';
-    if (kind === 'cmsg') {
-      if (mg.custUid !== who.uid) return { status: 403, body: { error: 'not-allowed' } };
-      const r = await hub.fetch('https://hub/biz', { method: 'POST', headers: { 'x-uid': who.uid }, body: JSON.stringify({ dup: 'cmsg:' + String(mg.portalId), win: 600000, biz: [mg.bizId], title: 'Message from ' + String(pt.custName || 'a customer').slice(0, 40), body: 'Open your Vyqil app to read it', url: appUrl(product) }) });
-      return { status: r.status, body: await r.json() };
-    }
-    if (!(await fsGet(env, 'businesses/' + mg.bizId + '/members/' + who.uid, who.token))) return { status: 403, body: { error: 'not-allowed' } };
-    const x = await hub.fetch('https://hub/notify', { method: 'POST', headers: { 'x-uid': who.uid }, body: JSON.stringify({ q: { to: 'customer', email: String(pt.custEmail || '').toLowerCase(), title: String(pt.bizName || 'Your business').slice(0, 60), body: 'You have a new message.', url: '/' + product + '/portal.html' }, portalId: String(mg.portalId), kind: 'cmsgr' }) });
-    return { status: x.status, body: await x.json() };
-  }
   if (kind === 'trepair') {
     // A tenant sent a repair request: alert the landlord's business. Wording is fixed and the names come from the landlord's own portal record.
     const rid = String(b.requestId || ''); if (!/^[A-Za-z0-9]{8,40}$/.test(rid)) return { status: 400, body: { error: 'bad-request' } };
@@ -223,6 +208,33 @@ async function community(env, who, b, hub) {
 }
 export { community };
 
+// ---- Restaurant, Takeout and Food Truck orders ----
+//  /order/new   a customer placed an order: alert that business's phones (fixed wording, no names or items)
+//  /ready/join  the customer chose "tell me when it's ready": remember their phone for that one order only
+//  /ready/send  the kitchen marked the order ready: alert that customer's phone once, then forget it
+// The customer needs no account, only the anonymous sign-in the order page already uses. Nothing a customer types is ever sent in an alert.
+const ORDER_APPS = ['restaurant', 'takeout', 'foodtruck'];
+async function orderRoute(env, who, path, b, hub) {
+  const bizId = String(b.bizId || ''), oid = String(b.orderId || '');
+  if (!/^[A-Za-z0-9]{8,40}$/.test(bizId) || !/^[A-Za-z0-9]{8,40}$/.test(oid)) return { status: 400, body: { error: 'bad-request' } };
+  const app = ORDER_APPS.indexOf(b.app) >= 0 ? b.app : 'restaurant';
+  const call = async function (p, body, uid) { const r = await hub.fetch('https://hub' + p, { method: 'POST', headers: { 'x-uid': uid }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  if (path === '/order/new') {
+    const rt = await call('/rate', { k: 'ord:' + who.uid, max: 10, win: 3600000 }, 'rate'); if (!rt.body.ok) return { status: 429, body: { error: 'slow-down' } };
+    return call('/biz', { dup: 'ord:' + oid, win: 30000, biz: [bizId], title: 'New order', body: 'A customer placed an order.', url: '/' + app + '/kitchen.html' }, 'ord:' + bizId);
+  }
+  if (path === '/ready/join') {
+    const sub = b.sub, kind = b.kind === 'table' ? 'table' : 'order';
+    return call('/rjoin', { sub: sub, biz: bizId, oid: oid, kind: kind, app: app }, who.uid);
+  }
+  // /ready/send: only someone on this business's team
+  const m = await fsGet(env, 'businesses/' + bizId + '/members/' + who.uid, who.token);
+  if (!m || m.role === 'kiosk') return { status: 403, body: { error: 'not-allowed', detail: 'You are not on this business team.' } };
+  const biz = await fsGet(env, 'businesses/' + bizId, who.token), nm = String((biz && biz.name) || '').slice(0, 50);
+  const table = b.kind === 'table';
+  return call('/rsend', { biz: bizId, oid: oid, title: table ? 'Your order is ready' : 'Your order is ready', body: (nm ? nm + ': ' : '') + (table ? 'A server is bringing it to your table.' : 'Please come pick it up.') }, who.uid);
+}
+
 // Alerts about a customer portal. The wording is fixed here, so nobody can send their own text through this service.
 const TO_CUSTOMER = {
   estimate: 'A new estimate is ready for you to review.',
@@ -266,6 +278,7 @@ export class Hub {
     for (const c of ['kind TEXT', 'email TEXT', 'biz TEXT']) { try { this.sql.exec('ALTER TABLE devices ADD COLUMN ' + c); } catch (e) { /* already there */ } }
     this.sql.exec('CREATE TABLE IF NOT EXISTS rem (endpoint TEXT, rid TEXT, at INTEGER, title TEXT, body TEXT, PRIMARY KEY (endpoint, rid))');
     this.sql.exec('CREATE TABLE IF NOT EXISTS sent (endpoint TEXT, rid TEXT, at INTEGER, PRIMARY KEY (endpoint, rid))');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS ready (endpoint TEXT, oid TEXT, biz TEXT, uid TEXT, sub TEXT, at INTEGER, PRIMARY KEY (endpoint, oid))');
   }
   // The gas wallet: made here, kept here. Only its public address is ever shown.
   gasKey() {
@@ -310,10 +323,18 @@ export class Hub {
     }
     if (path === '/notify') return this.notify(uid, b);
     if (path === '/biz') return this.bizPush(uid, b);
+    if (path === '/rsend') return this.readySend(b);
     const sub = b.sub;
     if (!sub || typeof sub.endpoint !== 'string' || sub.endpoint.length > 700 || !/^https:\/\//.test(sub.endpoint) || !sub.keys || typeof sub.keys.p256dh !== 'string' || typeof sub.keys.auth !== 'string' || sub.keys.p256dh.length > 200 || sub.keys.auth.length > 60)
       return this.out({ error: 'bad-subscription' }, 400);
 
+    if (path === '/rjoin') {
+      const now = Date.now(); this.sql.exec('DELETE FROM ready WHERE at < ?', now - 12 * 3600000);
+      if (this.sql.exec('SELECT COUNT(*) c FROM ready WHERE uid=?', uid).toArray()[0].c >= 8) return this.out({ error: 'slow-down', detail: 'Too many waiting orders on this phone.' }, 429);
+      if (this.sql.exec('SELECT COUNT(*) c FROM ready WHERE biz=?', String(b.biz)).toArray()[0].c >= 400) return this.out({ error: 'busy', detail: 'Ready alerts are full right now. Please watch the pickup screen.' }, 429);
+      this.sql.exec('INSERT OR REPLACE INTO ready VALUES (?, ?, ?, ?, ?, ?)', sub.endpoint, String(b.oid), String(b.biz), uid, JSON.stringify({ endpoint: sub.endpoint, keys: sub.keys }), now);
+      return this.out({ ok: true });
+    }
     if (path === '/join') {
       const n = this.sql.exec('SELECT COUNT(*) c FROM devices WHERE uid=? AND endpoint<>?', uid, sub.endpoint).toArray()[0].c;
       if (n >= MAX_DEVICES) return this.out({ error: 'too-many-devices', detail: 'This account already has ' + MAX_DEVICES + ' phones or browsers with alerts on. Turn alerts off on one first.' }, 400);
@@ -399,6 +420,21 @@ export class Hub {
       if (st >= 200 && st < 300) sent++; else if (st === 404 || st === 410) this.drop(r.endpoint);
     }
     return this.out({ ok: true, sent: sent, devices: rows.length });
+  }
+
+  // The kitchen marked one order ready. Alert the phone that asked, one time, then forget it.
+  async readySend(b) {
+    const rows = this.sql.exec('SELECT endpoint, sub FROM ready WHERE biz=? AND oid=? LIMIT 5', String(b.biz), String(b.oid)).toArray();
+    if (!rows.length) return this.out({ ok: true, sent: 0 });
+    const vapid = await this.vapid(), payload = { t: String(b.title || 'Your order is ready').slice(0, 80), b: String(b.body || '').slice(0, 160), u: '' };
+    let sent = 0;
+    for (const r of rows) {
+      let st = 0;
+      try { st = await sendPush(JSON.parse(r.sub), payload, vapid, SUBJECT, { ttl: 3600, urgency: 'high' }); } catch (e) { st = 0; }
+      if (st >= 200 && st < 300) sent++;
+      this.sql.exec('DELETE FROM ready WHERE endpoint=? AND oid=?', r.endpoint, String(b.oid));
+    }
+    return this.out({ ok: true, sent: sent });
   }
 
   drop(endpoint) {
