@@ -5,6 +5,9 @@
   "main": "src/worker.js",
   "compatibility_date": "2025-09-01",
   "workers_dev": true,
+  // Remembers phones and upcoming reminders so alerts arrive when the app is closed.
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "PushHub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PushHub"] }],
   "vars": {
     // Project ID of your NEW Firebase project (Firebase console > Project settings). Not the VyroSolutions or VyqilPay project.
     "FIREBASE_PROJECT_ID": "REPLACE-WITH-YOUR-FIREBASE-PROJECT-ID",
