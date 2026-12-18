@@ -64,6 +64,8 @@ await pg.click('nav >> text=History'); ok(await pg.locator('text=Verified').coun
 await pg.click('nav >> text=Settings'); await pg.waitForTimeout(300);
 ok(await pg.locator('text=AI models connected: qwen').count() === 1, 'settings shows status');
 ok(await pg.locator('text=1 AI calls').count() === 1, 'usage counted');
+ok(await pg.locator('h2:has-text("Phone alerts")').count() === 1, 'phone alerts card');
+ok(await pg.locator('button:has-text("Turn on phone alerts")').count() + await pg.locator('text=cannot receive alerts').count() >= 1, 'phone alerts button or support note');
 // notes
 await pg.click('nav >> text=Notes'); await pg.waitForTimeout(200);
 await pg.fill('input[placeholder^="Title"]', 'Gate'); await pg.fill('textarea[aria-label="Note text"]', 'The gate code is 4411'); await pg.click('button:has-text("Save note")'); await pg.waitForTimeout(400);

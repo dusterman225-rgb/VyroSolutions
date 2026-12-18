@@ -4,6 +4,8 @@ import { validateActions, validateAnswer, cleanContext } from '../src/schema.js'
 import { chat } from '../src/gateway.js';
 import { whoIs, resetKeyCache } from '../src/auth.js';
 import worker from '../src/worker.js';
+import { PushHub } from '../src/pushhub.js';
+import { DatabaseSync } from 'node:sqlite';
 const crypto = globalThis.crypto || webcrypto;
 let pass = 0, fail = 0;
 const t = (name, ok, extra) => { if (ok) pass++; else { fail++; console.log('FAIL', name, extra === undefined ? '' : JSON.stringify(extra)); } };
@@ -179,6 +181,73 @@ let nv = validateActions([{ type: 'note.create', args: { text: 'hello', title: '
 t('note.create validated', nv.actions.length === 1 && nv.actions[0].args.title === 'T' && nv.dropped.length === 2, nv);
 const cc2 = cleanContext({ notes: [{ title: 't', text: 'y'.repeat(900) }, { text: 5 }, null, { text: 'ok' }] });
 t('notes context limited', cc2.notes.length === 2 && cc2.notes[0].text.length === 400, cc2.notes.length);
+
+// ---- phone alerts (the reminder hub) ----
+function makeHub() {
+  const db = new DatabaseSync(':memory:'); let alarm = null;
+  const sql = { exec(q, ...p) { const st = db.prepare(q); if (/^\s*select/i.test(q)) return { toArray: () => st.all(...p).map(x => Object.assign({}, x)) }; st.run(...p); return { toArray: () => [] }; } };
+  return { hub: new PushHub({ storage: { sql, getAlarm: async () => alarm, setAlarm: async (x) => { alarm = x; } } }, {}), alarm: () => alarm, sql };
+}
+async function newDevice(n) {
+  const k = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  return { endpoint: 'https://push.test/' + n, keys: { p256dh: Buffer.from(await crypto.subtle.exportKey('raw', k.publicKey)).toString('base64url'), auth: Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url') } };
+}
+const hreq = (path, uid, body) => new Request('https://hub' + path, { method: 'POST', headers: uid ? { 'x-uid': uid } : {}, body: typeof body === 'string' ? body : JSON.stringify(body || {}) });
+{
+  const H1 = makeHub(), now0 = Date.now(), pushes = []; let pushStatus = 201;
+  globalThis.fetch = async (url, init) => { pushes.push({ url: String(url), auth: init && init.headers && init.headers.Authorization }); return { status: pushStatus }; };
+  const vj = await (await H1.hub.fetch(new Request('https://hub/vapid'))).json();
+  t('push key made', typeof vj.key === 'string' && vj.key.length > 80);
+  t('push key stays the same', (await (await H1.hub.fetch(new Request('https://hub/vapid'))).json()).key === vj.key);
+  const d1 = await newDevice('a');
+  t('no sign-in refused', (await H1.hub.fetch(hreq('/sync', null, { sub: d1 }))).status === 401);
+  t('bad subscription refused', (await H1.hub.fetch(hreq('/sync', 'u1', { sub: { endpoint: 'http://x', keys: {} } }))).status === 400);
+  let rr = await (await H1.hub.fetch(hreq('/sync', 'u1', { sub: d1, items: [
+    { id: 'due|1', at: now0 + 2000, title: 'Reminder', body: 'Call Sam' }, { id: 'far|1', at: now0 + 3600000, title: 'Reminder', body: 'Later' },
+    { id: 'x'.repeat(90), at: now0 + 2000 }, { id: 'old|1', at: now0 - 600000 }, { id: 'toofar', at: now0 + 40 * 86400000 }, { id: 'nan', at: 'soon' }] }))).json();
+  t('only good reminders queued', rr.queued === 2, rr);
+  t('wake-up planned for the first reminder', H1.alarm() != null && H1.alarm() <= now0 + 3000 && H1.alarm() >= now0, H1.alarm() - now0);
+  await H1.hub.alarm();
+  t('due reminder sent to the phone', pushes.length === 1 && pushes[0].url === d1.endpoint && /^vapid t=/.test(pushes[0].auth || ''), pushes);
+  t('later reminder still waiting', H1.sql.exec('SELECT COUNT(*) c FROM rem').toArray()[0].c === 1);
+  rr = await (await H1.hub.fetch(hreq('/sync', 'u1', { sub: d1, items: [{ id: 'due|1', at: now0 + 2000, title: 'Reminder', body: 'Call Sam' }] }))).json();
+  t('a sent reminder is not sent twice', rr.queued === 0, rr);
+  // a phone that unsubscribed is forgotten
+  const d2 = await newDevice('b'); await H1.hub.fetch(hreq('/sync', 'u2', { sub: d2, items: [{ id: 'g|1', at: Date.now() + 1500, title: 'Reminder', body: 'x' }] }));
+  pushStatus = 410; await H1.hub.alarm();
+  t('gone phone is removed', H1.sql.exec('SELECT COUNT(*) c FROM devices WHERE endpoint=?', d2.endpoint).toArray()[0].c === 0);
+  pushStatus = 201;
+  // a phone handed to someone else does not keep the old owner's reminders
+  const d3 = await newDevice('c'); await H1.hub.fetch(hreq('/sync', 'u3', { sub: d3, items: [{ id: 'p|1', at: Date.now() + 600000, title: 'Reminder', body: 'private' }] }));
+  await H1.hub.fetch(hreq('/sync', 'u4', { sub: d3, items: [] }));
+  t('shared phone: old owner reminders dropped', H1.sql.exec('SELECT COUNT(*) c FROM rem WHERE endpoint=?', d3.endpoint).toArray()[0].c === 0 && H1.sql.exec('SELECT uid FROM devices WHERE endpoint=?', d3.endpoint).toArray()[0].uid === 'u4');
+  // device limit
+  let lastS = 0; for (let i = 0; i < 6; i++) lastS = (await H1.hub.fetch(hreq('/sync', 'u5', { sub: await newDevice('m' + i), items: [] }))).status;
+  t('sixth phone refused', lastS === 400, lastS);
+  // turning off
+  const d6 = await newDevice('o'); await H1.hub.fetch(hreq('/sync', 'u6', { sub: d6, items: [{ id: 'o|1', at: Date.now() + 600000 }] }));
+  await H1.hub.fetch(hreq('/off', 'intruder', { endpoint: d6.endpoint }));
+  t('someone else cannot turn off my phone', H1.sql.exec('SELECT COUNT(*) c FROM devices WHERE endpoint=?', d6.endpoint).toArray()[0].c === 1);
+  await H1.hub.fetch(hreq('/off', 'u6', { endpoint: d6.endpoint }));
+  t('owner turns it off', H1.sql.exec('SELECT COUNT(*) c FROM devices WHERE endpoint=?', d6.endpoint).toArray()[0].c === 0 && H1.sql.exec('SELECT COUNT(*) c FROM rem WHERE endpoint=?', d6.endpoint).toArray()[0].c === 0);
+  // test alert and its rate limit
+  const d7 = await newDevice('t'), before = pushes.length;
+  const t1 = await H1.hub.fetch(hreq('/test', 'u7', { sub: d7 })), t2 = await H1.hub.fetch(hreq('/test', 'u7', { sub: d7 }));
+  t('test alert sent once, then slowed', t1.status === 200 && pushes.length === before + 1 && t2.status === 429, [t1.status, t2.status]);
+  // through the whole worker
+  const WH = { FIREBASE_PROJECT_ID: PID, HUB: { idFromName: () => 'x', get: () => ({ fetch: (u, i) => H1.hub.fetch(new Request(u, i)) }) } };
+  globalThis.fetch = async (url) => /googleapis.com\/service_accounts/.test(url) ? jwksFetch() : { status: 201 };
+  resetKeyCache();
+  const wc = (path, o, env) => worker.fetch(new Request('https://app.test' + path, o), env || WH);
+  let wr = await wc('/api/push/vapid'); t('vapid route', wr.status === 200 && (await wr.json()).key === vj.key);
+  wr = await wc('/api/push/sync', { method: 'POST', body: '{}' }); t('sync needs sign-in', wr.status === 401);
+  const dd = await newDevice('w');
+  wr = await wc('/api/push/sync', { method: 'POST', headers: await H(), body: JSON.stringify({ sub: dd, items: [{ id: 'w|1', at: Date.now() + 600000, title: 'Reminder', body: 'Hi' }] }) }); j = await wr.json();
+  t('sync route works', wr.status === 200 && j.queued === 1, j);
+  wr = await wc('/api/push/sync', { method: 'POST', headers: await H({ Origin: 'https://evil.test' }), body: '{}' }); t('sync from other website refused', wr.status === 403);
+  wr = await wc('/api/push/sync', { method: 'POST', headers: await H(), body: 'x'.repeat(61000) }); t('sync too big refused', wr.status === 413);
+  wr = await wc('/api/push/sync', { method: 'POST', headers: await H() , body: '{}' }, { FIREBASE_PROJECT_ID: PID }); t('no hub -> clear message', wr.status === 503 && (await wr.json()).error === 'push-not-set-up');
+}
 
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
