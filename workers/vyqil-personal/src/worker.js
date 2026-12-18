@@ -57,6 +57,23 @@ export default {
       const status = r.error === 'daily-limit' ? 429 : r.error ? 503 : 200;
       return out(r, status, cors);
     }
+    if (url.pathname === '/api/push/vapid' && req.method === 'GET') {
+      if (!env.HUB) return out({ error: 'push-not-set-up', message: 'Phone alerts are not set up on the server yet.' }, 503, cors);
+      const r = await env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub/vapid');
+      return out(await r.json(), 200, cors);
+    }
+    if (['/api/push/sync', '/api/push/off', '/api/push/test'].indexOf(url.pathname) >= 0 && req.method === 'POST') {
+      if (!env.HUB) return out({ error: 'push-not-set-up', message: 'Phone alerts are not set up on the server yet.' }, 503, cors);
+      const me = await whoIs(req, env);
+      if (!me) return out({ error: 'sign-in' }, 401, cors);
+      if (Number(req.headers.get('Content-Length') || 0) > 60000) return out({ error: 'too-big' }, 413, cors);
+      const text = await req.text(); if (text.length > 60000) return out({ error: 'too-big' }, 413, cors);
+      const r = await env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub' + url.pathname.replace('/api/push', ''), { method: 'POST', headers: { 'x-uid': me.uid }, body: text });
+      let j = {}; try { j = await r.json(); } catch (e) { /* empty */ }
+      return out(j, r.status, cors);
+    }
     return out({ error: 'not-found' }, 404, cors);
   }
 };
+
+export { PushHub } from './pushhub.js';
