@@ -1,8 +1,8 @@
 // 1) Paste your NEW Firebase project's web app settings (Firebase console > Project settings > Your apps > Web app > Config).
 //    These values are public by design; the database rules and the sign-in protect the data. Leave the quotes and commas in place.
 window.FIREBASE_CONFIG = {
-  apiKey: "REPLACE-ME",
-  authDomain: "www.vyqil.com,vyqil.com",
+  apiKey: "AIzaSyBKOEalCrWcZTWWboL4nioShoiIcZDy9VY",
+  authDomain: "vyqil-personal.firebaseapp.com",
   projectId: "vyqil-personal",
   appId: "REPLACE-ME"
 };
