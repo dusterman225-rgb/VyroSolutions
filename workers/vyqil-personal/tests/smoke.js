@@ -64,6 +64,20 @@ await pg.click('nav >> text=History'); ok(await pg.locator('text=Verified').coun
 await pg.click('nav >> text=Settings'); await pg.waitForTimeout(300);
 ok(await pg.locator('text=AI models connected: qwen').count() === 1, 'settings shows status');
 ok(await pg.locator('text=1 AI calls').count() === 1, 'usage counted');
+// notes
+await pg.click('nav >> text=Notes'); await pg.waitForTimeout(200);
+await pg.fill('input[placeholder^="Title"]', 'Gate'); await pg.fill('textarea[aria-label="Note text"]', 'The gate code is 4411'); await pg.click('button:has-text("Save note")'); await pg.waitForTimeout(400);
+ok(await pg.locator('text=The gate code is 4411').count() === 1, 'note saved and listed');
+ok(await pg.evaluate(() => Object.values(window.__store).some(x => x.summary && /^Saved a note/.test(x.summary) && x.status === 'verified')), 'note history verified');
+await pg.fill('input[type=search]', 'zzz'); await pg.waitForTimeout(200);
+ok(await pg.locator('text=No notes match.').count() === 1, 'search with no match');
+await pg.fill('input[type=search]', 'gate'); await pg.waitForTimeout(200);
+ok(await pg.locator('text=The gate code is 4411').count() === 1, 'search finds the note');
+ok(await pg.evaluate(() => document.activeElement && document.activeElement.type === 'search'), 'search keeps focus while typing');
+await pg.click('nav >> text=Chat'); await pg.fill('textarea', 'what is the gate code'); await pg.click('button:has-text("Send")'); await pg.waitForTimeout(500);
+ok(chatBody.context.notes.length === 1 && /4411/.test(chatBody.context.notes[0].text), 'relevant note sent as context');
+await pg.click('nav >> text=/Home/'); await pg.waitForTimeout(200);
+ok(await pg.locator('h2:has-text("Your day")').count() === 1, 'briefing card on home');
 // reminder due
 await pg.evaluate(() => { const k = Object.keys(window.__store).find(k => window.__store[k].title === 'Buy milk'); window.__store[k].remindAt = Date.now() - 1000; window.__store[k].reminded = false; });
 await pg.click('nav >> text=/Home/'); await pg.waitForTimeout(300);

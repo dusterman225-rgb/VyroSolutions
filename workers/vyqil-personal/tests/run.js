@@ -159,5 +159,26 @@ const hdr2 = await H(); const st = [];
 for (let i = 0; i < 3; i++) st.push((await call('/api/chat', { method: 'POST', headers: hdr2, body: JSON.stringify({ text: 'help me plan' + i }) }, W2)).status);
 t('daily limit', st.join() === '200,200,429', st);
 
+// ---- notes and briefing ----
+r = localIntent('note: buy a gift for Mia', NOW, TZ, {});
+t('note command', r && r.actions[0] && r.actions[0].type === 'note.create' && r.actions[0].args.text === 'buy a gift for Mia', r);
+r = localIntent('add a note that the gate code is 4411', NOW, TZ, {});
+t('add a note that', r && r.actions[0] && r.actions[0].args.text === 'the gate code is 4411', r);
+t('"notes" alone is not a command', localIntent('notes', NOW, TZ, {}) === null);
+const bctx = { tasks: [
+  { id: 'a', title: 'Late thing', done: false, dueAt: la(15, 12) },
+  { id: 'b', title: 'Today thing', done: false, dueAt: la(16, 21) },
+  { id: 'c', title: 'Soon thing', done: false, dueAt: la(19, 10) },
+  { id: 'd', title: 'No date', done: false, dueAt: null },
+  { id: 'e', title: 'Finished', done: true, dueAt: la(16, 20) }] };
+r = localIntent('briefing', NOW, TZ, bctx);
+t('briefing sections', r && /Overdue \(1\)/.test(r.reply) && /Late thing/.test(r.reply) && /Today \(1\)/.test(r.reply) && /Today thing/.test(r.reply) && /Next 7 days \(1\)/.test(r.reply) && /1 task with no date/.test(r.reply) && !/Finished/.test(r.reply), r && r.reply);
+t('briefing empty', /Nothing is open/.test(localIntent("what's my day", NOW, TZ, { tasks: [] }).reply));
+t('briefing has no actions', r.actions.length === 0);
+let nv = validateActions([{ type: 'note.create', args: { text: 'hello', title: 'T' } }, { type: 'note.create', args: { text: 'x'.repeat(1001) } }, { type: 'note.create', args: {} }], {}, NOW);
+t('note.create validated', nv.actions.length === 1 && nv.actions[0].args.title === 'T' && nv.dropped.length === 2, nv);
+const cc2 = cleanContext({ notes: [{ title: 't', text: 'y'.repeat(900) }, { text: 5 }, null, { text: 'ok' }] });
+t('notes context limited', cc2.notes.length === 2 && cc2.notes[0].text.length === 400, cc2.notes.length);
+
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
