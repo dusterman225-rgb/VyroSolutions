@@ -2,8 +2,8 @@
 //    These values are public by design; the database rules and the sign-in protect the data. Leave the quotes and commas in place.
 window.FIREBASE_CONFIG = {
   apiKey: "REPLACE-ME",
-  authDomain: "REPLACE-ME.firebaseapp.com",
-  projectId: "REPLACE-ME",
+  authDomain: "vyqil-personal.dusterman225.workers.dev",
+  projectId: "vyqil-personal",
   appId: "REPLACE-ME"
 };
 // 2) The address of your NEW Cloudflare worker (no slash at the end), e.g. "https://vyqil-personal.yourname.workers.dev"
