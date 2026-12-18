@@ -19,7 +19,7 @@
   </div>
 
   
-  <div class="note" style="margin-top:6px"><button class="btn ghost" id="sound" type="button" style="margin:0">Turn sound on</button></div>
+  <div class="note" style="margin-top:6px"><button class="btn ghost" id="sound" type="button" style="margin:0">Turn sound on</button> <button class="btn ghost" id="alertsBtn" type="button" style="margin:0">Phone alerts</button></div>
   <div class="tabs" id="cols"></div>
   <div id="tickets"></div>
   <div class="note" id="empty"></div>
@@ -32,6 +32,7 @@
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
 <script src="../shared/firebase-config.js"></script>
+<script src="../shared/restpush.js"></script>
 <script src="js/util.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/theme.js"></script>
@@ -47,6 +48,7 @@
     var col = ctx.bizRef.collection('orders'), rows = [], tab = 'New', soundOn = false, known = null, audio = null, menuIng = {};
     var STEPS = { New: 'Preparing', Preparing: 'Ready', Ready: 'Served' }, LABEL = { New: 'Start', Preparing: 'Mark ready', Ready: 'Served' };
     try { var ms = await vcache.get(ctx, 'menu'); ms.forEach(function (d) { menuIng[d.id] = d.data().ingredients || []; }); } catch (e) {}
+    $('alertsBtn').addEventListener('click', function () { VQRest.teamPanel(ctx); });
     $('sound').addEventListener('click', function () {
       soundOn = !soundOn; this.textContent = soundOn ? 'Sound on (tap to turn off)' : 'Turn sound on';
       if (soundOn) { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); beep(); } catch (e) { soundOn = false; this.textContent = 'Sound is not available here'; } }
@@ -80,7 +82,7 @@
         if (o.status === 'Open') card.appendChild(vyro.el('small', '', 'Not paid yet'));
         var viewOnly = ctx.role === 'server' && tab !== 'Ready';
         var go = vyro.el('button', 'btn', LABEL[tab]); go.type = 'button';
-        go.addEventListener('click', async function () { go.disabled = true; try { await col.doc(o.id).update(STEPS[tab] === 'Ready' ? { kitchenStatus: 'Ready', readyAtMs: Date.now(), updatedAt: vyro.stamp() } : { kitchenStatus: STEPS[tab], updatedAt: vyro.stamp() }); } catch (e) { $('err').textContent = vyro.friendly(e); go.disabled = false; } });
+        go.addEventListener('click', async function () { go.disabled = true; try { await col.doc(o.id).update(STEPS[tab] === 'Ready' ? { kitchenStatus: 'Ready', readyAtMs: Date.now(), updatedAt: vyro.stamp() } : { kitchenStatus: STEPS[tab], updatedAt: vyro.stamp() }); if (STEPS[tab] === 'Ready') VQRest.ready(ctx, o); } catch (e) { $('err').textContent = vyro.friendly(e); go.disabled = false; } });
         if (viewOnly) card.appendChild(vyro.el('small', '', 'View only. The kitchen moves this one.')); else card.appendChild(go);
         var ing = vyro.el('button', 'btn ghost', 'Ingredients'); ing.type = 'button';
         ing.addEventListener('click', function () {
