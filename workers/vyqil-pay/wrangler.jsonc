@@ -4,6 +4,9 @@
   "name": "vyqil-pay",
   "main": "worker.js",
   "workers_dev": true,
+  // Remembers phones that turned on payment alerts. Holds no money, keys or payment details.
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "PayHub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PayHub"] }],
   "compatibility_date": "2025-01-01",
   "vars": {
     // The VyqilPay Firebase project that signs people in and holds the receipts.

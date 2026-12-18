@@ -178,7 +178,7 @@ async function save(env, who, col, rec) {
   doc.enc = box;
   const w = await fsCreate(env, who.token, col + '/' + id, doc);
   if (!w.ok) return { status: w.status === 403 ? 403 : 502, body: { error: 'not-saved', detail: w.status === 403 ? 'The database rules refused it. Publish the newest vyqilpay-firestore.rules.' : 'The database did not accept it.' } };
-  return { status: 200, body: { ok: true, id } };
+  return { status: 200, body: { ok: true, id }, alert: toUid && !(col === 'payments' && rec.businessPayment === true) ? { toUid: toUid, kind: col === 'payments' ? 'payment' : 'request' } : null };
 }
 
 // Decrypt records for the person asking. The record is read AS that person, so only its sender or recipient ever gets anything back.
@@ -193,20 +193,38 @@ async function openMany(env, who, col, ids) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const origin = req.headers.get('Origin') || '';
     try {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env, origin) });
-      if (req.method === 'GET') return reply(env, origin, { ok: true, service: 'vyqil-pay', configured: !!env.PAY_MASTER_KEY });
+      if (req.method === 'GET') {
+        if (new URL(req.url).pathname === '/push/vapid') {
+          if (!env.HUB) return reply(env, origin, { error: 'push-not-set-up', detail: 'Payment alerts are not set up on the server yet.' }, 503);
+          return reply(env, origin, await (await env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub/vapid')).json());
+        }
+        return reply(env, origin, { ok: true, service: 'vyqil-pay', configured: !!env.PAY_MASTER_KEY, alerts: !!env.HUB });
+      }
       if (req.method !== 'POST') return reply(env, origin, { error: 'POST only' }, 405);
       if (origins(env).indexOf(origin) < 0) return reply(env, origin, { error: 'origin-not-allowed' }, 403);
       const path = new URL(req.url).pathname;
-      if (['/save', '/open'].indexOf(path) < 0) return reply(env, origin, { error: 'not-found' }, 404);
+      const PUSHES = ['/push/join', '/push/off', '/push/test'];
+      if (['/save', '/open'].concat(PUSHES).indexOf(path) < 0) return reply(env, origin, { error: 'not-found' }, 404);
       const len = Number(req.headers.get('Content-Length') || 0); if (len > 20000) return reply(env, origin, { error: 'too-large' }, 413);
       const who = await whoIs(req, env); if (!who) return reply(env, origin, { error: 'signin', detail: 'Please sign in again.' }, 401);
       let b; try { b = await req.json(); } catch (e) { return reply(env, origin, { error: 'bad-json' }, 400); }
+      if (PUSHES.indexOf(path) >= 0) {
+        if (!env.HUB) return reply(env, origin, { error: 'push-not-set-up', detail: 'Payment alerts are not set up on the server yet.' }, 503);
+        const hr = await env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub' + path.replace('/push', ''), { method: 'POST', headers: { 'x-uid': who.uid }, body: JSON.stringify(b || {}) });
+        let hj = {}; try { hj = await hr.json(); } catch (e) { /* empty */ }
+        return reply(env, origin, hj, hr.status);
+      }
       if (!b || !COLS[b.col]) return reply(env, origin, { error: 'bad-request' }, 400);
-      if (path === '/save') { const o = await save(env, who, b.col, b.rec); return reply(env, origin, o.body, o.status); }
+      if (path === '/save') {
+        const o = await save(env, who, b.col, b.rec);
+        // Tell the other person (fixed wording, no amounts or names). Never allowed to hold up or break the save.
+        if (o.alert && env.HUB) { try { const p = env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub/notify', { method: 'POST', headers: { 'x-uid': who.uid }, body: JSON.stringify(o.alert) }).catch(function () { }); if (ctx && ctx.waitUntil) ctx.waitUntil(p); } catch (e) { /* ignore */ } }
+        return reply(env, origin, o.body, o.status);
+      }
       const ids = Array.isArray(b.ids) ? b.ids.filter(function (x) { return typeof x === 'string'; }) : [];
       return reply(env, origin, { ok: true, records: await openMany(env, who, b.col, ids) });
     } catch (e) {
@@ -215,3 +233,4 @@ export default {
   }
 };
 export { seal, open };
+export { PayHub } from './payhub.js';
