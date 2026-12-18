@@ -29,6 +29,11 @@ export function validateActions(list, ctx, now) {
       const text = typeof g.text === 'string' ? clean(g.text) : '';
       if (!text || text.length > 300) return dropped.push('memory text missing or too long');
       out.push({ type: t, args: { text: text } });
+    } else if (t === 'note.create') {
+      const text = typeof g.text === 'string' ? clean(g.text) : '';
+      if (!text || text.length > 1000) return dropped.push('note text missing or too long');
+      const args = { text: text }; if (typeof g.title === 'string' && clean(g.title)) args.title = clean(g.title).slice(0, 100);
+      out.push({ type: t, args: args });
     } else dropped.push('unknown action ' + String(t).slice(0, 30));
   });
   return { actions: out, dropped };
@@ -50,6 +55,7 @@ export function cleanContext(c) {
   const arr = (x, n) => Array.isArray(x) ? x.slice(0, n) : [];
   return {
     memories: arr(c.memories, 40).filter(m => m && typeof m.text === 'string').map(m => ({ text: clean(m.text).slice(0, 300) })),
+    notes: arr(c.notes, 5).filter(n => n && typeof n.text === 'string').map(n => ({ title: typeof n.title === 'string' ? clean(n.title).slice(0, 100) : '', text: clean(n.text).slice(0, 400) })),
     tasks: arr(c.tasks, 60).filter(t => t && typeof t.id === 'string' && typeof t.title === 'string').map(t => ({ id: t.id.slice(0, 40), title: clean(t.title).slice(0, 200), done: !!t.done, dueAt: Number.isFinite(t.dueAt) ? t.dueAt : null })),
     recent: arr(c.recent, 8).filter(r => r && (r.role === 'user' || r.role === 'assistant') && typeof r.text === 'string').map(r => ({ role: r.role, text: clean(r.text).slice(0, 600) }))
   };

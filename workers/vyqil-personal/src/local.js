@@ -83,6 +83,14 @@ export function localIntent(text, now, tz, ctx) {
     if (!hits.length) return { reply: 'I could not find an open task matching "' + m[1] + '".', actions: [] };
     return { reply: 'More than one task matches: ' + hits.slice(0, 5).map(t => '"' + t.title + '"').join(', ') + '. Which one?', actions: [] };
   }
+  if ((m = raw.match(/^(?:please\s+)?(?:(?:add|save|take|make|write|create)\s+(?:a\s+|new\s+)?note|note)(?=[\s:-])\s*(?::|-|that)?\s*(.+)$/i))) {
+    const txt = m[1].trim().slice(0, 1000);
+    if (!txt) return { reply: 'What should the note say?', actions: [] };
+    return { reply: 'Saving a note.', actions: [{ type: 'note.create', args: { text: txt } }] };
+  }
+  if (/^(?:please\s+)?(?:(?:give me|show me|what(?:'s| is))\s+)?(?:my\s+|the\s+)?(?:daily\s+)?(?:briefing|brief|agenda|day|today)(?:\s+(?:please|today))?\??$/i.test(raw) || /^what(?:'s| is| do i have)\b.*\b(?:today|my day)\b/i.test(raw) && raw.length < 60) {
+    return { reply: briefing(ctx, now, tz), actions: [] };
+  }
   if ((m = raw.match(/^(?:please\s+)?remember(?:\s+that)?\s+(.+)$/i))) {
     const txt = m[1].trim().slice(0, 300);
     return { reply: 'I can save that to your memory once you approve it: "' + txt + '".', actions: [{ type: 'memory.propose', args: { text: txt } }] };
@@ -94,4 +102,19 @@ export function localIntent(text, now, tz, ctx) {
     return { reply: 'You have ' + ot.length + ' open task' + (ot.length === 1 ? '' : 's') + ':\n' + lines.join('\n') + (ot.length > 10 ? '\n...and ' + (ot.length - 10) + ' more.' : ''), actions: [] };
   }
   return null;
+}
+
+// A plain-language summary of the day, built by code (no AI, no cost) from the open tasks the app sent.
+export function briefing(ctx, now, tz) {
+  const p = localParts(now, tz), dayStart = now - (p.h * 60 + p.mi) * 60000 - (now % 60000), dayEnd = dayStart + 86400000, weekEnd = dayStart + 8 * 86400000;
+  const ot = openTasks(ctx), L = t => '- ' + t.title + (t.dueAt ? ' (' + fmtLocal(t.dueAt, tz) + ')' : '');
+  const over = ot.filter(t => t.dueAt && t.dueAt < dayStart), today = ot.filter(t => t.dueAt && t.dueAt >= dayStart && t.dueAt < dayEnd).sort((a, b) => a.dueAt - b.dueAt);
+  const soon = ot.filter(t => t.dueAt && t.dueAt >= dayEnd && t.dueAt < weekEnd).sort((a, b) => a.dueAt - b.dueAt), nodate = ot.filter(t => !t.dueAt);
+  if (!ot.length) return 'Nothing is open right now. Enjoy the free day, or tell me something to add.';
+  const out = ['Your day:'];
+  if (over.length) out.push('Overdue (' + over.length + '):\n' + over.slice(0, 6).map(L).join('\n'));
+  out.push(today.length ? 'Today (' + today.length + '):\n' + today.slice(0, 8).map(L).join('\n') : 'Nothing is scheduled for today.');
+  if (soon.length) out.push('Next 7 days (' + soon.length + '):\n' + soon.slice(0, 6).map(L).join('\n'));
+  if (nodate.length) out.push(nodate.length + ' task' + (nodate.length === 1 ? '' : 's') + ' with no date.');
+  return out.join('\n\n');
 }
