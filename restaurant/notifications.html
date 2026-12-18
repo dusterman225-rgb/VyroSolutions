@@ -22,6 +22,7 @@
   <div class="card" style="margin-top:0">
     <div class="note" id="sub">Loading...</div>
     <button class="btn ghost" id="clear" type="button" style="display:none">Dismiss all</button>
+    <button class="btn ghost" id="alertsBtn" type="button">Phone alerts for new orders</button>
   </div>
   <div id="list"></div>
   <a class="back" href="index.html">Back to home</a>
@@ -31,6 +32,7 @@
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
 <script src="../shared/firebase-config.js"></script>
+<script src="../shared/restpush.js"></script>
 <script src="js/util.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/theme.js"></script>
@@ -39,6 +41,7 @@
   var $ = function (id) { return document.getElementById(id); };
   function onlyRestaurant(ctx) { if (ctx.biz.product && ctx.biz.product !== 'restaurant' && !(ctx.biz.apps && ctx.biz.apps.restaurant)) { location.replace('/contractor/app.html'); return false; } vtheme.load(ctx); return true; }
   vyro.start(async function (ctx) {
+    $('alertsBtn').addEventListener('click', function () { VQRest.teamPanel(ctx); });
     if (!onlyRestaurant(ctx)) return;
     if (ctx.role === 'kiosk') { $('err').textContent = 'Not available on the kiosk login.'; return; }
     var tos = [ctx.user.uid]; if (vroles.isStaff(ctx)) tos.push('mgmt');
