@@ -240,6 +240,7 @@
     ta.addEventListener('input', function () { S.draft.chat = ta.value; });
     ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(ta.value); } });
     el.appendChild(h('div', { class: 'chatbox' }, ta, h('button', { text: S.busy ? 'Working...' : 'Send', disabled: S.busy, onclick: function () { sendChat(ta.value); } })));
+    el.appendChild(h('p', { class: 'mute', style: 'font-size:.78rem;margin-top:6px', text: 'Do not type passwords, bank logins or card numbers. Quick commands like "add task" stay on our server. Other messages are sent to an AI company to be answered. Emails, phone numbers and card-style numbers are hidden from the AI first, but names and details written in normal sentences are not.' }));
     return el;
   }
   function viewTasks() {
@@ -350,7 +351,7 @@
     nc.appendChild(h('button', { class: 'ghost', text: ('Notification' in window) ? (Notification.permission === 'granted' ? 'Notifications are on' : 'Turn on notifications') : 'Notifications not supported here', disabled: !('Notification' in window) || Notification.permission === 'granted', onclick: function () { Notification.requestPermission().then(render); } }));
     el.appendChild(nc);
     el.appendChild(h('div', { class: 'card' }, h('h2', { text: 'Your data and privacy' }),
-      h('p', { class: 'mute', text: 'Your notes, tasks, chat and history are stored in your own private area of Firebase. The database rules let only your account read or change them. They are encrypted in transit and at rest by Google, but they are not end-to-end encrypted, so Google can technically access stored data. When you use the AI, your message plus a small part of your memory and open tasks is sent to the AI companies the app is connected to. Nothing is sold or used for ads.' }),
+      h('p', { class: 'mute', text: 'Your notes, tasks, chat and history are stored in your own private area of Firebase. The database rules let only your account read or change them. They are encrypted in transit and at rest by Google, but they are not end-to-end encrypted, so Google can technically access stored data. When you use the AI, your message plus a small part of your memory, notes and open tasks is sent to the AI company that answers it. Before that, emails, phone numbers, card-style numbers and similar details are replaced with placeholders, but names and details written in normal sentences are not hidden. Quick commands such as "add task" are handled on our server and are not sent to an AI company. Nothing is sold or used for ads.' }),
       h('div', { class: 'stack' }, h('button', { class: 'ghost', text: 'Download all my data', onclick: exportAll }), h('button', { class: 'danger', text: 'Delete all my data and account', onclick: wipe }), h('button', { class: 'ghost', text: 'Sign out', onclick: function () { PUSH.disable().catch(function () { }).then(function () { auth.signOut(); }); } }))));
     return el;
   }
