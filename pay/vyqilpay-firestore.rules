@@ -32,7 +32,7 @@ service cloud.firestore {
     // Switch: while this is false, the app may still save plain receipts if the worker is not reachable (the migration period).
     // After the vyqil-pay worker is deployed and a few test payments show `enc` in the Firebase console, change it to true and Publish.
     // From then on the database REFUSES plain receipts, so nothing private can be saved unencrypted, even by someone using the database directly.
-    function enforceEnc() { return false; }
+    function enforceEnc() { return true; }
     function encBox(d) {
       return d.enc is map && d.enc.keys().hasOnly(['v', 'kid', 'salt', 'iv', 'ct'])
         && d.enc.v == 1 && d.enc.kid is string && d.enc.kid.size() <= 12
