@@ -941,7 +941,7 @@ window.VQ_APP = {
   }
   function smsTo(t, body) {
     var p = digits(t.phone); if (p.length < 7) { Q.toast('Add ' + first(t) + '\'s phone number first.'); return; }
-    location.href = 'sms:' + p + '?&body=' + enc(body);
+    location.href = 'sms:' + p + (/iPhone|iPad|iPod/.test(navigator.userAgent) ? '&body=' : '?body=') + enc(body);
   }
   function textLink(t) { smsTo(t, 'Hi ' + first(t) + ', here is your tenant portal link: ' + url(t) + ' - ' + biz()); }
   function linkModal(t) {
