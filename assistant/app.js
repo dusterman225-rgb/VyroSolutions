@@ -101,7 +101,7 @@
     } catch (e) { out = { error: 'network', message: 'I could not reach the assistant. Check your connection and try again.' }; }
     (out.spent || []).forEach(function (u) { col('usage').add({ provider: String(u.provider).slice(0, 20), model: String(u.model || '').slice(0, 60), inTok: u.inTok | 0, outTok: u.outTok | 0, costUsd: +u.costUsd || 0, createdAt: SV() }).catch(function () { }); });
     if (out.error || !out.reply) {
-      var why = status === 401 ? 'Your sign-in expired. Sign out and back in.' : (out.message || 'Something went wrong. Try again.');
+      var why = status === 401 ? 'The server refused your sign-in' + (out.why ? ' (' + out.why + ')' : '') + '. Sign out and back in; if it keeps happening, send this message to support.' : (out.message || 'Something went wrong. Try again.');
       try { await col('chats').add({ role: 'assistant', text: why, via: 'error', createdAt: SV() }); } catch (e) { /* ignore */ }
     } else {
       var via = out.via && out.via.local ? 'quick command' : (out.via && out.via.provider) || 'ai';
