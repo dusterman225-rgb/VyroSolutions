@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var cfg = window.FIREBASE_CONFIG || {}, API = String(window.ASSISTANT_API || '').replace(/\/+$/, ''), root = document.getElementById('app');
+  var cfg = window.FIREBASE_CONFIG || {}, API = String(window.ASSISTANT_API || '').trim().replace(/\/+$/, '').replace(/^(?!https?:\/\/)(?=.)/, 'https://'), root = document.getElementById('app');
 
   // ---------- tiny helpers (everything shown on screen is built with textContent, never raw HTML) ----------
   function h(tag, a) {
@@ -230,17 +230,64 @@
       h('div', { class: 'grow' }, h('div', { class: 't', text: t.title }), (t.dueAt ? h('div', { class: 'mute', text: (t.remindAt ? 'Reminder ' : 'Due ') + fmt(t.dueAt) }) : null)),
       h('button', { class: 'small ghost fit', text: 'Delete', onclick: function () { if (confirm('Delete this task?')) col('tasks').doc(t.id).delete().then(function () { return record('task.delete', 'Deleted task: ' + t.title, 'verified', 'you'); }); } }));
   }
+
+  // ---------- look and feel helpers ----------
+  var ICONS = {
+    home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+    chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+    tasks: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/>',
+    notes: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+    memory: '<path d="M12 3a6 6 0 0 0-6 6c0 2 1 3 2 4v3h8v-3c1-1 2-2 2-4a6 6 0 0 0-6-6zM9 20h6"/>',
+    history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+    send: '<path d="M5 12l14-7-5 15-3-6z"/>'
+  };
+  function icon(n) { var d = document.createElement('span'); d.className = 'ico'; d.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>'; return d; }
+  function inline(parent, txt) {
+    String(txt).split(/(\*\*[^*]+\*\*|`[^`]+`)/g).forEach(function (p) {
+      if (!p) return;
+      if (/^\*\*[^*]+\*\*$/.test(p)) parent.appendChild(h('strong', { text: p.slice(2, -2) }));
+      else if (/^`[^`]+`$/.test(p)) parent.appendChild(h('code', { text: p.slice(1, -1) }));
+      else parent.appendChild(document.createTextNode(p));
+    });
+  }
+  function md(text) {
+    var box = h('div', { class: 'md' }), list = null, para = [];
+    function flushP() { if (para.length) { var p = h('p'); inline(p, para.join(' ')); box.appendChild(p); para = []; } }
+    function endList() { list = null; }
+    String(text).replace(/\r/g, '').split('\n').forEach(function (raw) {
+      var line = raw.replace(/\s+$/, ''), m;
+      if (!line.trim()) { flushP(); endList(); return; }
+      if ((m = /^\s*#{1,4}\s+(.*)$/.exec(line))) { flushP(); endList(); var hh = h('h4'); inline(hh, m[1].replace(/\*\*/g, '')); box.appendChild(hh); return; }
+      if ((m = /^\s*(?:[-*\u2022])\s+(.*)$/.exec(line))) { flushP(); if (!list || list.tagName !== 'UL') { list = h('ul'); box.appendChild(list); } var li = h('li'); inline(li, m[1]); list.appendChild(li); return; }
+      if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(line))) { flushP(); if (!list || list.tagName !== 'OL') { list = h('ol'); box.appendChild(list); } var lo = h('li'); inline(lo, m[1]); list.appendChild(lo); return; }
+      if (/^\s*[-_*]{3,}\s*$/.test(line)) { flushP(); endList(); box.appendChild(h('hr')); return; }
+      endList(); para.push(line.trim());
+    });
+    flushP(); return box;
+  }
   function viewChat() {
-    var el = h('div', {}, h('h1', { text: 'Chat' }));
+    var el = h('div', { class: 'chatview' }, h('h1', { text: 'Chat' }));
     var list = S.chats.slice().reverse();
-    if (!list.length) el.appendChild(h('p', { class: 'mute', text: 'Say hello, or try a quick command like "add task buy milk".' }));
-    list.forEach(function (m) { el.appendChild(h('div', { class: 'msg ' + m.role }, m.text, (m.role === 'assistant' && m.via && m.via !== 'error') ? h('div', { class: 'mute', style: 'font-size:.75rem;margin-top:4px', text: 'via ' + m.via }) : null)); });
-    if (S.busy) el.appendChild(h('div', { class: 'msg assistant mute', text: 'Thinking...' }));
-    var ta = h('textarea', { placeholder: 'Message Vyqil', maxlength: 2000, 'aria-label': 'Message' }); ta.value = S.draft.chat;
-    ta.addEventListener('input', function () { S.draft.chat = ta.value; });
+    if (!list.length) {
+      el.appendChild(h('div', { class: 'empty' }, h('div', { class: 'big', text: 'How can I help?' }), h('p', { class: 'mute', text: 'Plan a trip, draft a message, or run a quick command like "add task buy milk".' })));
+      var sug = h('div', { class: 'sugs' });
+      ['Plan a 5-day trip to Fiji for 3 people', 'Add task call the dentist tomorrow', 'Help me write a polite follow-up email'].forEach(function (q) { sug.appendChild(h('button', { class: 'sug', text: q, onclick: function () { sendChat(q); } })); });
+      el.appendChild(sug);
+    }
+    list.forEach(function (m) {
+      if (m.role === 'assistant') el.appendChild(h('div', { class: 'msg assistant' + (m.via === 'error' ? ' bad' : '') }, md(m.text), (m.via && m.via !== 'error') ? h('div', { class: 'via', text: m.via === 'quick command' ? 'Quick command' : 'Vyqil Assistant' }) : null));
+      else el.appendChild(h('div', { class: 'msg user', text: m.text }));
+    });
+    if (S.busy) el.appendChild(h('div', { class: 'msg assistant' }, h('div', { class: 'typing' }, h('i'), h('i'), h('i'))));
+    var ta = h('textarea', { placeholder: 'Message Vyqil', maxlength: 2000, rows: 1, 'aria-label': 'Message' }); ta.value = S.draft.chat;
+    function grow() { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; }
+    ta.addEventListener('input', function () { S.draft.chat = ta.value; grow(); });
     ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(ta.value); } });
-    el.appendChild(h('div', { class: 'chatbox' }, ta, h('button', { text: S.busy ? 'Working...' : 'Send', disabled: S.busy, onclick: function () { sendChat(ta.value); } })));
-    el.appendChild(h('p', { class: 'mute', style: 'font-size:.78rem;margin-top:6px', text: 'Do not type passwords, bank logins or card numbers. Quick commands like "add task" stay on our server. Other messages are sent to an AI company to be answered. Emails, phone numbers and card-style numbers are hidden from the AI first, but names and details written in normal sentences are not.' }));
+    var sb = h('button', { class: 'sendbtn', 'aria-label': 'Send', disabled: S.busy, onclick: function () { sendChat(ta.value); } }); sb.appendChild(icon('send'));
+    el.appendChild(h('div', { class: 'composer' }, h('div', { class: 'composer-in' }, ta, sb)));
+    setTimeout(grow, 0);
+    el.appendChild(h('p', { class: 'mute fine', text: 'Do not type passwords, bank logins or card numbers. Quick commands like "add task" stay on our server. Other messages are sent to an AI company to be answered. Emails, phone numbers and card-style numbers are hidden from the AI first, but names and details written in normal sentences are not.' }));
     return el;
   }
   function viewTasks() {
@@ -378,7 +425,7 @@
     var em = h('input', { type: 'email', placeholder: 'Email', autocomplete: 'email', 'aria-label': 'Email' }), pw = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password', 'aria-label': 'Password' });
     var msg = h('p', { class: 'err', text: S.authMsg });
     function go(fn) { msg.className = 'err'; msg.textContent = ''; return fn().catch(function (e) { msg.textContent = nice(e); }); }
-    return h('div', {}, h('img', { class: 'logo', src: 'icon.svg', alt: '' }), h('h1', { class: 'center', text: 'Vyqil Assistant' }), h('p', { class: 'center mute', text: 'Your tasks, reminders and memory in one place.' }),
+    return h('div', { class: 'auth' }, h('img', { class: 'logo', src: 'icon.svg', alt: '' }), h('h1', { class: 'center', text: 'Vyqil Assistant' }), h('p', { class: 'center mute', text: 'Your tasks, reminders and memory in one place.' }),
       h('div', { class: 'card stack' },
         h('button', { text: 'Continue with Google', onclick: function () { go(function () { return auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); }); } }),
         h('div', { class: 'mute center', text: 'or use email' }), em, pw, msg,
@@ -395,7 +442,7 @@
     root.appendChild(v);
     var due = dueReminders().length + S.approvals.length;
     root.appendChild(h('nav', { class: 'tabs', 'aria-label': 'Main' }, TABS.map(function (t) {
-      return h('button', { class: S.tab === t[0] ? 'on' : '', text: t[1] + (t[0] === 'home' && due ? ' (' + due + ')' : ''), onclick: function () { S.tab = t[0]; S.notice = ''; render(); window.scrollTo(0, 0); } });
+      return h('button', { class: S.tab === t[0] ? 'on' : '', 'aria-label': t[1], onclick: function () { S.tab = t[0]; S.notice = ''; render(); window.scrollTo(0, 0); } }, icon(t[0]), h('span', { class: 'lbl', text: t[1] }), (t[0] === 'home' && due) ? h('span', { class: 'dot', text: String(due) }) : null);
     })));
     if (S.tab === 'chat') window.scrollTo(0, document.body.scrollHeight); else window.scrollTo(0, keepScroll);
   }

@@ -7,4 +7,4 @@ window.FIREBASE_CONFIG = {
   appId: "1:530015936249:web:c593a3cc3221cd8c30cc28"
 };
 // 2) The address of your NEW Cloudflare worker (no slash at the end), e.g. "https://vyqil-personal.yourname.workers.dev"
-window.ASSISTANT_API = "vyqil-personal.dusterman225.workers.dev";
+window.ASSISTANT_API = "https://vyqil-personal.dusterman225.workers.dev";
