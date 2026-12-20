@@ -27,6 +27,7 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
 .sec.lead-new,.card.lead-new{border-color:#64bcf7!important;background:rgba(100,188,247,.12)!important;box-shadow:0 0 0 1px rgba(100,188,247,.55),0 0 18px rgba(100,188,247,.25)}
 .sec.lead-old,.card.lead-old{background:#04070a!important;border-color:rgba(255,255,255,.06)!important;opacity:.78}
 .card.lead-new h2,.sec.lead-new summary{color:#9fd6fb}
+.card>summary,details.sec>summary{cursor:pointer;list-style:none;display:block}.card>summary::-webkit-details-marker,details.sec>summary::-webkit-details-marker{display:none}.card>summary h2{margin:0;font-size:1rem}.card>summary h2::after{content:' \25BE';float:right;color:#9fb0c4}.card[open]>summary h2::after{content:' \25B4'}.card>.in{display:grid;gap:8px;margin-top:10px}
 .vqneon{outline:2px solid #00e5ff;outline-offset:2px;border-radius:10px;box-shadow:0 0 12px rgba(0,229,255,.75),inset 0 0 6px rgba(0,229,255,.25)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:90px;z-index:60;background:#11283d;border:1px solid #2f7cf6;color:#fff;padding:10px 14px;border-radius:12px;max-width:90vw}
 </style>
@@ -184,10 +185,10 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
       if (nNew && !nearTouched) $('nearSec').open = true;
       $('reqMsg').textContent = list.length ? '' : (me.lat == null ? '' : 'No open requests within ' + me.radius + ' miles right now. New ones appear here by themselves.');
       list.forEach(function (l) {
-        var isNew = !seenMap()[l.id], d = el('div', isNew ? 'card lead-new' : 'card lead-old'); d.style.marginTop = '8px'; var sm = el('h2', '', (isNew ? 'NEW \u00b7 ' : '') + (l.urgent ? 'Urgent: ' : '') + l.title);
+        var isNew = !seenMap()[l.id], d = el('details', isNew ? 'card lead-new' : 'card lead-old'); d.style.marginTop = '8px'; var sm = el('h2', '', (isNew ? 'NEW \u00b7 ' : '') + (l.urgent ? 'Urgent: ' : '') + l.title);
         d.addEventListener('click', function () { if (isNew) { isNew = false; markSeen([l.id]); d.className = 'card lead-old'; sm.firstChild.textContent = sm.firstChild.textContent.replace(/^NEW \u00b7 /, ''); } }); var sub = el('small', '', ' ' + l.trade + ' · ' + Math.round(l._mi) + ' mi · ' + l.city); sm.appendChild(sub);
         if (l.to) { var p = el('small', 'late', ' asked you'); sm.appendChild(p); } if (mine[l.id]) sm.appendChild(el('small', '', ' · you replied'));
-        d.appendChild(sm); var inn = el('div', 'in');
+        var sumr = el('summary'); sumr.appendChild(sm); d.appendChild(sumr); var inn = el('div', 'in');
         function info(a, b) { if (!b) return; var r = el('div', 'row'); r.appendChild(el('span', '', a)); r.appendChild(el('b', '', b)); inn.appendChild(r); }
         info('From', l.fromName); info('Posted', V.ago(l.createdAt)); info('Details', l.details); info('Where', l.city + ' (about ' + Math.round(l._mi) + ' miles away)'); info('Their phone', l.phone); info('Their email', l.email);
         var th = V.phoneHref(l.phone); if (th) { var call = el('a', 'btn ghost', 'Call'); call.href = th; inn.appendChild(call); }
@@ -204,9 +205,9 @@ label.f{display:block;margin:9px 0 3px;color:var(--cm-mut);font-size:.76rem;font
     function drawWon() {
       var box = $('won'); box.textContent = ''; $('wonCard').style.display = wonList.length ? 'block' : 'none';
       wonList.forEach(function (l) {
-        var r = el('div', 'sec'); r.style.cssText = 'padding:10px;margin:8px 0;border:1px solid var(--cm-line);border-radius:12px';
+        var r = el('details', 'sec'); r.style.cssText = 'padding:10px;margin:8px 0;border:1px solid var(--cm-line);border-radius:12px';
         var wsn = lget('vq_won_seen_' + ctx.bizId) || {}; if (!wsn[l.id]) { r.classList.add('vqneon'); r.addEventListener('click', function () { var w2 = lget('vq_won_seen_' + ctx.bizId) || {}; w2[l.id] = 1; lset('vq_won_seen_' + ctx.bizId, w2); r.classList.remove('vqneon'); }); }
-        r.appendChild(el('b', '', l.title)); r.appendChild(el('div', 'note', l.trade + ' · ' + l.city + ' · from ' + l.fromName + ' · ' + (l.status === 'done' ? 'Done' : 'Chosen'))); if (l.details) r.appendChild(el('div', 'note', l.details));
+        var wsm = el('summary'); wsm.appendChild(el('b', '', l.title)); wsm.appendChild(el('small', '', ' ' + l.trade + ' · ' + l.city + ' · ' + (l.status === 'done' ? 'Done' : 'Chosen'))); r.appendChild(wsm); r.appendChild(el('div', 'note', 'From ' + l.fromName)); if (l.details) r.appendChild(el('div', 'note', l.details));
         var th = V.phoneHref(l.phone); if (th) { var call = el('a', 'btn ghost', 'Call ' + l.phone); call.href = th; r.appendChild(call); }
         var mg = el('button', 'btn ghost', 'Messages'); mg.type = 'button'; mg.onclick = function () { V.openThread(db, l.id, ctx.bizId, ctx.user.uid, false, l.fromName); }; r.appendChild(mg);
         var ce = el('button', 'btn', 'Create estimate'); ce.type = 'button'; ce.onclick = function () { ce.disabled = true; ce.textContent = 'Opening...'; vcommnudge.quote(ctx, l).catch(function (e) { ce.disabled = false; ce.textContent = 'Create estimate'; $('reqMsg').className = 'note err'; $('reqMsg').textContent = vyro.friendly(e); }); }; r.appendChild(ce);
