@@ -1,4 +1,4 @@
-import { whoIs } from './auth.js';
+import { whoIs, lastFail } from './auth.js';
 import { chat } from './gateway.js';
 import { configured, PRICES_VERSION } from './providers.js';
 
@@ -42,11 +42,11 @@ export default {
     const cors = req.headers.get('Origin') && req.headers.get('Origin') !== url.origin ? { 'Access-Control-Allow-Origin': req.headers.get('Origin'), 'Vary': 'Origin' } : {};
 
     if (url.pathname === '/api/health' && req.method === 'GET')
-      return out({ ok: true, service: 'vyqil-personal', projectSet: !!env.FIREBASE_PROJECT_ID && !/^REPLACE/.test(env.FIREBASE_PROJECT_ID), models: configured(env), pricesVersion: PRICES_VERSION }, 200, cors);
+      return out({ ok: true, service: 'vyqil-personal', projectSet: !!env.FIREBASE_PROJECT_ID && !/^REPLACE/.test(env.FIREBASE_PROJECT_ID), projectId: String(env.FIREBASE_PROJECT_ID || '').slice(0, 60), models: configured(env), pricesVersion: PRICES_VERSION }, 200, cors);
 
     if (url.pathname === '/api/chat' && req.method === 'POST') {
       const me = await whoIs(req, env);
-      if (!me) return out({ error: 'sign-in' }, 401, cors);
+      if (!me) return out({ error: 'sign-in', why: lastFail }, 401, cors);
       const now = Date.now();
       if (!perMinuteOk(me.uid, now)) return out({ error: 'slow-down', message: 'Slow down a little and try again in a minute.' }, 429, cors);
       if (Number(req.headers.get('Content-Length') || 0) > 40000) return out({ error: 'too-big' }, 413, cors);
@@ -65,7 +65,7 @@ export default {
     if (['/api/push/sync', '/api/push/off', '/api/push/test'].indexOf(url.pathname) >= 0 && req.method === 'POST') {
       if (!env.HUB) return out({ error: 'push-not-set-up', message: 'Phone alerts are not set up on the server yet.' }, 503, cors);
       const me = await whoIs(req, env);
-      if (!me) return out({ error: 'sign-in' }, 401, cors);
+      if (!me) return out({ error: 'sign-in', why: lastFail }, 401, cors);
       if (Number(req.headers.get('Content-Length') || 0) > 60000) return out({ error: 'too-big' }, 413, cors);
       const text = await req.text(); if (text.length > 60000) return out({ error: 'too-big' }, 413, cors);
       const r = await env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub' + url.pathname.replace('/api/push', ''), { method: 'POST', headers: { 'x-uid': me.uid }, body: text });
