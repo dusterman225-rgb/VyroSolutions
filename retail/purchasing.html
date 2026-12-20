@@ -126,7 +126,7 @@
         }
         var v = vendors.filter(function (x) { return x.id === p.vendorId; })[0], txt = poText(p);
         if (v && v.email) { var em = vyro.el('a', 'btn ghost', 'Email this order'); em.href = 'mailto:' + encodeURIComponent(v.email).replace('%40', '@') + '?subject=' + encodeURIComponent('Purchase order ' + p.number) + '&body=' + encodeURIComponent(txt); em.style.cssText = 'display:block;text-align:center'; b.appendChild(em); }
-        if (v && v.phone) { var sm = vyro.el('a', 'btn ghost', 'Text this order'); sm.href = 'sms:' + encodeURIComponent(v.phone) + '?&body=' + encodeURIComponent(txt); sm.style.cssText = 'display:block;text-align:center'; b.appendChild(sm); }
+        if (v && v.phone) { var sm = vyro.el('a', 'btn ghost', 'Text this order'); sm.href = 'sms:' + encodeURIComponent(v.phone) + (/iPhone|iPad|iPod/.test(navigator.userAgent) ? '&body=' : '?body=') + encodeURIComponent(txt); sm.style.cssText = 'display:block;text-align:center'; b.appendChild(sm); }
         var x = vyro.el('button', 'btn ghost', 'Close'); x.type = 'button'; x.addEventListener('click', closeSheet); b.appendChild(x);
       });
     }

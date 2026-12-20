@@ -101,7 +101,7 @@
       box.appendChild(vyro.el('b', '', 'Send them their sign-in details'));
       box.appendChild(vyro.el('div', 'note', 'Automatic emails often land in spam, so send this message yourself as well.'));
       var m = vyro.el('a', 'btn ghost', 'Email it'); m.href = 'mailto:' + em + '?subject=' + encodeURIComponent('Your ' + biz + ' sign-in') + '&body=' + encodeURIComponent(text); m.style.cssText = 'display:block;text-align:center'; box.appendChild(m);
-      var s = vyro.el('a', 'btn ghost', 'Text it'); s.href = 'sms:?&body=' + encodeURIComponent(text); s.style.cssText = 'display:block;text-align:center'; box.appendChild(s);
+      var s = vyro.el('a', 'btn ghost', 'Text it'); s.href = 'sms:' + (/iPhone|iPad|iPod/.test(navigator.userAgent) ? '&body=' : '?body=') + encodeURIComponent(text); s.style.cssText = 'display:block;text-align:center'; box.appendChild(s);
       var c = vyro.el('button', 'btn ghost', 'Copy the message'); c.type = 'button'; c.addEventListener('click', async function () { try { await navigator.clipboard.writeText(text); c.textContent = 'Copied'; } catch (e) { c.textContent = 'Press and hold the text to copy'; } }); box.appendChild(c);
     }
     async function loadInvites() {
