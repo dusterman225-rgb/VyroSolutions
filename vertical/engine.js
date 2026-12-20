@@ -223,7 +223,7 @@
     function prof() { return (Q.S.biz && Q.S.biz.profile) || {}; }
     function letterhead() { var p = prof(), b = Q.S.biz || {}; return [b.name || '', p.address || '', [p.phone, p.email].filter(Boolean).join('  ·  ')].filter(Boolean).join('\n'); }
     function copyText(text, t) { if (navigator.share) { navigator.share({ title: t, text: text }).catch(function () { /* cancelled */ }); return; } try { navigator.clipboard.writeText(text).then(function () { toast('Copied.'); }, function () { toast('Press and hold the text to copy it.'); }); } catch (e) { toast('Press and hold the text to copy it.'); } }
-    function smsUrl(phone, text) { return 'sms:' + String(phone || '').replace(/[^\d+]/g, '') + '?&body=' + encodeURIComponent(text || ''); }
+    function smsUrl(phone, text) { return 'sms:' + String(phone || '').replace(/[^\d+]/g, '') + (/iPhone|iPad|iPod/.test(navigator.userAgent) ? '&body=' : '?body=') + encodeURIComponent(text || ''); }
     function showText(t, text, phone) {
       modal(function (s, close) {
         s.appendChild(el('h3', '', t)); var ta = el('textarea'); ta.value = text; ta.rows = 11; ta.maxLength = 20000; s.appendChild(ta);
