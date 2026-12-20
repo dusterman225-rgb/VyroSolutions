@@ -227,7 +227,7 @@ window.VQ_APP.portal = { kind: 'client', invoices: function (c, recs) {
   function el(t, c, x) { return U().el(t, c, x); }
   function money(c) { return U().money(c); }
   function fmt(d) { return d ? U().fmtDate(d) : ''; }
-  function sms(phone, body) { if (phone) window.location.href = 'sms:' + String(phone).replace(/[^\d+]/g, '') + (body ? '?&body=' + encodeURIComponent(body) : ''); }
+  function sms(phone, body) { if (phone) window.location.href = 'sms:' + String(phone).replace(/[^\d+]/g, '') + (body ? (/iPhone|iPad|iPod/.test(navigator.userAgent) ? '&body=' : '?body=') + encodeURIComponent(body) : ''); }
   function addHelper(rec, o) { var cur = String(rec.helpers || ''); if (cur.indexOf(o.bizName) >= 0) return null; return { helpers: (cur ? cur + ', ' : '') + o.bizName }; }
 
   K.event.addMenu = ['event', 'client', 'task', 'guest', 'booking'];
