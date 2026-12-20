@@ -45,7 +45,7 @@ function counts(r) { return r.kind === 'booking' && r.status !== 'Cancelled' && 
 (function () {
   var A = window.VQ_APP, K = A.kinds;
   function clientOf(r) { return r.kind === 'client' ? r : (r.client ? Q.get(r.client) : null) || {}; }
-  function sms(phone, body) { if (phone) window.location.href = 'sms:' + String(phone).replace(/[^\d+]/g, '') + (body ? '?&body=' + encodeURIComponent(body) : ''); }
+  function sms(phone, body) { if (phone) window.location.href = 'sms:' + String(phone).replace(/[^\d+]/g, '') + (body ? (/iPhone|iPad|iPod/.test(navigator.userAgent) ? '&body=' : '?body=') + encodeURIComponent(body) : ''); }
   function addHelper(rec, o) { var cur = String(rec.helpers || ''); if (cur.indexOf(o.bizName) >= 0) return null; return { helpers: (cur ? cur + ', ' : '') + o.bizName }; }
   A.community.place = function (r) { return r && r.place ? r : null; };
   A.community.placeText = function (r) { return r.place; };
