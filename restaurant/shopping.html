@@ -48,7 +48,7 @@
         var row = vyro.el('div', 'item'), l = vyro.el('div', 'grow'); l.appendChild(vyro.el('b', '', r.name)); l.appendChild(vyro.el('small', '', 'On hand ' + (r.onHand || 0) + ' ' + (r.unit || '') + ' \u00b7 order about ' + need)); row.appendChild(l); c.appendChild(row);
       });
       var text = 'Order for ' + (ctx.biz.name || 'the restaurant') + ':\n' + lines.join('\n');
-      var a = vyro.el('a', 'btn', 'Text this list'); a.href = 'sms:?&body=' + encodeURIComponent(text); c.appendChild(a);
+      var a = vyro.el('a', 'btn', 'Text this list'); a.href = 'sms:' + (/iPhone|iPad|iPod/.test(navigator.userAgent) ? '&body=' : '?body=') + encodeURIComponent(text); c.appendChild(a);
       var m = vyro.el('a', 'btn ghost', 'Email this list'); m.href = 'mailto:?subject=' + encodeURIComponent('Order for ' + (ctx.biz.name || '')) + '&body=' + encodeURIComponent(text); c.appendChild(m);
       var cp = vyro.el('button', 'btn ghost', 'Copy'); cp.type = 'button'; cp.addEventListener('click', function () { try { navigator.clipboard.writeText(text); cp.textContent = 'Copied'; } catch (e) { cp.textContent = 'Could not copy'; } }); c.appendChild(cp);
       box.appendChild(c);
