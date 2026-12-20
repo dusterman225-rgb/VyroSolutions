@@ -70,6 +70,34 @@ service cloud.firestore {
         && request.resource.data.status in ['approved','rejected'];
       allow delete: if me(uid);
     }
+    match /users/{uid}/bills/{id} {
+      allow read: if me(uid);
+      allow create: if me(uid) && stamped() && short(request.resource.data.name, 80)
+        && request.resource.data.amount is number && request.resource.data.amount >= 0 && request.resource.data.amount <= 10000000
+        && request.resource.data.kind in ['bill','subscription'] && request.resource.data.repeat in ['once','monthly','yearly']
+        && request.resource.data.dueAt is number && request.resource.data.paidThrough is number
+        && request.resource.data.keys().hasOnly(['name','amount','kind','repeat','dueAt','paidThrough','createdAt']);
+      allow update: if me(uid) && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.name == resource.data.name && request.resource.data.amount == resource.data.amount
+        && request.resource.data.dueAt == resource.data.dueAt && request.resource.data.paidThrough is number
+        && request.resource.data.keys().hasOnly(['name','amount','kind','repeat','dueAt','paidThrough','createdAt']);
+      allow delete: if me(uid);
+    }
+    match /users/{uid}/expenses/{id} {
+      allow read: if me(uid);
+      allow create: if me(uid) && stamped() && short(request.resource.data.label, 80)
+        && request.resource.data.amount is number && request.resource.data.amount >= 0 && request.resource.data.amount <= 10000000
+        && request.resource.data.cat is string && request.resource.data.cat.size() <= 20
+        && request.resource.data.keys().hasOnly(['label','amount','cat','createdAt']);
+      allow update: if false;
+      allow delete: if me(uid);
+    }
+    match /users/{uid}/settings/finance {
+      allow read: if me(uid);
+      allow create, update: if me(uid) && request.resource.data.budget is number && request.resource.data.budget >= 0 && request.resource.data.budget <= 1000000000
+        && request.resource.data.keys().hasOnly(['budget']);
+      allow delete: if me(uid);
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }

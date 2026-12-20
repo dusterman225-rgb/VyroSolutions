@@ -4,7 +4,7 @@
   "start_url": "/assistant/",
   "scope": "/assistant/",
   "display": "standalone",
-  "background_color": "#0b1f33",
-  "theme_color": "#0b1f33",
+  "background_color": "#f3f6ff",
+  "theme_color": "#2f6df6",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

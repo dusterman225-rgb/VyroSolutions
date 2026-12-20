@@ -39,8 +39,9 @@
   firebase.initializeApp(cfg);
   var auth = firebase.auth(), db = firebase.firestore(), SV = function () { return firebase.firestore.FieldValue.serverTimestamp(); };
 
-  var S = { user: null, tab: 'home', tasks: [], notes: [], noteQ: '', editNote: null, memories: [], history: [], chats: [], approvals: [], usage: [], unsubs: [], busy: false, notice: '', health: null, draft: { chat: '', task: '', due: '', mem: '', nt: '', ntx: '' }, authMsg: '', editMem: null, notified: {} };
-  var TABS = [['home', 'Home'], ['chat', 'Chat'], ['tasks', 'Tasks'], ['notes', 'Notes'], ['memory', 'Memory'], ['history', 'History'], ['settings', 'Settings']];
+  var S = { user: null, tab: 'home', tasks: [], notes: [], noteQ: '', editNote: null, memories: [], history: [], chats: [], approvals: [], usage: [], unsubs: [], busy: false, notice: '', health: null, draft: { chat: '', task: '', due: '', mem: '', nt: '', ntx: '' }, authMsg: '', editMem: null, notified: {}, bills: [], expenses: [], budget: 0, sub: '', from: null, pl: 'tasks', tf: 'all', fin: 'bills', cal: { y: new Date().getFullYear(), m: new Date().getMonth() }, calSel: 0, focusTask: false, welcome: true, authMode: 'in' };
+  var NAV = [['home', 'Home', 'home'], ['planner', 'Planner', 'planner'], ['chat', 'AI', 'ai'], ['finance', 'Finance', 'finance'], ['more', 'More', 'more']];
+  var MORE_TABS = ['notes', 'memory', 'history', 'settings', 'timer', 'calc', 'focus'];
 
   function col(n) { return db.collection('users').doc(S.user.uid).collection(n); }
 
@@ -136,7 +137,8 @@
     }
     function build() {
       var now = Date.now() + 20000, to = Date.now() + 14 * 86400000;
-      return S.tasks.filter(function (t) { return !t.done && t.remindAt && t.remindAt > now && t.remindAt < to; }).slice(0, 100).map(function (t) { return { id: t.id + '|' + t.remindAt, at: t.remindAt, title: 'Reminder', body: String(t.title).slice(0, 160) }; });
+      var billItems = []; S.bills.forEach(function (b) { var d = nextDue(b); if (!d) return; var amt = ' ' + cash(b.amount); [[d - 86400000, 'Bill due tomorrow'], [d, 'Bill due today']].forEach(function (p, k) { if (p[0] > now && p[0] < to) billItems.push({ id: 'bill|' + b.id + '|' + d + '|' + k, at: p[0], title: b.kind === 'subscription' ? p[1].replace('Bill', 'Renewal') : p[1], body: String(b.name).slice(0, 120) + amt }); }); });
+      return billItems.concat(S.tasks.filter(function (t) { return !t.done && t.remindAt && t.remindAt > now && t.remindAt < to; }).map(function (t) { return { id: t.id + '|' + t.remindAt, at: t.remindAt, title: 'Reminder', body: String(t.title).slice(0, 160) }; })).slice(0, 100);
     }
     function sync(force) {
       if (!flag() || !supported() || Notification.permission !== 'granted' || !S.user) return Promise.resolve(false);
@@ -174,9 +176,124 @@
   setInterval(function () { if (S.user) checkReminders(); }, 20000);
 
   // ---------- views ----------
+  // ---------- money and date helpers ----------
+  function dayStart(t) { var d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function dstr(t) { return new Date(t).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); }
+  function cash(n) { n = +n || 0; return '$' + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function occAt(b, i) {
+    var d = new Date(b.dueAt);
+    if (b.repeat === 'monthly') { var m = d.getMonth() + i, y = d.getFullYear(), last = new Date(y, m + 1, 0).getDate(); return new Date(y, m, Math.min(d.getDate(), last), d.getHours(), d.getMinutes()).getTime(); }
+    if (b.repeat === 'yearly') { var y2 = d.getFullYear() + i, last2 = new Date(y2, d.getMonth() + 1, 0).getDate(); return new Date(y2, d.getMonth(), Math.min(d.getDate(), last2), d.getHours(), d.getMinutes()).getTime(); }
+    return b.dueAt;
+  }
+  function nextDue(b) {
+    if (!b.dueAt) return null;
+    if (b.repeat !== 'monthly' && b.repeat !== 'yearly') return (b.paidThrough && b.paidThrough >= b.dueAt) ? null : b.dueAt;
+    var floor = b.kind === 'subscription' ? dayStart(Date.now()) : (b.paidThrough ? b.paidThrough + 1 : 0);
+    for (var i = 0; i < 1500; i++) { var o = occAt(b, i); if (o >= floor) return o; }
+    return null;
+  }
+  function billOn(b, ds) {
+    var de = ds + 86400000, d0 = new Date(b.dueAt), d1 = new Date(ds), i;
+    if (b.repeat === 'monthly') i = (d1.getFullYear() - d0.getFullYear()) * 12 + d1.getMonth() - d0.getMonth();
+    else if (b.repeat === 'yearly') i = d1.getFullYear() - d0.getFullYear(); else return b.dueAt >= ds && b.dueAt < de;
+    if (i < 0) return false; var o = occAt(b, i); return o >= ds && o < de;
+  }
+  function perMonth(b) { return b.repeat === 'yearly' ? (b.amount || 0) / 12 : (b.amount || 0); }
+  function dueLabel(t) {
+    var d = Math.round((dayStart(t) - dayStart(Date.now())) / 86400000);
+    return d < 0 ? 'Overdue by ' + (-d) + ' day' + (d === -1 ? '' : 's') : d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : 'Due ' + dstr(t);
+  }
+  function greeting() { var hr = new Date().getHours(); return hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening'; }
+  function openChat(text) { if (S.tab !== 'chat') S.from = S.tab; S.tab = 'chat'; S.notice = ''; render(); window.scrollTo(0, document.body.scrollHeight); if (text) sendChat(text); }
+  function go(tab, sub) { S.tab = tab; if (sub) S.sub = sub; S.notice = ''; render(); window.scrollTo(0, 0); }
+  function seg(opts, cur, fn) { return h('div', { class: 'seg' }, opts.map(function (o) { return h('button', { class: cur === o[0] ? 'on' : '', text: o[1], onclick: function () { fn(o[0]); } }); })); }
+  function pageHead(title, ic, right) { return h('div', { class: 'pagehead' }, h('span', { class: 'bigico' }, icon(ic)), h('h1', { text: title }), right || null); }
+  function tile(ic, label, fn, cls) { var b = h('button', { class: 'tile ' + (cls || ''), onclick: fn }, h('span', { class: 'tico' }, icon(ic)), h('span', { class: 'tl', text: label })); return b; }
+
+  // ---------- voice (uses the browser's own speech-to-text) ----------
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function voice(onText) {
+    if (!SR) { S.notice = 'Voice input is not supported in this browser. Chrome on Android works best.'; render(); return; }
+    var rec = new SR(), got = '', done = false;
+    rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = false;
+    var live = h('div', { class: 'live', text: '' });
+    var ov = h('div', { class: 'voice', role: 'dialog', 'aria-label': 'Listening' }, h('div', { class: 'vtitle', text: 'Listening...' }), live,
+      h('div', { class: 'mic' }, h('div', { class: 'ring' }), h('div', { class: 'ring r2' }), h('span', { class: 'micico' }, icon('mic'))),
+      h('p', { class: 'vnote', text: 'Your browser turns your voice into text using its own speech service. Nothing is saved as audio here.' }),
+      h('button', { class: 'xbtn', 'aria-label': 'Cancel', text: '\u00d7', onclick: function () { finish(false); } }));
+    document.body.appendChild(ov);
+    function finish(send) { if (done) return; done = true; try { rec.abort(); } catch (e) { /* ignore */ } ov.remove(); if (send && got.trim()) onText(got.trim()); }
+    rec.onresult = function (e) { var t = ''; for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; got = t; live.textContent = t; };
+    rec.onerror = function (e) { var m = e && e.error === 'not-allowed' ? 'Allow the microphone for this site to use voice.' : ''; finish(false); if (m) { S.notice = m; render(); } };
+    rec.onend = function () { finish(true); };
+    try { rec.start(); } catch (e) { finish(false); }
+  }
+
+  // ---------- timer and calculator ----------
+  var TIMER = { end: 0, label: '', iv: null };
+  function timerStart(mins, label) {
+    TIMER.end = Date.now() + mins * 60000; TIMER.label = label || 'Timer'; clearInterval(TIMER.iv);
+    TIMER.iv = setInterval(function () {
+      var left = TIMER.end - Date.now(), d = document.getElementById('tdisp');
+      if (left <= 0) {
+        clearInterval(TIMER.iv); TIMER.end = 0; try { if (navigator.vibrate) navigator.vibrate([300, 150, 300]); } catch (e) { /* ignore */ }
+        try { if ('Notification' in window && Notification.permission === 'granted') new Notification(TIMER.label + ' finished'); } catch (e) { /* ignore */ }
+        S.notice = TIMER.label + ' finished.'; render(); return;
+      }
+      if (d) d.textContent = mmss(left);
+    }, 500);
+    render();
+  }
+  function mmss(ms) { var s = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(s / 60); s = s % 60; return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s; }
+  function viewTimer(focus) {
+    var el = h('div', {}, subHead(focus ? 'Focus session' : 'Timer', focus ? 'history' : 'history'));
+    var c = h('div', { class: 'card center' });
+    if (TIMER.end > Date.now()) {
+      c.appendChild(h('div', { class: 'mute', text: TIMER.label })); c.appendChild(h('div', { class: 'bigtime', id: 'tdisp', text: mmss(TIMER.end - Date.now()) }));
+      c.appendChild(h('button', { class: 'ghost', text: 'Cancel', onclick: function () { clearInterval(TIMER.iv); TIMER.end = 0; render(); } }));
+    } else {
+      c.appendChild(h('div', { class: 'bigtime', text: focus ? '25:00' : '00:00' }));
+      var mins = focus ? [25, 45, 60] : [1, 5, 10, 15, 30];
+      c.appendChild(h('div', { class: 'chips' }, mins.map(function (m) { return h('button', { class: 'pill', text: m + ' min', onclick: function () { timerStart(m, focus ? 'Focus session' : m + ' minute timer'); } }); })));
+      var cu = h('input', { type: 'number', min: 1, max: 600, placeholder: 'Or type minutes', 'aria-label': 'Minutes' });
+      c.appendChild(cu); c.appendChild(h('button', { text: 'Start', onclick: function () { var v = +cu.value; if (v >= 1 && v <= 600) timerStart(v, v + ' minute timer'); } }));
+      c.appendChild(h('p', { class: 'mute fine', text: 'The timer runs while this page is open. For alerts when the app is closed, set a reminder instead.' }));
+    }
+    el.appendChild(c); return el;
+  }
+  var CALC = { cur: '0', acc: null, op: null, fresh: true };
+  function viewCalc() {
+    var el = h('div', {}, subHead('Calculator', 'history')), disp = h('div', { class: 'cdisp', text: CALC.cur });
+    function press(k) {
+      if (/\d|\./.test(k)) { if (CALC.fresh) { CALC.cur = k === '.' ? '0.' : k; CALC.fresh = false; } else if (!(k === '.' && CALC.cur.indexOf('.') >= 0) && CALC.cur.length < 14) CALC.cur += k; }
+      else if (k === 'C') { CALC = { cur: '0', acc: null, op: null, fresh: true }; }
+      else if (k === '\u00b1') { CALC.cur = String(-parseFloat(CALC.cur) || 0); }
+      else if (k === '%') { CALC.cur = String(parseFloat(CALC.cur) / 100); CALC.fresh = true; }
+      else { // + - x / =
+        var v = parseFloat(CALC.cur);
+        if (CALC.acc !== null && CALC.op && !CALC.fresh) { var a = CALC.acc; v = CALC.op === '+' ? a + v : CALC.op === '-' ? a - v : CALC.op === '\u00d7' ? a * v : (v === 0 ? NaN : a / v); }
+        if (!isFinite(v)) { CALC = { cur: 'Cannot divide by 0', acc: null, op: null, fresh: true }; disp.textContent = CALC.cur; return; }
+        v = Math.round(v * 1e10) / 1e10; CALC.cur = String(v); CALC.acc = v; CALC.op = k === '=' ? null : k; CALC.fresh = true;
+      }
+      disp.textContent = CALC.cur;
+    }
+    var keys = ['C', '\u00b1', '%', '/', '7', '8', '9', '\u00d7', '4', '5', '6', '-', '1', '2', '3', '+', '0', '.', '='];
+    var grid = h('div', { class: 'keys' }, keys.map(function (k) { var kk = k === '/' ? '\u00f7' : k; return h('button', { class: 'key' + (/[+\-\u00d7\u00f7=]/.test(kk) ? ' op' : ''), text: kk, onclick: function () { press(k === '/' ? '/' : k); } }); }));
+    el.appendChild(h('div', { class: 'card' }, disp, grid)); return el;
+  }
+  function subHead(title) { return h('div', { class: 'subhead' }, h('button', { class: 'back', 'aria-label': 'Back', onclick: function () { go('more'); } }, icon('back')), h('h1', { text: title })); }
+
+  // ---------- Home ----------
   function viewHome() {
-    var el = h('div', {}), name = (S.user.displayName || S.user.email || '').split(/[ @]/)[0];
-    el.appendChild(h('h1', { text: 'Hello' + (name ? ', ' + name : '') }));
+    var el = h('div', {}), name = (S.user.displayName || S.user.email || '').split(/[ @]/)[0], ini = (name || 'V').charAt(0).toUpperCase();
+    el.appendChild(h('div', { class: 'hello' }, h('div', { class: 'avatar', text: ini }), h('button', { class: 'gear', 'aria-label': 'Settings', onclick: function () { go('settings'); } }, icon('settings'))));
+    el.appendChild(h('h1', { class: 'greet', text: greeting() + (name ? ', ' + name : '') + '!' }));
+    el.appendChild(h('p', { class: 'sub', text: 'How can I help you today?' }));
+    var ask = h('input', { placeholder: 'Ask me anything...', maxlength: 2000, 'aria-label': 'Ask Vyqil' });
+    ask.addEventListener('keydown', function (e) { if (e.key === 'Enter' && ask.value.trim()) openChat(ask.value.trim()); });
+    var mic = h('button', { class: 'micbtn', 'aria-label': 'Speak', onclick: function () { voice(function (t) { openChat(t); }); } }, icon('mic'));
+    el.appendChild(h('div', { class: 'askbar' }, ask, mic));
     if (S.notice) el.appendChild(h('p', { class: 'err', text: S.notice }));
     dueReminders().forEach(function (t) {
       el.appendChild(h('div', { class: 'banner' }, h('b', { text: 'Reminder: ' + t.title }), h('div', { class: 'mute', text: 'Was due ' + fmt(t.remindAt) }),
@@ -193,16 +310,152 @@
       });
       el.appendChild(c);
     }
-    el.appendChild(briefingCard());
+    el.appendChild(h('div', { class: 'tiles' },
+      tile('tasks', 'Manage Tasks', function () { S.pl = 'tasks'; go('planner'); }),
+      tile('planner', 'Check Calendar', function () { S.pl = 'calendar'; go('planner'); }),
+      tile('bell', 'Set a Reminder', function () { S.pl = 'tasks'; S.focusTask = true; go('planner'); }),
+      tile('notes', 'Add a Note', function () { go('notes'); }),
+      tile('finance', 'Review Bills', function () { S.fin = 'bills'; go('finance'); }),
+      tile('more', 'More Tools', function () { go('more'); })));
     var end = new Date(); end.setHours(23, 59, 59, 999);
     var open = S.tasks.filter(function (t) { return !t.done; });
-    var today = open.filter(function (t) { return !t.dueAt || t.dueAt <= end.getTime(); }).slice(0, 8);
-    var card = h('div', { class: 'card' }, h('h2', { text: 'Today' }));
-    if (!today.length) card.appendChild(h('p', { class: 'mute', text: 'Nothing due today. Try: "remind me to call Sam tomorrow at 3pm".' }));
+    var today = open.filter(function (t) { return t.dueAt && t.dueAt <= end.getTime(); }).sort(function (a, b) { return a.dueAt - b.dueAt; }).slice(0, 6);
+    var soonBills = S.bills.map(function (b) { return { b: b, d: nextDue(b) }; }).filter(function (x) { return x.d && x.d <= Date.now() + 7 * 86400000; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 4);
+    var card = h('div', { class: 'card' }, h('h2', { text: "Today's priorities" }));
+    if (!today.length && !soonBills.length) card.appendChild(h('p', { class: 'mute', text: 'Nothing due today. Try: "remind me to call Sam tomorrow at 3pm".' }));
     today.forEach(function (t) { card.appendChild(taskRow(t)); });
+    soonBills.forEach(function (x) { card.appendChild(h('div', { class: 'item bill', onclick: function () { S.fin = 'bills'; go('finance'); } }, h('span', { class: 'bico' }, icon('finance')), h('div', { class: 'grow' }, h('div', { class: 't', text: x.b.name }), h('div', { class: 'mute' + (x.d < dayStart(Date.now()) ? ' err' : ''), text: dueLabel(x.d) })), h('b', { text: cash(x.b.amount) }))); });
     el.appendChild(card);
-    el.appendChild(h('div', { class: 'card' }, h('h2', { text: 'Ask Vyqil' }), h('p', { class: 'mute', text: 'Quick commands work instantly: "add task buy milk", "remind me in 2 hours to stretch", "remember that I like tea", "what are my tasks".' }),
-      h('button', { text: 'Open chat', onclick: function () { S.tab = 'chat'; render(); } })));
+    el.appendChild(briefingCard());
+    return el;
+  }
+
+  // ---------- Planner (tasks and calendar) ----------
+  function viewPlanner() {
+    var el = h('div', {}, pageHead('Planner', 'planner'));
+    el.appendChild(seg([['tasks', 'Tasks'], ['calendar', 'Calendar']], S.pl, function (v) { S.pl = v; render(); }));
+    el.appendChild(S.pl === 'calendar' ? calendarView() : viewTasks());
+    return el;
+  }
+  function viewTasks() {
+    var el = h('div', {});
+    var tin = h('input', { placeholder: 'Add a task or reminder', maxlength: 200, 'aria-label': 'New task' }), din = h('input', { type: 'datetime-local', 'aria-label': 'Due or reminder time (optional)' });
+    tin.value = S.draft.task; din.value = S.draft.due;
+    tin.addEventListener('input', function () { S.draft.task = tin.value; }); din.addEventListener('input', function () { S.draft.due = din.value; });
+    el.appendChild(h('div', { class: 'card' }, tin, h('div', { class: 'mute', text: 'Optional reminder time:' }), din, h('button', { text: 'Add task', onclick: async function () {
+      var title = tin.value.trim(); if (!title) return;
+      var when = din.value ? new Date(din.value).getTime() : null; S.draft.task = ''; S.draft.due = '';
+      var args = { title: title }; if (when && isFinite(when)) { args.dueAt = when; args.remindAt = when; }
+      await perform({ type: 'task.create', args: args }, 'you'); render();
+    } })));
+    if (S.focusTask) { S.focusTask = false; setTimeout(function () { try { tin.focus(); } catch (e) { /* ignore */ } }, 50); }
+    el.appendChild(h('div', { class: 'chips scroll' }, [['all', 'All'], ['today', 'Today'], ['upcoming', 'Upcoming'], ['done', 'Completed']].map(function (f) { return h('button', { class: 'pill' + (S.tf === f[0] ? ' on' : ''), text: f[1], onclick: function () { S.tf = f[0]; render(); } }); })));
+    var end = new Date(); end.setHours(23, 59, 59, 999); var e = end.getTime();
+    var open = S.tasks.filter(function (t) { return !t.done; }).sort(function (a, b) { return (a.dueAt || 9e15) - (b.dueAt || 9e15); }), done = S.tasks.filter(function (t) { return t.done; });
+    var list = S.tf === 'today' ? open.filter(function (t) { return t.dueAt && t.dueAt <= e; }) : S.tf === 'upcoming' ? open.filter(function (t) { return !t.dueAt || t.dueAt > e; }) : S.tf === 'done' ? done.slice(0, 50) : open.concat(done.slice(0, 20));
+    var c = h('div', { class: 'card' });
+    if (!list.length) c.appendChild(h('p', { class: 'mute', text: S.tf === 'done' ? 'Nothing completed yet.' : 'Nothing here.' }));
+    list.forEach(function (t) { c.appendChild(taskRow(t)); });
+    el.appendChild(c); return el;
+  }
+  function calendarView() {
+    var el = h('div', {}), y = S.cal.y, m = S.cal.m, first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate(), todayS = dayStart(Date.now());
+    var title = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    function shift(n) { var d = new Date(y, m + n, 1); S.cal = { y: d.getFullYear(), m: d.getMonth() }; render(); }
+    var c = h('div', { class: 'card' }, h('div', { class: 'calhead' }, h('button', { class: 'back', 'aria-label': 'Previous month', onclick: function () { shift(-1); } }, icon('back')), h('b', { text: title }), h('button', { class: 'back fwd', 'aria-label': 'Next month', onclick: function () { shift(1); } }, icon('back'))));
+    var grid = h('div', { class: 'cal' });
+    ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach(function (d) { grid.appendChild(h('div', { class: 'dow', text: d })); });
+    for (var i = 0; i < first.getDay(); i++) grid.appendChild(h('div', { class: 'blank' }));
+    for (var d = 1; d <= days; d++) (function (d) {
+      var ds = new Date(y, m, d).getTime(), de = ds + 86400000;
+      var hasT = S.tasks.some(function (t) { return t.dueAt && t.dueAt >= ds && t.dueAt < de; }), hasB = S.bills.some(function (b) { return b.dueAt && billOn(b, ds); });
+      grid.appendChild(h('button', { class: 'day' + (ds === todayS ? ' today' : '') + (ds === S.calSel ? ' sel' : ''), onclick: function () { S.calSel = ds; render(); } }, h('span', { text: String(d) }), h('span', { class: 'dots' }, hasT ? h('i', { class: 'dt' }) : null, hasB ? h('i', { class: 'db' }) : null)));
+    })(d);
+    c.appendChild(grid); c.appendChild(h('div', { class: 'legend' }, h('i', { class: 'dt' }), h('span', { text: 'Tasks and reminders' }), h('i', { class: 'db' }), h('span', { text: 'Bills' })));
+    el.appendChild(c);
+    var sel = S.calSel || todayS, se = sel + 86400000;
+    var dc = h('div', { class: 'card' }, h('h2', { text: sel === todayS ? 'Today, ' + dstr(sel) : dstr(sel) }));
+    var tl = S.tasks.filter(function (t) { return t.dueAt && t.dueAt >= sel && t.dueAt < se; }), bl = S.bills.filter(function (b) { return b.dueAt && billOn(b, sel); });
+    if (!tl.length && !bl.length) dc.appendChild(h('p', { class: 'mute', text: 'Nothing scheduled.' }));
+    tl.forEach(function (t) { dc.appendChild(taskRow(t)); });
+    bl.forEach(function (b) { dc.appendChild(h('div', { class: 'item bill' }, h('span', { class: 'bico' }, icon('finance')), h('div', { class: 'grow' }, h('div', { class: 't', text: b.name }), h('div', { class: 'mute', text: (b.kind === 'subscription' ? 'Subscription' : 'Bill') + (b.repeat && b.repeat !== 'once' ? ' · ' + b.repeat : '') })), h('b', { text: cash(b.amount) }))); });
+    el.appendChild(dc); return el;
+  }
+
+  // ---------- Finance (bills, subscriptions, spending) ----------
+  function viewFinance() {
+    var el = h('div', {}, pageHead('Finance', 'finance'));
+    el.appendChild(seg([['bills', 'Bills & subscriptions'], ['spending', 'Spending']], S.fin, function (v) { S.fin = v; render(); }));
+    el.appendChild(S.fin === 'spending' ? spendingView() : billsView());
+    el.appendChild(h('p', { class: 'mute fine', text: 'These are your own records for planning. Nothing here is connected to your bank, and amounts are not financial advice.' }));
+    return el;
+  }
+  function billsView() {
+    var el = h('div', {}), now = Date.now(), items = S.bills.map(function (b) { return { b: b, d: nextDue(b) }; });
+    var in30 = items.filter(function (x) { return x.b.kind !== 'subscription' && x.d && x.d <= now + 30 * 86400000; }).reduce(function (s, x) { return s + (x.b.amount || 0); }, 0);
+    var subs = S.bills.filter(function (b) { return b.kind === 'subscription'; }).reduce(function (s, b) { return s + perMonth(b); }, 0);
+    var over = items.filter(function (x) { return x.b.kind !== 'subscription' && x.d && x.d < dayStart(now); }).length;
+    el.appendChild(h('div', { class: 'stats' },
+      h('div', { class: 'stat' }, h('div', { class: 'mute', text: 'Bills due, next 30 days' }), h('div', { class: 'sv', text: cash(in30) })),
+      h('div', { class: 'stat' }, h('div', { class: 'mute', text: 'Subscriptions / month' }), h('div', { class: 'sv', text: cash(subs) }))));
+    if (over) el.appendChild(h('div', { class: 'banner' }, h('b', { text: over + ' overdue bill' + (over === 1 ? '' : 's') }), h('div', { class: 'mute', text: 'Mark them paid once you have paid them.' })));
+    var nm = h('input', { placeholder: 'Name (e.g. Rent, Netflix)', maxlength: 80, 'aria-label': 'Name' }), am = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: '0.01', placeholder: 'Amount', 'aria-label': 'Amount' });
+    var kd = h('select', { 'aria-label': 'Type' }, h('option', { value: 'bill', text: 'Bill' }), h('option', { value: 'subscription', text: 'Subscription' }));
+    var rp = h('select', { 'aria-label': 'Repeats' }, h('option', { value: 'monthly', text: 'Repeats monthly' }), h('option', { value: 'yearly', text: 'Repeats yearly' }), h('option', { value: 'once', text: 'One time' }));
+    var dt = h('input', { type: 'date', 'aria-label': 'Next due date' }), msg = h('p', { class: 'err' });
+    el.appendChild(h('div', { class: 'card stack' }, h('h2', { text: 'Add a bill or subscription' }), nm, h('div', { class: 'row' }, am, kd), rp, h('div', { class: 'mute', text: 'Next due date:' }), dt, msg, h('button', { text: 'Save', onclick: async function () {
+      var name = nm.value.trim(), amt = parseFloat(am.value), when = dt.value ? new Date(dt.value + 'T09:00:00').getTime() : 0;
+      if (!name) { msg.textContent = 'Give it a name.'; return; } if (!(amt >= 0)) { msg.textContent = 'Enter an amount.'; return; } if (!when || !isFinite(when)) { msg.textContent = 'Pick the next due date.'; return; }
+      try { var r = await col('bills').add({ name: name.slice(0, 80), amount: Math.round(amt * 100) / 100, kind: kd.value, repeat: rp.value, dueAt: when, paidThrough: 0, createdAt: SV() }); var b = await r.get({ source: 'server' }); await record('bill.create', 'Added ' + kd.value + ': ' + name + ' ' + cash(amt), b.exists ? 'verified' : 'failed', 'you'); nm.value = ''; am.value = ''; dt.value = ''; msg.textContent = ''; PUSH.soon(); }
+      catch (e) { msg.textContent = nice(e); }
+    } })));
+    var c = h('div', { class: 'card' }, h('h2', { text: 'Coming up (' + items.length + ')' }));
+    if (!items.length) c.appendChild(h('p', { class: 'mute', text: 'No bills or subscriptions yet. Add your first one above.' }));
+    items.slice().sort(function (a, b) { return (a.d || 9e15) - (b.d || 9e15); }).forEach(function (x) {
+      var b = x.b, late = x.d && x.d < dayStart(now) && b.kind !== 'subscription';
+      c.appendChild(h('div', { class: 'item bill' }, h('span', { class: 'bico' + (b.kind === 'subscription' ? ' sub' : '') }, icon('finance')),
+        h('div', { class: 'grow' }, h('div', { class: 't', text: b.name }), h('div', { class: 'mute' + (late ? ' err' : ''), text: (b.kind === 'subscription' ? 'Subscription' : 'Bill') + ' · ' + (x.d ? (b.kind === 'subscription' ? 'Renews ' + dstr(x.d) : dueLabel(x.d)) : 'Paid') + (b.repeat && b.repeat !== 'once' ? ' · ' + b.repeat : '') })),
+        h('div', { class: 'stack end' }, h('b', { text: cash(b.amount) }),
+          (b.kind !== 'subscription' && x.d) ? h('button', { class: 'small', text: 'Mark paid', onclick: function () { col('bills').doc(b.id).update({ paidThrough: x.d }).then(function () { PUSH.soon(); return record('bill.paid', 'Marked paid: ' + b.name + ' ' + cash(b.amount), 'verified', 'you'); }).catch(function (e) { S.notice = nice(e); render(); }); } }) : null,
+          h('button', { class: 'small ghost', text: 'Delete', onclick: function () { if (confirm('Delete ' + b.name + '?')) col('bills').doc(b.id).delete().then(function () { PUSH.soon(); return record('bill.delete', 'Deleted: ' + b.name, 'verified', 'you'); }); } }))));
+    });
+    el.appendChild(c); return el;
+  }
+  var CATS = ['Food', 'Home', 'Transport', 'Fun', 'Health', 'Shopping', 'Other'];
+  function spendingView() {
+    var el = h('div', {}), spent = S.expenses.reduce(function (s, x) { return s + (x.amount || 0); }, 0), bud = S.budget || 0;
+    var pct = bud > 0 ? Math.min(100, Math.round(spent / bud * 100)) : 0;
+    var bc = h('div', { class: 'card' }, h('h2', { text: 'This month' }), h('div', { class: 'sv', text: cash(spent) + (bud ? ' of ' + cash(bud) : '') }));
+    if (bud) { bc.appendChild(h('div', { class: 'bar' + (spent > bud ? ' over' : '') }, h('i', { style: 'width:' + pct + '%' }))); bc.appendChild(h('div', { class: 'mute' + (spent > bud ? ' err' : ''), text: spent > bud ? 'Over budget by ' + cash(spent - bud) : cash(bud - spent) + ' left' })); }
+    var bi = h('input', { type: 'number', inputmode: 'decimal', min: 0, placeholder: 'Monthly budget', 'aria-label': 'Monthly budget' }); if (bud) bi.value = bud;
+    bc.appendChild(h('div', { class: 'row', style: 'margin-top:10px' }, bi, h('button', { class: 'small fit', text: 'Set budget', onclick: function () { var v = parseFloat(bi.value); if (!(v >= 0)) return; db.collection('users').doc(S.user.uid).collection('settings').doc('finance').set({ budget: Math.round(v * 100) / 100 }).catch(function (e) { S.notice = nice(e); render(); }); } })));
+    el.appendChild(bc);
+    var lb = h('input', { placeholder: 'What was it? (e.g. Groceries)', maxlength: 80, 'aria-label': 'Expense' }), am = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: '0.01', placeholder: 'Amount', 'aria-label': 'Amount' });
+    var ct = h('select', { 'aria-label': 'Category' }, CATS.map(function (c) { return h('option', { value: c, text: c }); })), msg = h('p', { class: 'err' });
+    el.appendChild(h('div', { class: 'card stack' }, h('h2', { text: 'Add an expense' }), lb, h('div', { class: 'row' }, am, ct), msg, h('button', { text: 'Add expense', onclick: async function () {
+      var l = lb.value.trim(), a = parseFloat(am.value); if (!l) { msg.textContent = 'Say what it was.'; return; } if (!(a >= 0)) { msg.textContent = 'Enter an amount.'; return; }
+      try { await col('expenses').add({ label: l.slice(0, 80), amount: Math.round(a * 100) / 100, cat: ct.value, createdAt: SV() }); lb.value = ''; am.value = ''; msg.textContent = ''; } catch (e) { msg.textContent = nice(e); }
+    } })));
+    var by = {}; S.expenses.forEach(function (x) { by[x.cat || 'Other'] = (by[x.cat || 'Other'] || 0) + (x.amount || 0); });
+    var c = h('div', { class: 'card' }, h('h2', { text: 'Expenses this month (' + S.expenses.length + ')' }));
+    Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }).forEach(function (k) { c.appendChild(h('span', { class: 'chip', text: k + ' ' + cash(by[k]) })); });
+    if (!S.expenses.length) c.appendChild(h('p', { class: 'mute', text: 'No expenses yet this month.' }));
+    S.expenses.slice().sort(function (a, b) { return ms(b.createdAt) - ms(a.createdAt); }).slice(0, 40).forEach(function (x) {
+      c.appendChild(h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 't', text: x.label }), h('div', { class: 'mute', text: (x.cat || 'Other') + ' · ' + dstr(ms(x.createdAt)) })), h('b', { text: cash(x.amount) }), h('button', { class: 'small ghost fit', 'aria-label': 'Delete', text: '\u00d7', onclick: function () { col('expenses').doc(x.id).delete(); } })));
+    });
+    el.appendChild(c); return el;
+  }
+
+  // ---------- More ----------
+  function viewMore() {
+    var el = h('div', {}, pageHead('More', 'more'));
+    if (S.notice) el.appendChild(h('p', { class: 'err', text: S.notice }));
+    el.appendChild(h('h2', { class: 'sect', text: 'Smart tools' }));
+    el.appendChild(h('div', { class: 'tiles' }, tile('timer', 'Timer', function () { go('timer'); }), tile('bell', 'Add Reminder', function () { S.pl = 'tasks'; S.focusTask = true; go('planner'); }),
+      tile('notes', 'Quick Note', function () { go('notes'); }), tile('calc', 'Calculator', function () { go('calc'); }), tile('focus', 'Focus Session', function () { go('focus'); }), tile('ai', 'Ask AI', function () { openChat(); })));
+    el.appendChild(h('h2', { class: 'sect', text: 'Your space' }));
+    var rows = [['notes', 'Notes', 'Search and edit what you saved', 'notes'], ['memory', 'Memory', 'What the assistant remembers about you', 'memory'], ['history', 'Action history', 'Everything the assistant did, verified', 'history'], ['settings', 'Settings', 'Phone alerts, privacy, your data', 'settings']];
+    el.appendChild(h('div', { class: 'card list' }, rows.map(function (r) { return h('button', { class: 'lrow', onclick: function () { go(r[0]); } }, h('span', { class: 'lico' }, icon(r[3])), h('span', { class: 'ltxt' }, h('b', { text: r[1] }), h('small', { text: r[2] })), h('span', { class: 'chev' }, icon('chev'))); })));
     return el;
   }
   function briefingCard() {
@@ -240,7 +493,18 @@
     memory: '<path d="M12 3a6 6 0 0 0-6 6c0 2 1 3 2 4v3h8v-3c1-1 2-2 2-4a6 6 0 0 0-6-6zM9 20h6"/>',
     history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
-    send: '<path d="M5 12l14-7-5 15-3-6z"/>'
+    send: '<path d="M5 12l14-7-5 15-3-6z"/>',
+    planner: '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17M9 15l2 2 4-4"/>',
+    ai: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+    finance: '<path d="M4 7a2 2 0 0 1 2-2h11v4"/><path d="M4 7v11a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H6a2 2 0 0 1-2-2z"/><circle cx="16" cy="14.5" r="1.2"/>',
+    more: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    back: '<path d="M15 5l-7 7 7 7"/>',
+    chev: '<path d="M9 5l7 7-7 7"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/>',
+    timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
+    calc: '<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8 7h8M8 12h2M12 12h4M8 16h2M12 16h4"/>',
+    focus: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>'
   };
   function icon(n) { var d = document.createElement('span'); d.className = 'ico'; d.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>'; return d; }
   function inline(parent, txt) {
@@ -267,12 +531,12 @@
     flushP(); return box;
   }
   function viewChat() {
-    var el = h('div', { class: 'chatview' }, h('h1', { text: 'Chat' }));
+    var el = h('div', { class: 'chatview' }, h('div', { class: 'chathead' }, S.from ? h('button', { class: 'back', 'aria-label': 'Back', onclick: function () { go(S.from); S.from = null; } }, icon('back')) : null, h('span', { class: 'aibadge' }, icon('ai')), h('h1', { text: 'Vyqil AI' })));
     var list = S.chats.slice().reverse();
     if (!list.length) {
       el.appendChild(h('div', { class: 'empty' }, h('div', { class: 'big', text: 'How can I help?' }), h('p', { class: 'mute', text: 'Plan a trip, draft a message, or run a quick command like "add task buy milk".' })));
       var sug = h('div', { class: 'sugs' });
-      ['Plan a 5-day trip to Fiji for 3 people', 'Add task call the dentist tomorrow', 'Help me write a polite follow-up email'].forEach(function (q) { sug.appendChild(h('button', { class: 'sug', text: q, onclick: function () { sendChat(q); } })); });
+      ['Plan a 5-day trip to Fiji for 3 people', 'Remind me to call the dentist tomorrow at 9am', 'What do I have to do today?', 'Help me write a polite follow-up email'].forEach(function (q) { sug.appendChild(h('button', { class: 'sug', text: q, onclick: function () { sendChat(q); } })); });
       el.appendChild(sug);
     }
     list.forEach(function (m) {
@@ -285,27 +549,10 @@
     ta.addEventListener('input', function () { S.draft.chat = ta.value; grow(); });
     ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(ta.value); } });
     var sb = h('button', { class: 'sendbtn', 'aria-label': 'Send', disabled: S.busy, onclick: function () { sendChat(ta.value); } }); sb.appendChild(icon('send'));
-    el.appendChild(h('div', { class: 'composer' }, h('div', { class: 'composer-in' }, ta, sb)));
+    var mb = h('button', { class: 'micbtn', 'aria-label': 'Speak', onclick: function () { voice(function (t) { sendChat(t); }); } }, icon('mic'));
+    el.appendChild(h('div', { class: 'composer' }, h('div', { class: 'composer-in' }, mb, ta, sb)));
     setTimeout(grow, 0);
     el.appendChild(h('p', { class: 'mute fine', text: 'Do not type passwords, bank logins or card numbers. Quick commands like "add task" stay on our server. Other messages are sent to an AI company to be answered. Emails, phone numbers and card-style numbers are hidden from the AI first, but names and details written in normal sentences are not.' }));
-    return el;
-  }
-  function viewTasks() {
-    var el = h('div', {}, h('h1', { text: 'Tasks' }));
-    var tin = h('input', { placeholder: 'New task', maxlength: 200, 'aria-label': 'New task' }), din = h('input', { type: 'datetime-local', 'aria-label': 'Reminder time (optional)' });
-    tin.value = S.draft.task; din.value = S.draft.due;
-    tin.addEventListener('input', function () { S.draft.task = tin.value; }); din.addEventListener('input', function () { S.draft.due = din.value; });
-    el.appendChild(h('div', { class: 'card' }, tin, h('div', { class: 'mute', text: 'Optional reminder time:' }), din, h('button', { text: 'Add task', onclick: async function () {
-      var title = tin.value.trim(); if (!title) return;
-      var when = din.value ? new Date(din.value).getTime() : null; S.draft.task = ''; S.draft.due = '';
-      var args = { title: title }; if (when && isFinite(when)) { args.dueAt = when; args.remindAt = when; }
-      await perform({ type: 'task.create', args: args }, 'you'); render();
-    } })));
-    var open = S.tasks.filter(function (t) { return !t.done; }), done = S.tasks.filter(function (t) { return t.done; });
-    var c = h('div', { class: 'card' }, h('h2', { text: 'Open (' + open.length + ')' }));
-    if (!open.length) c.appendChild(h('p', { class: 'mute', text: 'No open tasks.' }));
-    open.forEach(function (t) { c.appendChild(taskRow(t)); }); el.appendChild(c);
-    if (done.length) { var d = h('div', { class: 'card' }, h('h2', { text: 'Done (' + done.length + ')' })); done.slice(0, 30).forEach(function (t) { d.appendChild(taskRow(t)); }); el.appendChild(d); }
     return el;
   }
   function viewNotes() {
@@ -367,7 +614,7 @@
     el.appendChild(c); return el;
   }
   function viewSettings() {
-    var el = h('div', {}, h('h1', { text: 'Settings' }));
+    var el = h('div', {}, h('h1', { text: 'Settings' }), h('div', { class: 'card profile' }, h('div', { class: 'avatar big', text: ((S.user.displayName || S.user.email || 'V').charAt(0)).toUpperCase() }), h('div', {}, h('b', { text: S.user.displayName || (S.user.email || '').split('@')[0] }), h('div', { class: 'mute', text: S.user.email || '' }))));
     var tot = { n: 0, i: 0, o: 0, c: 0 }, by = {};
     S.usage.forEach(function (u) { tot.n++; tot.i += u.inTok || 0; tot.o += u.outTok || 0; tot.c += u.costUsd || 0; var b = by[u.provider] = by[u.provider] || { n: 0, c: 0 }; b.n++; b.c += u.costUsd || 0; });
     var cc = h('div', { class: 'card' }, h('h2', { text: 'AI use this month' }), h('p', { text: tot.n + ' AI calls · ' + tot.i + ' tokens in · ' + tot.o + ' out · about ' + money(tot.c) }));
@@ -382,7 +629,7 @@
       hc.appendChild(h('p', { text: S.health.models.length ? 'AI models connected: ' + S.health.models.join(', ') : 'No AI model is connected yet. Quick commands still work.' }));
     }
     el.appendChild(hc);
-    var pc = h('div', { class: 'card stack' }, h('h2', { text: 'Phone alerts' }), h('p', { class: 'mute', text: PUSH.on() ? 'On for this phone. Your reminders arrive even when the app is closed.' : 'Get your reminders as phone notifications, even when the app is closed. Each alert holds the reminder text you wrote and the time; the server keeps that until the alert is sent.' }));
+    var pc = h('div', { class: 'card stack' }, h('h2', { text: 'Phone alerts' }), h('p', { class: 'mute', text: PUSH.on() ? 'On for this phone. Your reminders arrive even when the app is closed.' : 'Get your reminders as phone notifications, even when the app is closed. Each alert holds the reminder or bill text and the time; the server keeps that until the alert is sent.' }));
     if (!PUSH.supported()) pc.appendChild(h('p', { class: 'mute', text: 'This browser cannot receive alerts while it is closed. Try Chrome on Android, or on iPhone open the page in Safari and add it to your Home Screen.' }));
     else {
       if (PUSH.iosNeedsInstall()) pc.appendChild(h('p', { class: 'mute', text: 'iPhone: open this page in Safari, tap Share, then Add to Home Screen. Open it from your Home Screen and turn alerts on there.' }));
@@ -398,7 +645,7 @@
     nc.appendChild(h('button', { class: 'ghost', text: ('Notification' in window) ? (Notification.permission === 'granted' ? 'Notifications are on' : 'Turn on notifications') : 'Notifications not supported here', disabled: !('Notification' in window) || Notification.permission === 'granted', onclick: function () { Notification.requestPermission().then(render); } }));
     el.appendChild(nc);
     el.appendChild(h('div', { class: 'card' }, h('h2', { text: 'Your data and privacy' }),
-      h('p', { class: 'mute', text: 'Your notes, tasks, chat and history are stored in your own private area of Firebase. The database rules let only your account read or change them. They are encrypted in transit and at rest by Google, but they are not end-to-end encrypted, so Google can technically access stored data. When you use the AI, your message plus a small part of your memory, notes and open tasks is sent to the AI company that answers it. Before that, emails, phone numbers, card-style numbers and similar details are replaced with placeholders, but names and details written in normal sentences are not hidden. Quick commands such as "add task" are handled on our server and are not sent to an AI company. Nothing is sold or used for ads.' }),
+      h('p', { class: 'mute', text: 'Your notes, tasks, bills, spending, chat and history are stored in your own private area of Firebase. The database rules let only your account read or change them. They are encrypted in transit and at rest by Google, but they are not end-to-end encrypted, so Google can technically access stored data. When you use the AI, your message plus a small part of your memory, notes and open tasks is sent to the AI company that answers it. Before that, emails, phone numbers, card-style numbers and similar details are replaced with placeholders, but names and details written in normal sentences are not hidden. If you use the microphone, the speech service built into your browser turns your voice into text first. Quick commands such as "add task" are handled on our server and are not sent to an AI company. Nothing is sold or used for ads.' }),
       h('div', { class: 'stack' }, h('button', { class: 'ghost', text: 'Download all my data', onclick: exportAll }), h('button', { class: 'danger', text: 'Delete all my data and account', onclick: wipe }), h('button', { class: 'ghost', text: 'Sign out', onclick: function () { PUSH.disable().catch(function () { }).then(function () { auth.signOut(); }); } }))));
     return el;
   }
@@ -406,7 +653,7 @@
   async function exportAll() {
     try {
       var out = { exportedAt: new Date().toISOString(), email: S.user.email };
-      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage']) { var s = await col(n).get(); out[n] = s.docs.map(function (d) { var o = d.data(); Object.keys(o).forEach(function (k) { if (o[k] && o[k].toMillis) o[k] = new Date(o[k].toMillis()).toISOString(); }); o.id = d.id; return o; }); }
+      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses']) { var s = await col(n).get(); out[n] = s.docs.map(function (d) { var o = d.data(); Object.keys(o).forEach(function (k) { if (o[k] && o[k].toMillis) o[k] = new Date(o[k].toMillis()).toISOString(); }); o.id = d.id; return o; }); }
       var a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' })), download: 'vyqil-assistant-data.json' }); document.body.appendChild(a); a.click(); a.remove();
     } catch (e) { S.notice = nice(e); render(); }
   }
@@ -414,45 +661,55 @@
     if (prompt('This permanently deletes everything and your account. Type DELETE to confirm.') !== 'DELETE') return;
     try {
       await PUSH.disable().catch(function () { });
-      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage']) { var again = true; while (again) { var s = await col(n).limit(400).get(); again = !s.empty; var b = db.batch(); s.docs.forEach(function (d) { b.delete(d.ref); }); if (again) await b.commit(); } }
+      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses']) { var again = true; while (again) { var s = await col(n).limit(400).get(); again = !s.empty; var b = db.batch(); s.docs.forEach(function (d) { b.delete(d.ref); }); if (again) await b.commit(); } }
       try { await S.user.delete(); } catch (e) { alert('Your data is deleted. To remove the account itself, sign out, sign in again and tap this button once more.'); }
       auth.signOut();
     } catch (e) { S.notice = nice(e); render(); }
   }
 
   // ---------- sign-in screen ----------
+  function viewWelcome() {
+    return h('div', { class: 'welcome' }, h('div', { class: 'wbadge' }, icon('ai')), h('h1', { text: 'Vyqil Assistant' }), h('p', { class: 'sub', text: 'Your personal assistant, always here for you.' }),
+      h('div', { class: 'wfeat' }, ['Tasks, reminders and a calendar', 'Bills, subscriptions and spending', 'Ask by typing or talking'].map(function (t) { return h('div', { class: 'wf', text: t }); })),
+      h('div', { class: 'wbtns' }, h('button', { text: 'Get Started', onclick: function () { S.welcome = false; S.authMode = 'create'; render(); } }), h('button', { class: 'linkbtn', text: 'Sign In', onclick: function () { S.welcome = false; S.authMode = 'in'; render(); } })));
+  }
   function viewAuth() {
-    var em = h('input', { type: 'email', placeholder: 'Email', autocomplete: 'email', 'aria-label': 'Email' }), pw = h('input', { type: 'password', placeholder: 'Password', autocomplete: 'current-password', 'aria-label': 'Password' });
+    var create = S.authMode === 'create';
+    var em = h('input', { type: 'email', placeholder: 'Email', autocomplete: 'email', 'aria-label': 'Email' }), pw = h('input', { type: 'password', placeholder: 'Password', autocomplete: create ? 'new-password' : 'current-password', 'aria-label': 'Password' });
     var msg = h('p', { class: 'err', text: S.authMsg });
-    function go(fn) { msg.className = 'err'; msg.textContent = ''; return fn().catch(function (e) { msg.textContent = nice(e); }); }
-    return h('div', { class: 'auth' }, h('img', { class: 'logo', src: 'icon.svg', alt: '' }), h('h1', { class: 'center', text: 'Vyqil Assistant' }), h('p', { class: 'center mute', text: 'Your tasks, reminders and memory in one place.' }),
+    function go2(fn) { msg.className = 'err'; msg.textContent = ''; return fn().catch(function (e) { msg.textContent = nice(e); }); }
+    return h('div', { class: 'auth' }, h('div', { class: 'wbadge' }, icon('ai')), h('h1', { class: 'center', text: create ? 'Create your account' : 'Welcome back' }), h('p', { class: 'center mute', text: 'Your tasks, reminders, bills and memory in one place.' }),
       h('div', { class: 'card stack' },
-        h('button', { text: 'Continue with Google', onclick: function () { go(function () { return auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); }); } }),
+        h('button', { class: 'ghost', text: 'Continue with Google', onclick: function () { go2(function () { return auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); }); } }),
         h('div', { class: 'mute center', text: 'or use email' }), em, pw, msg,
-        h('button', { class: 'ghost', text: 'Sign in', onclick: function () { go(function () { return auth.signInWithEmailAndPassword(em.value.trim(), pw.value); }); } }),
-        h('button', { class: 'ghost', text: 'Create account', onclick: function () { go(function () { return auth.createUserWithEmailAndPassword(em.value.trim(), pw.value); }); } }),
-        h('button', { class: 'ghost', text: 'Forgot password', onclick: function () { go(function () { return auth.sendPasswordResetEmail(em.value.trim()).then(function () { msg.className = 'ok'; msg.textContent = 'If that email has an account, a reset link is on its way.'; }); }); } })));
+        h('button', { text: create ? 'Create account' : 'Sign in', onclick: function () { go2(function () { return create ? auth.createUserWithEmailAndPassword(em.value.trim(), pw.value) : auth.signInWithEmailAndPassword(em.value.trim(), pw.value); }); } }),
+        h('button', { class: 'linkbtn', text: create ? 'I already have an account' : 'Create a new account', onclick: function () { S.authMode = create ? 'in' : 'create'; render(); } }),
+        h('button', { class: 'linkbtn', text: 'Forgot password', onclick: function () { go2(function () { return auth.sendPasswordResetEmail(em.value.trim()).then(function () { msg.className = 'ok'; msg.textContent = 'If that email has an account, a reset link is on its way.'; }); }); } }),
+        h('button', { class: 'linkbtn', text: 'Back', onclick: function () { S.welcome = true; render(); } })));
   }
 
   // ---------- shell ----------
   function render() {
     var keepScroll = window.scrollY; clear(root);
-    if (!S.user) { root.appendChild(viewAuth()); return; }
-    var v = { home: viewHome, chat: viewChat, tasks: viewTasks, notes: viewNotes, memory: viewMemory, history: viewHistory, settings: viewSettings }[S.tab]();
+    if (!S.user) { root.appendChild(S.welcome ? viewWelcome() : viewAuth()); return; }
+    var v = { home: viewHome, planner: viewPlanner, chat: viewChat, finance: viewFinance, more: viewMore, notes: viewNotes, memory: viewMemory, history: viewHistory, settings: viewSettings, timer: function () { return viewTimer(false); }, focus: function () { return viewTimer(true); }, calc: viewCalc }[S.tab]();
+    if (['notes', 'memory', 'history', 'settings'].indexOf(S.tab) >= 0) v.insertBefore(h('button', { class: 'backlink', onclick: function () { go('more'); } }, icon('back'), h('span', { text: 'More' })), v.firstChild);
     root.appendChild(v);
     var due = dueReminders().length + S.approvals.length;
-    root.appendChild(h('nav', { class: 'tabs', 'aria-label': 'Main' }, TABS.map(function (t) {
-      return h('button', { class: S.tab === t[0] ? 'on' : '', 'aria-label': t[1], onclick: function () { S.tab = t[0]; S.notice = ''; render(); window.scrollTo(0, 0); } }, icon(t[0]), h('span', { class: 'lbl', text: t[1] }), (t[0] === 'home' && due) ? h('span', { class: 'dot', text: String(due) }) : null);
+    root.appendChild(h('nav', { class: 'tabs', 'aria-label': 'Main' }, NAV.map(function (t) {
+      var on = S.tab === t[0] || (t[0] === 'more' && MORE_TABS.indexOf(S.tab) >= 0);
+      return h('button', { class: (on ? 'on ' : '') + (t[0] === 'chat' ? 'ai' : ''), 'aria-label': t[0] === 'chat' ? 'AI assistant' : t[1], 'aria-current': on ? 'page' : null, onclick: function () { if (t[0] === 'chat') { openChat(); return; } S.tab = t[0]; S.notice = ''; render(); window.scrollTo(0, 0); } },
+        h('span', { class: 'ico-wrap' }, icon(t[2])), h('span', { class: 'lbl', text: t[1] }), (t[0] === 'home' && due) ? h('span', { class: 'dot', text: String(due) }) : null);
     })));
-    if (S.tab === 'chat') window.scrollTo(0, document.body.scrollHeight); else window.scrollTo(0, keepScroll);
+    if (S.tab === 'chat' && S.chats.length) window.scrollTo(0, document.body.scrollHeight); else window.scrollTo(0, keepScroll);
   }
 
   // ---------- live data ----------
   function listen(name, q, key) {
-    return q.onSnapshot(function (s) { S[key] = s.docs.map(function (d) { var o = d.data(); o.id = d.id; if (o.createdAt === null) o.createdAt = Date.now(); return o; }); if (key === 'tasks') PUSH.soon(); render(); }, function (e) { S.notice = nice(e); render(); });
+    return q.onSnapshot(function (s) { S[key] = s.docs.map(function (d) { var o = d.data(); o.id = d.id; if (o.createdAt === null) o.createdAt = Date.now(); return o; }); if (key === 'tasks' || key === 'bills') PUSH.soon(); render(); }, function (e) { S.notice = nice(e); render(); });
   }
   auth.onAuthStateChanged(function (u) {
-    S.unsubs.forEach(function (f) { f(); }); S.unsubs = []; S.user = u; S.tasks = S.notes = S.memories = S.history = S.chats = S.approvals = S.usage = []; S.tab = 'home'; S.health = null;
+    S.unsubs.forEach(function (f) { f(); }); S.unsubs = []; S.user = u; S.tasks = S.notes = S.memories = S.history = S.chats = S.approvals = S.usage = S.bills = S.expenses = []; S.budget = 0; S.tab = 'home'; if (u) S.welcome = false; S.health = null;
     if (u) {
       var ms0 = new Date(); ms0.setDate(1); ms0.setHours(0, 0, 0, 0);
       S.unsubs = [
@@ -462,7 +719,10 @@
         listen('history', col('history').orderBy('createdAt', 'desc').limit(60), 'history'),
         listen('chats', col('chats').orderBy('createdAt', 'desc').limit(30), 'chats'),
         listen('approvals', col('approvals').where('status', '==', 'pending').limit(20), 'approvals'),
-        listen('usage', col('usage').where('createdAt', '>=', ms0).limit(1000), 'usage')
+        listen('usage', col('usage').where('createdAt', '>=', ms0).limit(1000), 'usage'),
+        listen('bills', col('bills').orderBy('createdAt', 'desc').limit(200), 'bills'),
+        listen('expenses', col('expenses').where('createdAt', '>=', ms0).limit(500), 'expenses'),
+        db.collection('users').doc(u.uid).collection('settings').doc('finance').onSnapshot(function (d) { S.budget = d.exists ? (+d.data().budget || 0) : 0; render(); }, function () { /* optional */ })
       ];
     }
     render();
