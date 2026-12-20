@@ -190,7 +190,7 @@
     var box = window.document.createElement('div'); box.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px';
     function mk(tag, label, ghost) { var a = window.document.createElement(tag); a.className = 'btn' + (ghost ? ' ghost' : ''); a.textContent = label; if (tag === 'button') a.type = 'button'; box.appendChild(a); return a; }
     var ph = String(p.phone || '').replace(/[^0-9+]/g, '');
-    if (ph) { var sm = mk('a', 'Text', !!p.to); sm.href = 'sms:' + ph + '?&body=' + encodeURIComponent(p.body.replace(/\n\n/g, '\n')); sm.addEventListener('click', function () { if (onSent) onSent(); }); }
+    if (ph) { var sm = mk('a', 'Text', !!p.to); sm.href = 'sms:' + ph + (/iPhone|iPad|iPod/.test(navigator.userAgent) ? '&body=' : '?body=') + encodeURIComponent(p.body.replace(/\n\n/g, '\n')); sm.addEventListener('click', function () { if (onSent) onSent(); }); }
     var cp = mk('button', 'Copy', true);
     cp.addEventListener('click', async function () { try { await navigator.clipboard.writeText(p.body); cp.textContent = 'Copied'; if (onSent) onSent(); } catch (e) { cp.textContent = 'Could not copy'; } });
     return box;

@@ -51,9 +51,9 @@
         send.addEventListener('click', async function () { send.disabled = true; var r = await vflow.reminderToPortal(ctx, i); send.disabled = false; if (r.ok) mark(); popup(i, r, mark); });
       }
       else if (i.msg && (i.msg.to || !i.msg.phone)) { send = el('a', 'b', i.remindedToday ? 'Send again' : 'Send reminder'); send.href = vcompose.href(i.msg); send.addEventListener('click', function () { this.href = vcompose.href(i.msg); mark(); }); }
-      else if (i.msg && i.msg.phone) { send = el('a', 'b', i.remindedToday ? 'Text again' : 'Text reminder'); send.href = 'sms:' + String(i.msg.phone).replace(/[^0-9+]/g, '') + '?&body=' + encodeURIComponent(i.msg.body.replace(/\n\n/g, '\n')); send.addEventListener('click', mark); }
+      else if (i.msg && i.msg.phone) { send = el('a', 'b', i.remindedToday ? 'Text again' : 'Text reminder'); send.href = 'sms:' + String(i.msg.phone).replace(/[^0-9+]/g, '') + (/iPhone|iPad|iPod/.test(navigator.userAgent) ? '&body=' : '?body=') + encodeURIComponent(i.msg.body.replace(/\n\n/g, '\n')); send.addEventListener('click', mark); }
       if (send) r1.appendChild(send);
-      if (i.msg && i.msg.to && i.msg.phone) { var tx = el('a', 'b g', 'Text'); tx.href = 'sms:' + String(i.msg.phone).replace(/[^0-9+]/g, '') + '?&body=' + encodeURIComponent(i.msg.body.replace(/\n\n/g, '\n')); tx.addEventListener('click', mark); r1.appendChild(tx); }
+      if (i.msg && i.msg.to && i.msg.phone) { var tx = el('a', 'b g', 'Text'); tx.href = 'sms:' + String(i.msg.phone).replace(/[^0-9+]/g, '') + (/iPhone|iPad|iPod/.test(navigator.userAgent) ? '&body=' : '?body=') + encodeURIComponent(i.msg.body.replace(/\n\n/g, '\n')); tx.addEventListener('click', mark); r1.appendChild(tx); }
       var r2 = el('div', 'row');
       var lt = el('button', 'b g', 'Later'); lt.type = 'button';
       lt.addEventListener('click', function () { t.remove(); i.snoozed = true; try { i.later().catch(function () { /* optional */ }); } catch (e) { /* optional */ } if (!box.children.length) box.style.display = 'none'; });
