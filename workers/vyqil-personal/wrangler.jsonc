@@ -21,7 +21,7 @@
     // Model names for the direct Anthropic step.
     "CLAUDE_MODEL": "claude-haiku-5-5",
     // Model names for the OpenRouter steps. Copy each exact name from openrouter.ai/models. Empty = skipped.
-    "OR_CLAUDE_MODEL": "anthropic/claude-haiku-5.5",
+    "OR_CLAUDE_MODEL": "",
     "OR_GEMINI_MODEL": "google/gemini-2.5-flash-lite",
     "OR_GPTOSS_MODEL": "openai/gpt-oss-120b",
     "OR_QWEN_MODEL": "",
