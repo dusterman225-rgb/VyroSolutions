@@ -117,60 +117,6 @@ body {
    One clean visual layer only.
    ========================================================= */
 
-.screen:not(#welcome-screen)::before {
-    content: "";
-
-    position: absolute;
-    left: -15%;
-    right: -15%;
-    bottom: 18%;
-    height: 1px;
-
-    background:
-        linear-gradient(
-            90deg,
-            transparent 0%,
-            rgba(148, 207, 249, 0.08) 18%,
-            rgba(148, 207, 249, 0.55) 50%,
-            rgba(148, 207, 249, 0.08) 82%,
-            transparent 100%
-        );
-
-    box-shadow:
-        0 0 10px rgba(148, 207, 249, 0.18),
-        0 0 28px rgba(148, 207, 249, 0.10);
-
-    pointer-events: none;
-    z-index: 0;
-}
-
-.screen:not(#welcome-screen)::after {
-    content: "";
-
-    position: absolute;
-    left: 50%;
-    bottom: calc(18% - 1px);
-
-    width: min(92vw, 520px);
-    height: min(46vw, 260px);
-
-    transform: translateX(-50%);
-
-    border-radius: 520px 520px 0 0;
-
-    background:
-        radial-gradient(
-            ellipse at center bottom,
-            rgba(148, 207, 249, 0.16) 0%,
-            rgba(148, 207, 249, 0.07) 32%,
-            rgba(148, 207, 249, 0.025) 52%,
-            transparent 74%
-        );
-
-    pointer-events: none;
-    z-index: 0;
-}
-
 .screen:not(#welcome-screen) > * {
     position: relative;
     z-index: 1;
