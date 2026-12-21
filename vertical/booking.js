@@ -90,12 +90,14 @@
     var url = portalBase() + '?e=' + encodeURIComponent(emailOf(r));
     Q.tools.showText('Customer portal link', 'Hi ' + first(nameOf(r)) + ',\n\nYou can see your appointments and invoices and request a new appointment in your customer portal:\n' + url + '\n\nSign in with your email and password. If you have not set a password yet, use the email we sent, or tap "Forgot your password?" on that page.\n\nThank you,\n' + S().biz.name, r.phone);
   }
+  function inviteAlert(portalId) { var go = function (V) { if (V && portalId) V.notify('custPortals', portalId, 'invite', C.id); }; if (window.VQCust) return go(window.VQCust); var sc = document.createElement('script'); sc.src = '../shared/custalerts.js'; sc.onload = function () { go(window.VQCust); }; document.head.appendChild(sc); }
   function invite(r) {
     var email = emailOf(r); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { Q.toast('Add ' + (nameOf(r) || 'the customer') + '\'s email first, then try again.'); return; }
     Q.ask('Create a customer portal for ' + email + '? New members are emailed a link to set a password. If they already have a Vyqil account, you will get their portal link to send instead.', 'Invite', async function () {
       Q.toast('Inviting...'); var res = await makeLogin(email); if (res.error) { Q.toast(res.error); return; }
       var ref = Q.db.collection('custPortals').doc();
       try { await ref.set(portalDoc(r)); await Q.recs().doc(r.id).update({ portalId: ref.id, updatedAt: Q.FV.serverTimestamp() }); } catch (e) { Q.toast(Q.friendly(e)); return; }
+      inviteAlert(ref.id);
       if (res.existing && Q.portalExisting) { r.portalId = ref.id; Q.portalExisting(r); return; }
       Q.toast(res.mailError ? 'Login ready, but the email could not be sent (' + res.mailError + '). Send them the link and ask them to tap Forgot your password.' : res.existing ? 'That email already had a Vyqil login, so we emailed a link to set a new password.' : 'Invitation emailed.'); r.portalId = ref.id; portalLink(r);
     });
@@ -113,7 +115,7 @@
     var res = await makeLogin(email); if (res.error) return { error: res.error };
     var ref = Q.db.collection('custPortals').doc();
     try { await ref.set(portalDoc(r)); await Q.recs().doc(r.id).update({ portalId: ref.id, updatedAt: Q.FV.serverTimestamp() }); } catch (e) { return { error: Q.friendly(e) }; }
-    r.portalId = ref.id; return { ok: true, existing: res.existing, mailError: res.mailError };
+    r.portalId = ref.id; inviteAlert(ref.id); return { ok: true, existing: res.existing, mailError: res.mailError };
   }
   function addPortalActions() {
     if (P && C.kinds && C.kinds[P.kind]) Q.portalInvite = { kind: P.kind, coll: 'custPortals', noun: 'customer', emailOf: emailOf, linkOf: function (r) { return portalBase() + '?e=' + encodeURIComponent(emailOf(r)); }, quiet: quietInvite, after: function (r) { portalLink(r); } };

@@ -18,6 +18,10 @@
     realtor: { one: 'agent', many: 'agents', appts: 'Appointments', req: 'Request an appointment', bills: 'Invoices' }
   };
   var W = WORDS[((location.pathname.match(/\/(services|salon|photo|events|caters|auto|lessons|realtor)\//) || [])[1])] || { one: 'business', many: 'businesses', appts: 'Appointments', req: 'Request an appointment', bills: 'Invoices' };
+  var APP = (location.pathname.match(/\/(services|salon|photo|events|caters|auto|lessons|realtor)\//) || [])[1] || 'services';
+  function lib(file, name, fn) { if (window[name]) return fn(window[name]); var sc = document.createElement('script'); sc.src = '../shared/' + file; sc.onload = function () { fn(window[name]); }; sc.onerror = function () { fn(null); }; document.head.appendChild(sc); }
+  function alertTeam(portalId, kind) { lib('custalerts.js', 'VQCust', function (V) { if (V) V.notify('custPortals', portalId, kind, APP); }); }
+  function payNow(parent, p, amountCents, note) { lib('paynow.js', 'VQPayNow', function (P) { if (P) P.button(parent, p.payMethods || [], { biz: p.bizName || 'the business', amountCents: amountCents || 0, note: note || '', cls: 'btn' }); }); }
   function money(c) { c = Math.round(+c || 0); return '$' + Math.floor(c / 100).toLocaleString('en-US') + '.' + ('0' + (c % 100)).slice(-2); }
   try { window.VYRO_HELP_APP = 'customer'; window.VYRO_HELP_CHIPS = ['How do I request an appointment?', 'How do I pay?', 'I forgot my password', 'How do I contact support?']; var hc = document.createElement('script'); hc.src = '/shared/helpbot-config.js'; hc.onload = function () { var hb = document.createElement('script'); hb.src = '/shared/helpbot.js'; document.head.appendChild(hb); { var hs = document.createElement('style'); hs.textContent = '#hbBtn{right:10px!important;bottom:10px!important;padding:7px 13px!important;font-size:.8rem!important;box-shadow:0 2px 8px rgba(0,0,0,.35)!important}#hbBox{bottom:52px!important}'; document.head.appendChild(hs); } }; document.head.appendChild(hc); } catch (e) { /* optional */ }
   var qs = new URLSearchParams(location.search), PUSH = String(window.VYQIL_PUSH_URL || 'https://vyqil-push.dusterman225.workers.dev').replace(/\/$/, '');
@@ -290,8 +294,10 @@
           var inv = function () { return { title: 'Invoice ' + (n.n || ''), body: [p.bizName || '', '', 'Invoice ' + (n.n || '') + (n.t ? ' - ' + n.t : ''), n.d ? 'Due: ' + n.d : '', 'Amount: ' + money(n.a), 'Status: ' + (n.s || '')].filter(function (x, i) { return x !== '' || i < 2; }).join('\n'), plain: true }; };
           rr.style.cursor = 'pointer';
           rr.addEventListener('click', function () { seenMark(p.id, key); rr.classList.remove('vqneon'); refreshNeon(); loadSC(function () { VQSigned.show(inv()); }); });
-          invRows.push({ el: rr, urgent: n.s !== 'Paid' && soonDue(n.d) });
+          var iw = el('div'); iw.appendChild(rr); if (n.s !== 'Paid') { var pw = el('div'); pw.style.cssText = 'padding:0 4px 8px'; iw.appendChild(pw); payNow(pw, p, +n.a || 0, 'Invoice ' + (n.n || '')); }
+          invRows.push({ el: iw, urgent: n.s !== 'Paid' && soonDue(n.d) });
         });
+        lib('custalerts.js', 'VQCust', function (V) { if (V) V.dueReminders('c' + p.id, p.bizName, p.invoices.map(function (n, ix) { return { id: (n.n || 'x' + ix), label: 'Invoice ' + (n.n || ''), due: n.d, paid: n.s === 'Paid' }; })); });
         foldList(invHold, W.bills, invRows);
       }
       if ((p.payMethods || []).length) payBox(wrap, p.payMethods);
@@ -312,7 +318,7 @@
     // Contracts, quotes and invoices the business shared for signing or approval.
     function docsSection(c, p, u) {
       var hold = el('div'); c.appendChild(hold);
-      function kindOf(x) { var t = String(x.title || '').toLowerCase(); return /invoice/.test(t) ? 'Invoices to sign' : /quote|estimate|proposal/.test(t) ? 'Quotes to approve' : /lease|contract|agreement/.test(t) ? 'Contracts and agreements' : 'Other documents'; }
+      function kindOf(x) { var t = String(x.title || '').toLowerCase(); return /invoice/.test(t) ? 'Invoices to approve' : /quote|estimate|proposal/.test(t) ? 'Quotes to approve' : /lease|contract|agreement/.test(t) ? 'Contracts and agreements' : 'Other documents'; }
       function load() {
         db.collection('custPortals').doc(p.id).collection('docs').get().then(function (sn) {
           hold.textContent = '';
@@ -334,7 +340,7 @@
             if (signNeeded) nSign++; if (apprNeeded) nAppr++; if (x.physicalRequired && !x.physicalReceivedOn) nPhys++; flagBiz();
             var wrap = el('div'), row = el('div', 'row' + (!seen[key] ? ' vqneon' : '')), m = el('div', 'm'); m.appendChild(el('b', '', x.title || 'Document'));
             var st = signNeeded ? 'Needs your signature' + (x.signBy ? ' by ' + x.signBy : '') + (x.signBy && soonDue(x.signBy) && new Date(x.signBy + 'T23:59:59') < new Date() ? ' (past due)' : '')
-              : x.sig ? 'Signed by you' : x.approvedAt ? 'Approved by you' : x.response === 'declined' ? 'You declined this' : x.response === 'revise' ? 'You asked for changes' : apprNeeded ? 'Needs your answer: approve, ask for changes or decline' : (x.physicalRequired && !x.physicalReceivedOn && !x.needsSignature) ? 'Print, sign by hand, then deliver it' : 'Tap to read';
+              : x.sig ? 'Signed by you' : x.approvedAt ? 'Approved by you' : x.response === 'declined' ? 'You rejected this' : x.response === 'revise' ? 'You asked for changes' : apprNeeded ? 'Needs your answer: approve, ask for changes or reject' : (x.physicalRequired && !x.physicalReceivedOn && !x.needsSignature) ? 'Print, sign by hand, then deliver it' : 'Tap to read';
             m.appendChild(el('span', '', st)); try { if (window.VQPhys && (x.needsSignature || x.needsApproval || x.physicalRequired)) VQPhys.rowMark(row, x, m, { ref: db.collection('custPortals').doc(p.id).collection('docs').doc(d.id), notify: function (msg) { return db.collection('custMsgs').add({ portalId: p.id, bizId: p.bizId, custEmail: String(u.email).toLowerCase(), custUid: u.uid, from: 'customer', body: String(msg).slice(0, 1000), status: 'new', createdAt: FV.serverTimestamp() }).then(function (r2) { notify('cmsg', r2.id); }); } }); } catch (rm) { /* optional */ } row.appendChild(m); row.style.cursor = 'pointer'; wrap.appendChild(row);
             var panel = el('div'); panel.style.cssText = 'display:none;padding:10px 4px'; wrap.appendChild(panel); var built = false;
             row.addEventListener('click', function () {
@@ -344,6 +350,7 @@
               var body = el('pre', 'hint'); body.style.cssText = 'white-space:pre-wrap;word-break:break-word;font-family:inherit;max-height:320px;overflow:auto;margin:8px 0'; body.textContent = x.body || ''; panel.appendChild(body);
               var br = el('div', 'btns'); panel.appendChild(br); var pr = el('button', 'btn ghost sm', 'View and print'); pr.type = 'button'; br.appendChild(pr); pr.onclick = function () { loadSC(function () { VQSigned.show({ title: x.title || 'Document', body: x.body || '', sig: x.sig || null, signedAt: x.signedAt || null, plain: !x.sig }); }); }; var pdf = el('button', 'btn ghost sm', 'Download PDF'); pdf.type = 'button'; br.appendChild(pdf);
               loadSC(function () { VQSigned.attach(pdf, function () { return { title: x.title || 'Document', body: x.body, sig: x.sig || null, signedAt: x.signedAt || null, plain: !x.sig }; }); });
+              if (/invoice/i.test(String(x.title || '')) || x.kind === 'invoice') { var pnw = el('div'); pnw.style.cssText = 'margin:8px 0'; panel.appendChild(pnw); payNow(pnw, p, 0, x.title || 'Invoice'); }
               var dref = db.collection('custPortals').doc(p.id).collection('docs').doc(d.id), msg = el('div', 'note err');
               if (signNeeded && window.VQSign) {
                 var c1 = el('label', 'row'), i1 = el('input'); i1.type = 'checkbox'; c1.appendChild(i1); c1.appendChild(el('span', '', ' I have read this and I agree to it.'));
@@ -358,11 +365,11 @@
                 };
               }
               if (apprNeeded) {
-                var who = String(p.custName || u.email).slice(0, 80), ok = el('button', 'btn', 'Approve'), ch = el('button', 'btn ghost', 'Ask for changes'), no = el('button', 'btn ghost', 'Decline'); ok.type = ch.type = no.type = 'button';
+                var who = String(p.custName || u.email).slice(0, 80), ok = el('button', 'btn', 'Approve'), ch = el('button', 'btn ghost', 'Ask for changes'), no = el('button', 'btn ghost', 'Reject'); ok.type = ch.type = no.type = 'button';
                 var rb = el('div', 'btns'); [ok, ch, no].forEach(function (b) { rb.appendChild(b); }); panel.appendChild(rb); panel.appendChild(msg);
-                ok.onclick = function () { ok.disabled = true; dref.update({ approvedBy: who, approvedAt: FV.serverTimestamp() }).then(function () { try { VQPhys.sent(p.bizName); } catch (e3) { /* ignore */ } load(); }, function () { ok.disabled = false; msg.textContent = 'Could not save your answer. Try again.'; }); };
-                function reply(kind) { var why = prompt(kind === 'declined' ? 'Why are you declining? (a few words)' : 'What would you like changed?'); if (why === null) return; why = why.trim(); if (why.length < 3) { msg.textContent = 'Please add a few words.'; return; }
-                  dref.update({ response: kind, responseReason: why.slice(0, 1000), respondedBy: who, respondedAt: FV.serverTimestamp() }).then(function () { try { VQPhys.sent(p.bizName); } catch (e3) { /* ignore */ } load(); }, function () { msg.textContent = 'Could not save your answer. Try again.'; }); }
+                ok.onclick = function () { ok.disabled = true; dref.update({ approvedBy: who, approvedAt: FV.serverTimestamp() }).then(function () { try { VQPhys.sent(p.bizName); } catch (e3) { /* ignore */ } alertTeam(p.id, 'capprove'); load(); }, function () { ok.disabled = false; msg.textContent = 'Could not save your answer. Try again.'; }); };
+                function reply(kind) { var why = prompt(kind === 'declined' ? 'Why are you rejecting this? (a few words)' : 'What would you like changed?'); if (why === null) return; why = why.trim(); if (why.length < 3) { msg.textContent = 'Please add a few words.'; return; }
+                  dref.update({ response: kind, responseReason: why.slice(0, 1000), respondedBy: who, respondedAt: FV.serverTimestamp() }).then(function () { try { VQPhys.sent(p.bizName); } catch (e3) { /* ignore */ } alertTeam(p.id, kind === 'declined' ? 'cdecline' : 'crevise'); load(); }, function () { msg.textContent = 'Could not save your answer. Try again.'; }); }
                 ch.onclick = function () { reply('revise'); }; no.onclick = function () { reply('declined'); };
               }
             });
