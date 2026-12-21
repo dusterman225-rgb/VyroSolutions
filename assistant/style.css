@@ -128,3 +128,6 @@ button.xbtn{margin-top:18px;width:54px;height:54px;border-radius:50%;background:
 .sw i{position:absolute;inset:0;border-radius:999px;background:#cfd6e6;transition:.2s}
 .sw i:before{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:.2s}
 .sw input:checked+i{background:var(--acc)}.sw input:checked+i:before{transform:translateX(20px)}
+
+.stoppill{position:fixed;left:50%;transform:translateX(-50%);bottom:92px;z-index:60;border:0;border-radius:999px;background:#e5484d;color:#fff;font-weight:700;font-size:.95rem;padding:12px 24px;box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer}
+.stopreq{margin-top:8px}

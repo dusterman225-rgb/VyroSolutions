@@ -94,23 +94,26 @@
     text = text.trim(); if (!text || S.busy) return;
     S.busy = true; S.draft.chat = ''; S.notice = ''; render();
     var relNotes = relevantNotes(text), recent = S.chats.slice(0, 8).reverse().map(function (c) { return { role: c.role, text: c.text }; });
-    try { await col('chats').add({ role: 'user', text: text.slice(0, 2000), createdAt: SV() }); } catch (e) { S.busy = false; S.notice = nice(e); render(); return; }
-    var out, status = 0;
+    col('chats').add({ role: 'user', text: text.slice(0, 2000), createdAt: SV() }).catch(function (e) { S.notice = nice(e); render(); });
+    var out, status = 0, ctl = ('AbortController' in window) ? new AbortController() : null; S.ctl = ctl;
     try {
       var tok = await S.user.getIdToken();
-      var r = await fetch(API + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({
+      var r = await fetch(API + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, signal: ctl ? ctl.signal : undefined, body: JSON.stringify({
         text: text, tz: new Date().getTimezoneOffset(),
         context: { notes: relNotes, memories: S.memories.slice(0, 40).map(function (m) { return { text: m.text }; }), tasks: S.tasks.slice(0, 60).map(function (t) { return { id: t.id, title: t.title, done: !!t.done, dueAt: t.dueAt || null }; }), recent: recent } }) });
       status = r.status; out = await r.json();
-    } catch (e) { out = { error: 'network', message: 'I could not reach the assistant. Check your connection and try again.' }; }
+    } catch (e) { out = (e && e.name === 'AbortError') ? { aborted: true } : { error: 'network', message: 'I could not reach the assistant. Check your connection and try again.' }; }
+    S.ctl = null;
+    if (out.aborted) { S.busy = false; render(); return; }
     (out.spent || []).forEach(function (u) { col('usage').add({ provider: String(u.provider).slice(0, 20), model: String(u.model || '').slice(0, 60), inTok: u.inTok | 0, outTok: u.outTok | 0, costUsd: +u.costUsd || 0, createdAt: SV() }).catch(function () { }); });
     if (out.error || !out.reply) {
       var why = status === 401 ? 'The server refused your sign-in' + (out.why ? ' (' + out.why + ')' : '') + '. Sign out and back in; if it keeps happening, send this message to support.' : (out.message || 'Something went wrong. Try again.');
-      try { await col('chats').add({ role: 'assistant', text: why, via: 'error', createdAt: SV() }); } catch (e) { /* ignore */ }
+      col('chats').add({ role: 'assistant', text: why, via: 'error', createdAt: SV() }).catch(function () { /* ignore */ });
     } else {
       var via = out.via && out.via.local ? 'quick command' : (out.via && out.via.provider) || 'ai';
-      try { await col('chats').add({ role: 'assistant', text: String(out.reply).slice(0, 7500), via: via, createdAt: SV() }); } catch (e) { /* ignore */ }
       if (via === 'quick command') TALK.confirm(String(out.reply)); else TALK.reply(String(out.reply));
+      col('chats').add({ role: 'assistant', text: String(out.reply).slice(0, 7500), via: via, createdAt: SV() }).catch(function () { /* ignore */ });
+      S.busy = false; render();
       for (var i = 0; i < (out.actions || []).length; i++) await perform(out.actions[i], via);
     }
     S.busy = false; render();
@@ -222,6 +225,7 @@
     if (!SR) { S.notice = 'Voice input is not supported in this browser. Chrome on Android works best.'; render(); return; }
     // Keeps listening through pauses: it restarts itself when the browser stops it, and only sends after a long silence or when you tap Done.
     var rec = null, fin = '', interim = '', done = false, silenceT = null, startedAt = Date.now(), restarts = 0, SILENCE = 3500;
+    HF.pause('voice'); TALK.stop();
     var live = h('div', { class: 'live', text: '' }), vt = h('div', { class: 'vtitle', text: 'Listening...' });
     function text() { return (fin + ' ' + interim).replace(/\s+/g, ' ').trim(); }
     var doneBtn = h('button', { class: 'vdone', text: 'Done', onclick: function () { finish(true); } });
@@ -232,7 +236,7 @@
       h('button', { class: 'xbtn', 'aria-label': 'Cancel', text: '\u00d7', onclick: function () { finish(false); } }));
     document.body.appendChild(ov);
     function bump() { clearTimeout(silenceT); if (text()) silenceT = setTimeout(function () { finish(true); }, SILENCE); }
-    function finish(send) { if (done) return; done = true; clearTimeout(silenceT); if (rec) { rec.onend = null; rec.onerror = null; rec.onresult = null; try { rec.abort(); } catch (e) { /* ignore */ } } ov.remove(); var t = text(); if (send && t) onText(t); }
+    function finish(send) { if (done) return; done = true; clearTimeout(silenceT); if (rec) { rec.onend = null; rec.onerror = null; rec.onresult = null; try { rec.abort(); } catch (e) { /* ignore */ } } ov.remove(); HF.resume('voice'); var t = text(); if (send && t) onText(t); }
     function begin() {
       if (done) return;
       rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 1;
@@ -265,8 +269,21 @@
     function get(k) { try { return localStorage.getItem(k) === '1'; } catch (e) { return false; } }
     function set(k, v) { try { if (v) localStorage.setItem(k, '1'); else localStorage.removeItem(k); } catch (e) { /* ignore */ } }
     function ok() { return !!(window.speechSynthesis && window.SpeechSynthesisUtterance); }
-    function say(t) { if (!ok() || !t) return; try { var u = new SpeechSynthesisUtterance(String(t).slice(0, 700)); u.lang = navigator.language || 'en-US'; u.rate = 1; window.speechSynthesis.speak(u); } catch (e) { /* ignore */ } }
-    function stop() { try { if (ok()) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
+    var pill = null, cnt = 0;
+    function showPill(on) {
+      if (on && !pill) { pill = h('button', { class: 'stoppill', 'aria-label': 'Stop talking', text: 'Stop talking', onclick: function () { stop(); } }); document.body.appendChild(pill); }
+      if (!on && pill) { pill.remove(); pill = null; }
+    }
+    function say(t) {
+      if (!ok() || !t) return;
+      try {
+        var u = new SpeechSynthesisUtterance(String(t).slice(0, 700)); u.lang = navigator.language || 'en-US'; u.rate = 1.05; cnt++;
+        var end = function () { cnt = Math.max(0, cnt - 1); if (!cnt) showPill(false); };
+        u.onstart = function () { showPill(true); }; u.onend = end; u.onerror = end;
+        window.speechSynthesis.speak(u);
+      } catch (e) { /* ignore */ }
+    }
+    function stop() { try { if (ok()) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ } cnt = 0; showPill(false); }
     function plain(md) {
       var keep = [], long = false;
       String(md).replace(/\r/g, '').split('\n').forEach(function (l) {
@@ -280,11 +297,56 @@
       return out;
     }
     return {
-      supported: ok, stop: stop, aiOn: function () { return get(K1); }, confOn: function () { return get(K2); },
+      supported: ok, stop: stop, speaking: function () { return cnt > 0; }, aiOn: function () { return get(K1); }, confOn: function () { return get(K2); },
       setAi: function (v) { set(K1, v); if (!v) stop(); }, setConf: function (v) { set(K2, v); },
       reply: function (text) { if (get(K1)) { stop(); say(plain(text)); } },
       confirm: function (msg) { if (get(K2)) say(msg); },
       test: function () { stop(); say('Hi, this is how I will sound.'); }
+    };
+  })();
+
+  // ---------- hands-free commands (while the app is open, say "AI", "add note", "add task" ...) ----------
+  var HF = window.HF = (function () {
+    var KEY = 'vqa_hf', rec = null, want = false, paused = {}, running = false, fails = 0, tmr = null;
+    function flag() { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } }
+    function setFlag(v) { try { if (v) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY); } catch (e) { /* ignore */ } }
+    function norm(t) { return String(t).toLowerCase().replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim(); }
+    function cap(x) { x = String(x); return x.charAt(0).toUpperCase() + x.slice(1); }
+    function handle(raw) {
+      var t = norm(raw), m;
+      if (TALK.speaking() && !/^(stop|be quiet|shut up|cancel)( talking| that)?$/.test(t)) return false;
+      if (/^(stop|be quiet|shut up|cancel)( talking| that)?$/.test(t)) { TALK.stop(); if (S.ctl) { try { S.ctl.abort(); } catch (e) { /* ignore */ } } return true; }
+      if ((m = /^(?:hey |ok |okay )?(?:ai|a i|assistant|vyqil)(?: (.+))?$/.exec(t))) { if (m[1]) openChat(m[1]); else { openChat(); voice(function (x) { sendChat(x); }); } return true; }
+      if ((m = /^(?:add |new |make |take |write )(?:a )?note(?: (?:that |saying )?(.+))?$/.exec(t))) {
+        var addNote = function (x) { perform({ type: 'note.create', args: { text: cap(x).slice(0, 4000) } }, 'voice').then(function () { render(); }); };
+        if (m[1]) addNote(m[1]); else voice(addNote); return true;
+      }
+      if ((m = /^(?:add |new |create )(?:a )?(?:task|reminder)(?: (.+))?$/.exec(t))) { if (m[1]) sendChat('add task ' + m[1]); else voice(function (x) { sendChat('add task ' + x); }); return true; }
+      if ((m = /^remind me (.+)$/.exec(t))) { sendChat('remind me ' + m[1]); return true; }
+      if ((m = /^(?:open |go to |show )(?:my )?(home|planner|calendar|tasks|finance|bills|spending|notes|saved|settings|more)$/.exec(t))) {
+        var w = m[1]; if (w === 'tasks') { S.pl = 'tasks'; go('planner'); } else if (w === 'calendar') { S.pl = 'calendar'; go('planner'); } else if (w === 'bills') { S.fin = 'bills'; go('finance'); } else if (w === 'spending') { S.fin = 'spending'; go('finance'); } else go(w);
+        return true;
+      }
+      return false;
+    }
+    function begin() {
+      if (!want || running || Object.keys(paused).length || !SR || document.hidden || !S.user) return;
+      try {
+        rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.continuous = true; rec.interimResults = false; running = true;
+        rec.onresult = function (e) { fails = 0; for (var k = e.resultIndex; k < e.results.length; k++) { if (e.results[k].isFinal) { try { handle(e.results[k][0].transcript); } catch (x) { /* ignore */ } } } };
+        rec.onerror = function (e) { var c = e && e.error; if (c === 'not-allowed' || c === 'service-not-allowed') { want = false; setFlag(false); S.notice = 'Hands-free needs microphone access. Allow it for this site, then turn it on again.'; } };
+        rec.onend = function () { running = false; rec = null; if (want) { fails++; clearTimeout(tmr); tmr = setTimeout(begin, Math.min(8000, 300 * fails)); } };
+        rec.start();
+      } catch (e) { running = false; }
+    }
+    function end() { try { if (rec) { rec.onend = null; rec.abort(); } } catch (e) { /* ignore */ } rec = null; running = false; clearTimeout(tmr); }
+    document.addEventListener('visibilitychange', function () { if (document.hidden) end(); else if (want && !Object.keys(paused).length) begin(); });
+    return {
+      supported: function () { return !!SR; }, on: flag,
+      enable: function (v) { setFlag(v); want = v; if (v) begin(); else end(); },
+      sync: function () { if (flag() && !want) { want = true; } if (want && S.user) begin(); },
+      pause: function (k) { paused[k || 'x'] = 1; end(); },
+      resume: function (k) { delete paused[k || 'x']; if (want && !Object.keys(paused).length) { clearTimeout(tmr); tmr = setTimeout(begin, 400); } }
     };
   })();
 
@@ -606,7 +668,7 @@
       if (m.role === 'assistant') el.appendChild(h('div', { class: 'msg assistant' + (m.via === 'error' ? ' bad' : '') }, md(m.text), (m.via && m.via !== 'error') ? h('div', { class: 'via', text: m.via === 'quick command' ? 'Quick command' : 'Vyqil Assistant' }) : null, (m.via && m.via !== 'error' && m.via !== 'quick command' && String(m.text).length > 120) ? h('button', { class: 'small ghost savebtn', text: 'Save', onclick: function (ev) { var b = ev.currentTarget; saveAnswer(m.text).then(function () { b.textContent = 'Saved'; b.disabled = true; }, function () { b.textContent = 'Could not save'; }); } }) : null));
       else el.appendChild(h('div', { class: 'msg user', text: m.text }));
     });
-    if (S.busy) el.appendChild(h('div', { class: 'msg assistant' }, h('div', { class: 'typing' }, h('i'), h('i'), h('i'))));
+    if (S.busy) el.appendChild(h('div', { class: 'msg assistant' }, h('div', { class: 'typing' }, h('i'), h('i'), h('i')), h('button', { class: 'small ghost stopreq', text: 'Stop', onclick: function () { TALK.stop(); if (S.ctl) { try { S.ctl.abort(); } catch (e) { /* ignore */ } } } })));
     var ta = h('textarea', { placeholder: 'Message Vyqil', maxlength: 2000, rows: 1, 'aria-label': 'Message' }); ta.value = S.draft.chat;
     function grow() { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; }
     ta.addEventListener('input', function () { S.draft.chat = ta.value; grow(); });
@@ -715,6 +777,12 @@
       tk.appendChild(sw('Confirmation talk back', 'Says a short confirmation out loud when something is done, like "Note added" or "Task added". Works on its own, without AI talk back.', TALK.confOn(), TALK.setConf));
       tk.appendChild(h('p', { class: 'mute', text: 'Uses your phone\'s own voice. These switches are saved on this phone only. Turn the phone volume up and switch off silent mode.' }));
     }
+    if (TALK.supported() && HF.supported()) {
+      var hfi = h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Hands-free commands' }); hfi.checked = HF.on();
+      hfi.addEventListener('change', function () { HF.enable(hfi.checked); });
+      tk.appendChild(h('label', { class: 'swrow' }, h('span', { class: 'swtxt' }, h('b', { text: 'Hands-free commands' }), h('small', { text: 'While this app is open on screen, just say "AI" or "AI plan a trip", "add note", "add task buy milk", "remind me to call Sam at 3", "open planner" or "stop". Anything else you say is ignored.' })), h('span', { class: 'sw' }, hfi, h('i'))));
+      tk.appendChild(h('p', { class: 'mute', text: 'This keeps the microphone on while the app is open, so it uses more battery and your phone shows its microphone indicator. Your browser sends what it hears to its speech service to turn it into text; nothing is saved as audio here. It pauses when the app is hidden or the screen is off. On Android you may hear a small beep as it restarts.' }));
+    }
     el.appendChild(tk);
     var pc = h('div', { class: 'card stack' }, h('h2', { text: 'Phone alerts' }), h('p', { class: 'mute', text: PUSH.on() ? 'On for this phone. Your reminders arrive even when the app is closed.' : 'Get your reminders as phone notifications, even when the app is closed. Each alert holds the reminder or bill text and the time; the server keeps that until the alert is sent.' }));
     if (!PUSH.supported()) pc.appendChild(h('p', { class: 'mute', text: 'This browser cannot receive alerts while it is closed. Try Chrome on Android, or on iPhone open the page in Safari and add it to your Home Screen.' }));
@@ -789,6 +857,7 @@
         h('span', { class: 'ico-wrap' }, icon(t[2])), h('span', { class: 'lbl', text: t[1] }), (t[0] === 'home' && due) ? h('span', { class: 'dot', text: String(due) }) : null);
     })));
     if (S.tab === 'chat' && S.chats.length) window.scrollTo(0, document.body.scrollHeight); else window.scrollTo(0, keepScroll);
+    HF.sync();
   }
 
   // ---------- live data ----------
