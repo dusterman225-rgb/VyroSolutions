@@ -60,7 +60,7 @@ export default {
       if (!who) return reply(env, origin, { error: 'signin', detail: 'Please sign in again.' }, 401);
       let body; try { body = await req.json(); } catch (e) { return reply(env, origin, { error: 'bad-json' }, 400); }
       if (path === '/order/new' || path === '/ready/join' || path === '/ready/send') { const out = await orderRoute(env, who, path, body, hub); return reply(env, origin, out.body, out.status); }
-      if (['/sync', '/off', '/test', '/join', '/notify', '/community'].indexOf(path) < 0) return reply(env, origin, { error: 'not-found' }, 404);
+      if (['/sync', '/off', '/test', '/join', '/notify', '/cnotify', '/community'].indexOf(path) < 0) return reply(env, origin, { error: 'not-found' }, 404);
       if (path === '/join') {
         if (body.as === 'team') {
           const bizId = String(body.bizId || '');
@@ -73,6 +73,9 @@ export default {
       }
       if (path === '/notify') {
         const out = await notify(env, who, body); return reply(env, origin, out.body, out.status);
+      }
+      if (path === '/cnotify') {
+        const out = await cnotify(env, who, body); return reply(env, origin, out.body, out.status);
       }
       if (path === '/community') {
         const out = await community(env, who, body, hub); return reply(env, origin, out.body, out.status);
@@ -241,6 +244,8 @@ const TO_CUSTOMER = {
   invoice: 'A new invoice is ready in your customer portal.',
   document: 'A document is ready for you to review.',
   message: 'You have a new message.',
+  invite: 'You have been invited to a customer portal. Open it to see what is waiting.',
+  due: 'You have a bill that needs attention.',
   update: 'There is a new update on your project.'
 };
 const TO_TEAM = {
@@ -249,6 +254,29 @@ const TO_TEAM = {
   crevise: 'asked for changes to a document.',
   cdecline: 'declined a document.'
 };
+// Alerts about the customer portals of the engine apps (custPortals) and the Landlord tenant portal (tenantPortals).
+// Same rules as /notify: fixed wording, and the portal is read back from the database as the person asking.
+const CN_COLL = { custPortals: { email: 'custEmail', name: 'custName' }, tenantPortals: { email: 'tenantEmail', name: 'tenantName' } };
+async function cnotify(env, who, b) {
+  const coll = String(b.coll || ''), portalId = String(b.portalId || ''), kind = String(b.kind || ''), f = CN_COLL[coll];
+  const app = PRODUCTS.indexOf(String(b.app || '')) >= 0 ? String(b.app) : (coll === 'tenantPortals' ? 'landlord' : 'services');
+  if (!f || !/^[A-Za-z0-9_-]{6,60}$/.test(portalId) || !(kind in TO_CUSTOMER || kind in TO_TEAM)) return { status: 400, body: { error: 'bad-request' } };
+  const portal = await fsGet(env, coll + '/' + portalId, who.token);
+  if (!portal || !portal.bizId || !portal[f.email]) return { status: 403, body: { error: 'not-allowed' } };
+  const isCustomer = who.email && who.email === String(portal[f.email]).toLowerCase();
+  let q;
+  if (isCustomer) {
+    if (!(kind in TO_TEAM)) return { status: 403, body: { error: 'not-allowed' } };
+    q = { to: 'team', biz: portal.bizId, title: String(portal[f.name] || 'A customer').slice(0, 40), body: TO_TEAM[kind], url: appUrl(app), prefix: true, open: 'Open your Vyqil app to see it.' };
+  } else {
+    if (!(kind in TO_CUSTOMER)) return { status: 403, body: { error: 'not-allowed' } };
+    const biz = await fsGet(env, 'businesses/' + portal.bizId, who.token); if (!biz) return { status: 403, body: { error: 'not-allowed' } };
+    q = { to: 'customer', email: String(portal[f.email]).toLowerCase(), title: String(portal.bizName || biz.name || 'Your provider').slice(0, 60), body: TO_CUSTOMER[kind], url: '/' + app + '/' + (coll === 'tenantPortals' ? 'tenant.html' : 'portal.html') };
+  }
+  const hub = env.HUB.get(env.HUB.idFromName('main'));
+  const r = await hub.fetch('https://hub/notify', { method: 'POST', headers: { 'x-uid': who.uid }, body: JSON.stringify({ q: q, portalId: coll + ':' + portalId, kind: kind }) });
+  return { status: r.status, body: await r.json() };
+}
 async function notify(env, who, b) {
   const portalId = String(b.portalId || ''), kind = String(b.kind || '');
   if (!/^[A-Za-z0-9_-]{6,60}$/.test(portalId) || !(kind in TO_CUSTOMER || kind in TO_TEAM)) return { status: 400, body: { error: 'bad-request' } };
@@ -355,10 +383,13 @@ export class Hub {
     if (count >= MAX_DEVICES) return this.out({ error: 'too-many-devices', detail: 'This account already has ' + MAX_DEVICES + ' phones or browsers with alerts on. Turn alerts off on one first.' }, 400);
     const now = Date.now(), items = Array.isArray(b.items) ? b.items.slice(0, MAX_ITEMS) : [];
     this.putDevice(uid, sub, now, null);
-    this.sql.exec('DELETE FROM rem WHERE endpoint=?', sub.endpoint);
+    // A "scope" lets one list of reminders (for example one business's bills) be replaced without touching the others on the same phone.
+    const scope = typeof b.scope === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(b.scope) ? b.scope : '';
+    if (scope) this.sql.exec('DELETE FROM rem WHERE endpoint=? AND rid LIKE ?', sub.endpoint, scope + ':%'); else this.sql.exec('DELETE FROM rem WHERE endpoint=?', sub.endpoint);
     let n = 0;
     for (const it of items) {
       if (!it || typeof it.id !== 'string' || it.id.length > 80 || typeof it.at !== 'number' || !isFinite(it.at)) continue;
+      if (scope && it.id.indexOf(scope + ':') !== 0) continue;
       if (it.at < now - 60000 || it.at > now + HORIZON_MS) continue;
       if (this.sql.exec('SELECT 1 FROM sent WHERE endpoint=? AND rid=?', sub.endpoint, it.id).toArray().length) continue;
       this.sql.exec('INSERT OR REPLACE INTO rem VALUES (?, ?, ?, ?, ?)', sub.endpoint, it.id, Math.floor(it.at), String(it.title || '').slice(0, 80), String(it.body || '').slice(0, 160));
@@ -391,7 +422,7 @@ export class Hub {
       ? this.sql.exec("SELECT endpoint, sub FROM devices WHERE kind='team' AND biz=? LIMIT 12", String(q.biz || '')).toArray()
       : this.sql.exec("SELECT endpoint, sub FROM devices WHERE kind='customer' AND email=? LIMIT 8", String(q.email || '')).toArray();
     const vapid = rows.length ? await this.vapid() : null;
-    const body = q.prefix ? { t: q.title + ' ' + q.body, b: 'Open VyqilContractor to see it.', u: q.url } : { t: q.title, b: q.body, u: q.url };
+    const body = q.prefix ? { t: q.title + ' ' + q.body, b: q.open || 'Open VyqilContractor to see it.', u: q.url } : { t: q.title, b: q.body, u: q.url };
     let sent = 0;
     for (const r of rows) {
       let st = 0;
