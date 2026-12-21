@@ -57,21 +57,25 @@
         var back = await ref.get({ source: 'server' });
         if (!back.exists || back.data().title !== g.title) throw new Error('could not confirm');
         await record(a.type, 'Created task: ' + g.title + (g.remindAt ? ' (reminder ' + fmt(g.remindAt) + ')' : g.dueAt ? ' (due ' + fmt(g.dueAt) + ')' : ''), 'verified', via);
+        if (via !== 'quick command') TALK.confirm('Task added: ' + g.title + (g.remindAt ? '. Reminder set.' : '.'));
       } else if (a.type === 'task.complete') {
         var tr = col('tasks').doc(g.id); await tr.update({ done: true, doneAt: SV() });
         var tb = await tr.get({ source: 'server' }); if (!tb.exists || tb.data().done !== true) throw new Error('could not confirm');
         await record(a.type, 'Completed task: ' + tb.data().title, 'verified', via);
+        if (via !== 'quick command') TALK.confirm('Task completed.');
       } else if (a.type === 'note.create') {
         var nref = await col('notes').add({ title: g.title || '', text: g.text, source: String(via).slice(0, 30), createdAt: SV() });
         var nb = await nref.get({ source: 'server' });
         if (!nb.exists || nb.data().text !== g.text) throw new Error('could not confirm');
         await record(a.type, 'Saved a note: ' + g.text.slice(0, 80), 'verified', via);
+        if (via !== 'quick command') TALK.confirm('Note added.');
       } else if (a.type === 'memory.propose') {
         await col('approvals').add({ text: g.text, status: 'pending', via: String(via).slice(0, 30), createdAt: SV() });
         await record(a.type, 'Waiting for your approval to remember: ' + g.text, 'pending', via);
+        if (via !== 'quick command') TALK.confirm('I need your approval to remember that.');
       }
       return true;
-    } catch (e) { await record(a.type, 'Could not do it (' + nice(e) + ')', 'failed', via); return false; }
+    } catch (e) { await record(a.type, 'Could not do it (' + nice(e) + ')', 'failed', via); TALK.confirm('Sorry, that did not work.'); return false; }
   }
   async function approve(ap) {
     try {
@@ -106,6 +110,7 @@
     } else {
       var via = out.via && out.via.local ? 'quick command' : (out.via && out.via.provider) || 'ai';
       try { await col('chats').add({ role: 'assistant', text: String(out.reply).slice(0, 7500), via: via, createdAt: SV() }); } catch (e) { /* ignore */ }
+      if (via === 'quick command') TALK.confirm(String(out.reply)); else TALK.reply(String(out.reply));
       for (var i = 0; i < (out.actions || []).length; i++) await perform(out.actions[i], via);
     }
     S.busy = false; render();
@@ -253,6 +258,35 @@
     }
     begin();
   }
+
+  // ---------- talk back (reads answers and confirmations aloud with the phone's own voice) ----------
+  var TALK = (function () {
+    var K1 = 'vqa_talk_ai', K2 = 'vqa_talk_confirm';
+    function get(k) { try { return localStorage.getItem(k) === '1'; } catch (e) { return false; } }
+    function set(k, v) { try { if (v) localStorage.setItem(k, '1'); else localStorage.removeItem(k); } catch (e) { /* ignore */ } }
+    function ok() { return !!(window.speechSynthesis && window.SpeechSynthesisUtterance); }
+    function say(t) { if (!ok() || !t) return; try { var u = new SpeechSynthesisUtterance(String(t).slice(0, 700)); u.lang = navigator.language || 'en-US'; u.rate = 1; window.speechSynthesis.speak(u); } catch (e) { /* ignore */ } }
+    function stop() { try { if (ok()) window.speechSynthesis.cancel(); } catch (e) { /* ignore */ } }
+    function plain(md) {
+      var keep = [], long = false;
+      String(md).replace(/\r/g, '').split('\n').forEach(function (l) {
+        if (/^\s*\|/.test(l)) { long = true; return; }
+        l = l.replace(/^\s*#{1,4}\s+/, '').replace(/^\s*[-*\u2022]\s+/, '').replace(/^\s*\d+[.)]\s+/, '').replace(/[*_`#]/g, '').replace(/\u2192/g, ' to ').trim();
+        if (l) keep.push(l);
+      });
+      var out = '', i = 0; while (i < keep.length && out.length + keep[i].length < 450) { out += (out ? ' ' : '') + keep[i] + (/[.!?:]$/.test(keep[i]) ? '' : '.'); i++; }
+      if (!out && keep[0]) { out = keep[0].slice(0, 400); i = 1; }
+      if (long || i < keep.length) out += ' The full answer is on your screen.';
+      return out;
+    }
+    return {
+      supported: ok, stop: stop, aiOn: function () { return get(K1); }, confOn: function () { return get(K2); },
+      setAi: function (v) { set(K1, v); if (!v) stop(); }, setConf: function (v) { set(K2, v); },
+      reply: function (text) { if (get(K1)) { stop(); say(plain(text)); } },
+      confirm: function (msg) { if (get(K2)) say(msg); },
+      test: function () { stop(); say('Hi, this is how I will sound.'); }
+    };
+  })();
 
   // ---------- timer and calculator ----------
   var TIMER = { end: 0, label: '', iv: null };
@@ -430,7 +464,7 @@
     el.appendChild(h('div', { class: 'card stack' }, h('h2', { text: 'Add a bill or subscription' }), nm, h('div', { class: 'row' }, am, kd), rp, h('div', { class: 'mute', text: 'Next due date:' }), dt, msg, h('button', { text: 'Save', onclick: async function () {
       var name = nm.value.trim(), amt = parseFloat(am.value), when = dt.value ? new Date(dt.value + 'T09:00:00').getTime() : 0;
       if (!name) { msg.textContent = 'Give it a name.'; return; } if (!(amt >= 0)) { msg.textContent = 'Enter an amount.'; return; } if (!when || !isFinite(when)) { msg.textContent = 'Pick the next due date.'; return; }
-      try { var r = await col('bills').add({ name: name.slice(0, 80), amount: Math.round(amt * 100) / 100, kind: kd.value, repeat: rp.value, dueAt: when, paidThrough: 0, createdAt: SV() }); var b = await r.get({ source: 'server' }); await record('bill.create', 'Added ' + kd.value + ': ' + name + ' ' + cash(amt), b.exists ? 'verified' : 'failed', 'you'); nm.value = ''; am.value = ''; dt.value = ''; msg.textContent = ''; PUSH.soon(); }
+      try { var r = await col('bills').add({ name: name.slice(0, 80), amount: Math.round(amt * 100) / 100, kind: kd.value, repeat: rp.value, dueAt: when, paidThrough: 0, createdAt: SV() }); var b = await r.get({ source: 'server' }); await record('bill.create', 'Added ' + kd.value + ': ' + name + ' ' + cash(amt), b.exists ? 'verified' : 'failed', 'you'); nm.value = ''; am.value = ''; dt.value = ''; msg.textContent = ''; PUSH.soon(); TALK.confirm('Added ' + name + '.'); }
       catch (e) { msg.textContent = nice(e); }
     } })));
     var c = h('div', { class: 'card' }, h('h2', { text: 'Coming up (' + items.length + ')' }));
@@ -440,7 +474,7 @@
       c.appendChild(h('div', { class: 'item bill' }, h('span', { class: 'bico' + (b.kind === 'subscription' ? ' sub' : '') }, icon('finance')),
         h('div', { class: 'grow' }, h('div', { class: 't', text: b.name }), h('div', { class: 'mute' + (late ? ' err' : ''), text: (b.kind === 'subscription' ? 'Subscription' : 'Bill') + ' · ' + (x.d ? (b.kind === 'subscription' ? 'Renews ' + dstr(x.d) : dueLabel(x.d)) : 'Paid') + (b.repeat && b.repeat !== 'once' ? ' · ' + b.repeat : '') })),
         h('div', { class: 'stack end' }, h('b', { text: cash(b.amount) }),
-          (b.kind !== 'subscription' && x.d) ? h('button', { class: 'small', text: 'Mark paid', onclick: function () { col('bills').doc(b.id).update({ paidThrough: x.d }).then(function () { PUSH.soon(); return record('bill.paid', 'Marked paid: ' + b.name + ' ' + cash(b.amount), 'verified', 'you'); }).catch(function (e) { S.notice = nice(e); render(); }); } }) : null,
+          (b.kind !== 'subscription' && x.d) ? h('button', { class: 'small', text: 'Mark paid', onclick: function () { col('bills').doc(b.id).update({ paidThrough: x.d }).then(function () { PUSH.soon(); return record('bill.paid', 'Marked paid: ' + b.name + ' ' + cash(b.amount), 'verified', 'you').then(function () { TALK.confirm('Marked paid: ' + b.name + '.'); }); }).catch(function (e) { S.notice = nice(e); render(); }); } }) : null,
           h('button', { class: 'small ghost', text: 'Delete', onclick: function () { if (confirm('Delete ' + b.name + '?')) col('bills').doc(b.id).delete().then(function () { PUSH.soon(); return record('bill.delete', 'Deleted: ' + b.name, 'verified', 'you'); }); } }))));
     });
     el.appendChild(c); return el;
@@ -503,7 +537,7 @@
   }
   function taskRow(t) {
     return h('div', { class: 'item' + (t.done ? ' done' : '') },
-      h('input', { type: 'checkbox', checked: t.done ? true : false, 'aria-label': 'Done', onchange: function (e) { col('tasks').doc(t.id).update(e.target.checked ? { done: true, doneAt: SV() } : { done: false, reminded: false }).catch(function (x) { S.notice = nice(x); render(); }); } }),
+      h('input', { type: 'checkbox', checked: t.done ? true : false, 'aria-label': 'Done', onchange: function (e) { col('tasks').doc(t.id).update(e.target.checked ? { done: true, doneAt: SV() } : { done: false, reminded: false }).then(function () { if (e.target.checked) TALK.confirm('Task completed.'); }).catch(function (x) { S.notice = nice(x); render(); }); } }),
       h('div', { class: 'grow' }, h('div', { class: 't', text: t.title }), (t.dueAt ? h('div', { class: 'mute', text: (t.remindAt ? 'Reminder ' : 'Due ') + fmt(t.dueAt) }) : null)),
       h('button', { class: 'small ghost fit', text: 'Delete', onclick: function () { if (confirm('Delete this task?')) col('tasks').doc(t.id).delete().then(function () { return record('task.delete', 'Deleted task: ' + t.title, 'verified', 'you'); }); } }));
   }
@@ -673,6 +707,15 @@
       hc.appendChild(h('p', { text: S.health.models.length ? 'AI models connected: ' + S.health.models.join(', ') : 'No AI model is connected yet. Quick commands still work.' }));
     }
     el.appendChild(hc);
+    var tk = h('div', { class: 'card stack' }, h('h2', { text: 'Talk back' }));
+    if (!TALK.supported()) tk.appendChild(h('p', { class: 'mute', text: 'This browser cannot speak out loud. Try Chrome on Android or Safari on iPhone.' }));
+    else {
+      function sw(title, note, on, fn) { var inp = h('input', { type: 'checkbox', role: 'switch', 'aria-label': title }); inp.checked = on; inp.addEventListener('change', function () { fn(inp.checked); if (inp.checked) TALK.test(); }); return h('label', { class: 'swrow' }, h('span', { class: 'swtxt' }, h('b', { text: title }), h('small', { text: note })), h('span', { class: 'sw' }, inp, h('i'))); }
+      tk.appendChild(sw('AI talk back', 'The assistant reads its answers out loud. Long answers like itineraries: it reads the start and tells you the rest is on your screen.', TALK.aiOn(), TALK.setAi));
+      tk.appendChild(sw('Confirmation talk back', 'Says a short confirmation out loud when something is done, like "Note added" or "Task added". Works on its own, without AI talk back.', TALK.confOn(), TALK.setConf));
+      tk.appendChild(h('p', { class: 'mute', text: 'Uses your phone\'s own voice. These switches are saved on this phone only. Turn the phone volume up and switch off silent mode.' }));
+    }
+    el.appendChild(tk);
     var pc = h('div', { class: 'card stack' }, h('h2', { text: 'Phone alerts' }), h('p', { class: 'mute', text: PUSH.on() ? 'On for this phone. Your reminders arrive even when the app is closed.' : 'Get your reminders as phone notifications, even when the app is closed. Each alert holds the reminder or bill text and the time; the server keeps that until the alert is sent.' }));
     if (!PUSH.supported()) pc.appendChild(h('p', { class: 'mute', text: 'This browser cannot receive alerts while it is closed. Try Chrome on Android, or on iPhone open the page in Safari and add it to your Home Screen.' }));
     else {
