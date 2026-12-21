@@ -39,7 +39,7 @@
   firebase.initializeApp(cfg);
   var auth = firebase.auth(), db = firebase.firestore(), SV = function () { return firebase.firestore.FieldValue.serverTimestamp(); };
 
-  var S = { user: null, tab: 'home', tasks: [], notes: [], noteQ: '', editNote: null, memories: [], history: [], chats: [], approvals: [], usage: [], unsubs: [], busy: false, notice: '', health: null, draft: { chat: '', task: '', due: '', mem: '', nt: '', ntx: '' }, authMsg: '', editMem: null, notified: {}, bills: [], expenses: [], budget: 0, sub: '', from: null, pl: 'tasks', tf: 'all', fin: 'bills', cal: { y: new Date().getFullYear(), m: new Date().getMonth() }, calSel: 0, focusTask: false, welcome: true, authMode: 'in' };
+  var S = { saved: [], user: null, tab: 'home', tasks: [], notes: [], noteQ: '', editNote: null, memories: [], history: [], chats: [], approvals: [], usage: [], unsubs: [], busy: false, notice: '', health: null, draft: { chat: '', task: '', due: '', mem: '', nt: '', ntx: '' }, authMsg: '', editMem: null, notified: {}, bills: [], expenses: [], budget: 0, sub: '', from: null, pl: 'tasks', tf: 'all', fin: 'bills', cal: { y: new Date().getFullYear(), m: new Date().getMonth() }, calSel: 0, focusTask: false, welcome: true, authMode: 'in' };
   var NAV = [['home', 'Home', 'home'], ['planner', 'Planner', 'planner'], ['chat', 'AI', 'ai'], ['finance', 'Finance', 'finance'], ['more', 'More', 'more']];
   var MORE_TABS = ['notes', 'memory', 'history', 'settings', 'timer', 'calc', 'focus'];
 
@@ -105,7 +105,7 @@
       try { await col('chats').add({ role: 'assistant', text: why, via: 'error', createdAt: SV() }); } catch (e) { /* ignore */ }
     } else {
       var via = out.via && out.via.local ? 'quick command' : (out.via && out.via.provider) || 'ai';
-      try { await col('chats').add({ role: 'assistant', text: String(out.reply).slice(0, 2000), via: via, createdAt: SV() }); } catch (e) { /* ignore */ }
+      try { await col('chats').add({ role: 'assistant', text: String(out.reply).slice(0, 7500), via: via, createdAt: SV() }); } catch (e) { /* ignore */ }
       for (var i = 0; i < (out.actions || []).length; i++) await perform(out.actions[i], via);
     }
     S.busy = false; render();
@@ -215,19 +215,43 @@
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   function voice(onText) {
     if (!SR) { S.notice = 'Voice input is not supported in this browser. Chrome on Android works best.'; render(); return; }
-    var rec = new SR(), got = '', done = false;
-    rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = false;
-    var live = h('div', { class: 'live', text: '' });
-    var ov = h('div', { class: 'voice', role: 'dialog', 'aria-label': 'Listening' }, h('div', { class: 'vtitle', text: 'Listening...' }), live,
+    // Keeps listening through pauses: it restarts itself when the browser stops it, and only sends after a long silence or when you tap Done.
+    var rec = null, fin = '', interim = '', done = false, silenceT = null, startedAt = Date.now(), restarts = 0, SILENCE = 3500;
+    var live = h('div', { class: 'live', text: '' }), vt = h('div', { class: 'vtitle', text: 'Listening...' });
+    function text() { return (fin + ' ' + interim).replace(/\s+/g, ' ').trim(); }
+    var doneBtn = h('button', { class: 'vdone', text: 'Done', onclick: function () { finish(true); } });
+    var ov = h('div', { class: 'voice', role: 'dialog', 'aria-label': 'Listening' }, vt, live,
       h('div', { class: 'mic' }, h('div', { class: 'ring' }), h('div', { class: 'ring r2' }), h('span', { class: 'micico' }, icon('mic'))),
-      h('p', { class: 'vnote', text: 'Your browser turns your voice into text using its own speech service. Nothing is saved as audio here.' }),
+      doneBtn,
+      h('p', { class: 'vnote', text: 'Take your time. It keeps listening through pauses. Tap Done when you finish. Your browser turns your voice into text with its own speech service; nothing is saved as audio here.' }),
       h('button', { class: 'xbtn', 'aria-label': 'Cancel', text: '\u00d7', onclick: function () { finish(false); } }));
     document.body.appendChild(ov);
-    function finish(send) { if (done) return; done = true; try { rec.abort(); } catch (e) { /* ignore */ } ov.remove(); if (send && got.trim()) onText(got.trim()); }
-    rec.onresult = function (e) { var t = ''; for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; got = t; live.textContent = t; };
-    rec.onerror = function (e) { var m = e && e.error === 'not-allowed' ? 'Allow the microphone for this site to use voice.' : ''; finish(false); if (m) { S.notice = m; render(); } };
-    rec.onend = function () { finish(true); };
-    try { rec.start(); } catch (e) { finish(false); }
+    function bump() { clearTimeout(silenceT); if (text()) silenceT = setTimeout(function () { finish(true); }, SILENCE); }
+    function finish(send) { if (done) return; done = true; clearTimeout(silenceT); if (rec) { rec.onend = null; rec.onerror = null; rec.onresult = null; try { rec.abort(); } catch (e) { /* ignore */ } } ov.remove(); var t = text(); if (send && t) onText(t); }
+    function begin() {
+      if (done) return;
+      rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 1;
+      rec.onresult = function (e) {
+        interim = '';
+        for (var k = e.resultIndex; k < e.results.length; k++) { var r = e.results[k]; if (r.isFinal) fin += ' ' + r[0].transcript; else interim += r[0].transcript; }
+        live.textContent = text(); bump();
+      };
+      rec.onerror = function (e) {
+        var c = e && e.error;
+        if (c === 'not-allowed' || c === 'service-not-allowed') { finish(false); S.notice = 'Allow the microphone for this site to use voice.'; render(); return; }
+        if (c === 'audio-capture') { finish(false); S.notice = 'No microphone was found.'; render(); return; }
+        // no-speech, network blips and aborted: just keep going
+      };
+      rec.onend = function () {
+        if (done) return;
+        if (interim) { fin += ' ' + interim; interim = ''; }
+        if (!text() && Date.now() - startedAt > 12000) { finish(false); S.notice = 'I did not hear anything. Try again.'; render(); return; }
+        if (++restarts > 60) { finish(true); return; }
+        setTimeout(begin, 120);
+      };
+      try { rec.start(); } catch (err) { setTimeout(begin, 300); }
+    }
+    begin();
   }
 
   // ---------- timer and calculator ----------
@@ -454,7 +478,7 @@
     el.appendChild(h('div', { class: 'tiles' }, tile('timer', 'Timer', function () { go('timer'); }), tile('bell', 'Add Reminder', function () { S.pl = 'tasks'; S.focusTask = true; go('planner'); }),
       tile('notes', 'Quick Note', function () { go('notes'); }), tile('calc', 'Calculator', function () { go('calc'); }), tile('focus', 'Focus Session', function () { go('focus'); }), tile('ai', 'Ask AI', function () { openChat(); })));
     el.appendChild(h('h2', { class: 'sect', text: 'Your space' }));
-    var rows = [['notes', 'Notes', 'Search and edit what you saved', 'notes'], ['memory', 'Memory', 'What the assistant remembers about you', 'memory'], ['history', 'Action history', 'Everything the assistant did, verified', 'history'], ['settings', 'Settings', 'Phone alerts, privacy, your data', 'settings']];
+    var rows = [['notes', 'Notes', 'Search and edit what you saved', 'notes'], ['memory', 'Memory', 'What the assistant remembers about you', 'memory'], ['history', 'Action history', 'Everything the assistant did, verified', 'history'], ['saved', 'Saved', 'Itineraries and answers you saved', 'notes'], ['settings', 'Settings', 'Phone alerts, privacy, your data', 'settings']];
     el.appendChild(h('div', { class: 'card list' }, rows.map(function (r) { return h('button', { class: 'lrow', onclick: function () { go(r[0]); } }, h('span', { class: 'lico' }, icon(r[3])), h('span', { class: 'ltxt' }, h('b', { text: r[1] }), h('small', { text: r[2] })), h('span', { class: 'chev' }, icon('chev'))); })));
     return el;
   }
@@ -508,27 +532,32 @@
   };
   function icon(n) { var d = document.createElement('span'); d.className = 'ico'; d.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[n] || '') + '</svg>'; return d; }
   function inline(parent, txt) {
-    String(txt).split(/(\*\*[^*]+\*\*|`[^`]+`)/g).forEach(function (p) {
+    String(txt).replace(/\u2192|\u27a1\ufe0f?/g, '->').split(/(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`)/g).forEach(function (p) {
       if (!p) return;
-      if (/^\*\*[^*]+\*\*$/.test(p)) parent.appendChild(h('strong', { text: p.slice(2, -2) }));
+      if (/^(\*\*[^*]+\*\*|__[^_]+__)$/.test(p)) parent.appendChild(h('strong', { text: p.slice(2, -2) }));
       else if (/^`[^`]+`$/.test(p)) parent.appendChild(h('code', { text: p.slice(1, -1) }));
-      else parent.appendChild(document.createTextNode(p));
+      else parent.appendChild(document.createTextNode(p.replace(/\*/g, '')));
     });
   }
   function md(text) {
-    var box = h('div', { class: 'md' }), list = null, para = [];
+    var box = h('div', { class: 'md' }), list = null, para = [], tbl = null, trows = [], tdiv = false;
+    function flushT() { if (!trows.length) return; var w = h('div', { class: 'tscroll' }), t = h('table'), hd = tdiv ? trows[0] : null, body = tdiv ? trows.slice(1) : trows; if (hd) { var th = h('thead'), hr = h('tr'); hd.forEach(function (c) { var e = h('th'); inline(e, c); hr.appendChild(e); }); th.appendChild(hr); t.appendChild(th); } var tb = h('tbody'); body.forEach(function (r) { var tr = h('tr'); r.forEach(function (c) { var e = h('td'); inline(e, c); tr.appendChild(e); }); tb.appendChild(tr); }); t.appendChild(tb); w.appendChild(t); box.appendChild(w); trows = []; tdiv = false; }
     function flushP() { if (para.length) { var p = h('p'); inline(p, para.join(' ')); box.appendChild(p); para = []; } }
-    function endList() { list = null; }
+    function endList() { flushT(); list = null; tbl = null; }
     String(text).replace(/\r/g, '').split('\n').forEach(function (raw) {
       var line = raw.replace(/\s+$/, ''), m;
       if (!line.trim()) { flushP(); endList(); return; }
+      if (/^\s*\|?[\s:|-]{3,}\|?\s*$/.test(line) && line.indexOf('-') >= 0) { if (trows.length === 1) tdiv = true; return; } // table divider row
       if ((m = /^\s*#{1,4}\s+(.*)$/.exec(line))) { flushP(); endList(); var hh = h('h4'); inline(hh, m[1].replace(/\*\*/g, '')); box.appendChild(hh); return; }
-      if ((m = /^\s*(?:[-*\u2022])\s+(.*)$/.exec(line))) { flushP(); if (!list || list.tagName !== 'UL') { list = h('ul'); box.appendChild(list); } var li = h('li'); inline(li, m[1]); list.appendChild(li); return; }
-      if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(line))) { flushP(); if (!list || list.tagName !== 'OL') { list = h('ol'); box.appendChild(list); } var lo = h('li'); inline(lo, m[1]); list.appendChild(lo); return; }
+      if ((m = /^\s*\*\*([^*]{2,70})\*\*:?\s*$/.exec(line))) { flushP(); endList(); var hb = h('h4'); inline(hb, m[1]); box.appendChild(hb); return; }
+      if (/^\s*\|.*\|\s*$/.test(line)) { flushP(); list = null; trows.push(line.trim().replace(/^\||\|$/g, '').split('|').map(function (c) { return c.trim(); })); return; }
+      flushT();
+      if ((m = /^\s*(?:[-*\u2022\u25aa\u25cf])\s+(.*)$/.exec(line))) { flushP(); tbl = null; if (!list || list.tagName !== 'UL') { list = h('ul'); box.appendChild(list); } var li = h('li'); inline(li, m[1]); list.appendChild(li); return; }
+      if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(line))) { flushP(); tbl = null; if (!list || list.tagName !== 'OL') { list = h('ol'); box.appendChild(list); } var lo = h('li'); inline(lo, m[1]); list.appendChild(lo); return; }
       if (/^\s*[-_*]{3,}\s*$/.test(line)) { flushP(); endList(); box.appendChild(h('hr')); return; }
       endList(); para.push(line.trim());
     });
-    flushP(); return box;
+    flushP(); flushT(); return box;
   }
   function viewChat() {
     var el = h('div', { class: 'chatview' }, h('div', { class: 'chathead' }, S.from ? h('button', { class: 'back', 'aria-label': 'Back', onclick: function () { go(S.from); S.from = null; } }, icon('back')) : null, h('span', { class: 'aibadge' }, icon('ai')), h('h1', { text: 'Vyqil AI' })));
@@ -540,7 +569,7 @@
       el.appendChild(sug);
     }
     list.forEach(function (m) {
-      if (m.role === 'assistant') el.appendChild(h('div', { class: 'msg assistant' + (m.via === 'error' ? ' bad' : '') }, md(m.text), (m.via && m.via !== 'error') ? h('div', { class: 'via', text: m.via === 'quick command' ? 'Quick command' : 'Vyqil Assistant' }) : null));
+      if (m.role === 'assistant') el.appendChild(h('div', { class: 'msg assistant' + (m.via === 'error' ? ' bad' : '') }, md(m.text), (m.via && m.via !== 'error') ? h('div', { class: 'via', text: m.via === 'quick command' ? 'Quick command' : 'Vyqil Assistant' }) : null, (m.via && m.via !== 'error' && m.via !== 'quick command' && String(m.text).length > 120) ? h('button', { class: 'small ghost savebtn', text: 'Save', onclick: function (ev) { var b = ev.currentTarget; saveAnswer(m.text).then(function () { b.textContent = 'Saved'; b.disabled = true; }, function () { b.textContent = 'Could not save'; }); } }) : null));
       else el.appendChild(h('div', { class: 'msg user', text: m.text }));
     });
     if (S.busy) el.appendChild(h('div', { class: 'msg assistant' }, h('div', { class: 'typing' }, h('i'), h('i'), h('i'))));
@@ -553,6 +582,21 @@
     el.appendChild(h('div', { class: 'composer' }, h('div', { class: 'composer-in' }, mb, ta, sb)));
     setTimeout(grow, 0);
     el.appendChild(h('p', { class: 'mute fine', text: 'Do not type passwords, bank logins or card numbers. Quick commands like "add task" stay on our server. Other messages are sent to an AI company to be answered. Emails, phone numbers and card-style numbers are hidden from the AI first, but names and details written in normal sentences are not.' }));
+    return el;
+  }
+  function saveAnswer(text) {
+    var t = String(text), m = /^\s*#{1,4}\s+(.*)$/m.exec(t), ttl = (m ? m[1] : t.split('\n')[0]).replace(/[*_`#|]/g, '').trim().slice(0, 80) || 'Saved answer';
+    return col('saved').add({ title: ttl, text: t.slice(0, 7500), createdAt: SV() });
+  }
+  function viewSaved() {
+    var el = h('div', {}, h('h1', { text: 'Saved' }), h('p', { class: 'mute', text: 'Itineraries and answers you saved from the chat. Tables scroll sideways on small screens.' }));
+    if (!S.saved.length) el.appendChild(h('div', { class: 'card' }, h('p', { class: 'mute', text: 'Nothing saved yet. In the chat, tap Save under an answer.' })));
+    S.saved.forEach(function (x) {
+      var body = h('div', { class: 'in' }, md(x.text), h('div', { class: 'row2' },
+        h('button', { class: 'small', text: 'Copy', onclick: function (ev) { var b = ev.currentTarget; try { navigator.clipboard.writeText(x.text).then(function () { b.textContent = 'Copied'; }); } catch (e) { b.textContent = 'Could not copy'; } } }),
+        h('button', { class: 'small ghost', text: 'Delete', onclick: function () { if (confirm('Delete "' + x.title + '"?')) col('saved').doc(x.id).delete(); } })));
+      el.appendChild(h('details', { class: 'card savedcard' }, h('summary', { text: x.title }), body));
+    });
     return el;
   }
   function viewNotes() {
@@ -653,7 +697,7 @@
   async function exportAll() {
     try {
       var out = { exportedAt: new Date().toISOString(), email: S.user.email };
-      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses']) { var s = await col(n).get(); out[n] = s.docs.map(function (d) { var o = d.data(); Object.keys(o).forEach(function (k) { if (o[k] && o[k].toMillis) o[k] = new Date(o[k].toMillis()).toISOString(); }); o.id = d.id; return o; }); }
+      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses', 'saved']) { var s = await col(n).get(); out[n] = s.docs.map(function (d) { var o = d.data(); Object.keys(o).forEach(function (k) { if (o[k] && o[k].toMillis) o[k] = new Date(o[k].toMillis()).toISOString(); }); o.id = d.id; return o; }); }
       var a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' })), download: 'vyqil-assistant-data.json' }); document.body.appendChild(a); a.click(); a.remove();
     } catch (e) { S.notice = nice(e); render(); }
   }
@@ -661,7 +705,7 @@
     if (prompt('This permanently deletes everything and your account. Type DELETE to confirm.') !== 'DELETE') return;
     try {
       await PUSH.disable().catch(function () { });
-      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses']) { var again = true; while (again) { var s = await col(n).limit(400).get(); again = !s.empty; var b = db.batch(); s.docs.forEach(function (d) { b.delete(d.ref); }); if (again) await b.commit(); } }
+      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses', 'saved']) { var again = true; while (again) { var s = await col(n).limit(400).get(); again = !s.empty; var b = db.batch(); s.docs.forEach(function (d) { b.delete(d.ref); }); if (again) await b.commit(); } }
       try { await S.user.delete(); } catch (e) { alert('Your data is deleted. To remove the account itself, sign out, sign in again and tap this button once more.'); }
       auth.signOut();
     } catch (e) { S.notice = nice(e); render(); }
@@ -692,8 +736,8 @@
   function render() {
     var keepScroll = window.scrollY; clear(root);
     if (!S.user) { root.appendChild(S.welcome ? viewWelcome() : viewAuth()); return; }
-    var v = { home: viewHome, planner: viewPlanner, chat: viewChat, finance: viewFinance, more: viewMore, notes: viewNotes, memory: viewMemory, history: viewHistory, settings: viewSettings, timer: function () { return viewTimer(false); }, focus: function () { return viewTimer(true); }, calc: viewCalc }[S.tab]();
-    if (['notes', 'memory', 'history', 'settings'].indexOf(S.tab) >= 0) v.insertBefore(h('button', { class: 'backlink', onclick: function () { go('more'); } }, icon('back'), h('span', { text: 'More' })), v.firstChild);
+    var v = { home: viewHome, planner: viewPlanner, chat: viewChat, finance: viewFinance, more: viewMore, notes: viewNotes, saved: viewSaved, memory: viewMemory, history: viewHistory, settings: viewSettings, timer: function () { return viewTimer(false); }, focus: function () { return viewTimer(true); }, calc: viewCalc }[S.tab]();
+    if (['notes', 'saved', 'memory', 'history', 'settings'].indexOf(S.tab) >= 0) v.insertBefore(h('button', { class: 'backlink', onclick: function () { go('more'); } }, icon('back'), h('span', { text: 'More' })), v.firstChild);
     root.appendChild(v);
     var due = dueReminders().length + S.approvals.length;
     root.appendChild(h('nav', { class: 'tabs', 'aria-label': 'Main' }, NAV.map(function (t) {
@@ -709,7 +753,7 @@
     return q.onSnapshot(function (s) { S[key] = s.docs.map(function (d) { var o = d.data(); o.id = d.id; if (o.createdAt === null) o.createdAt = Date.now(); return o; }); if (key === 'tasks' || key === 'bills') PUSH.soon(); render(); }, function (e) { S.notice = nice(e); render(); });
   }
   auth.onAuthStateChanged(function (u) {
-    S.unsubs.forEach(function (f) { f(); }); S.unsubs = []; S.user = u; S.tasks = S.notes = S.memories = S.history = S.chats = S.approvals = S.usage = S.bills = S.expenses = []; S.budget = 0; S.tab = 'home'; if (u) S.welcome = false; S.health = null;
+    S.unsubs.forEach(function (f) { f(); }); S.unsubs = []; S.user = u; S.tasks = S.notes = S.memories = S.history = S.chats = S.approvals = S.usage = S.bills = S.expenses = S.saved = []; S.budget = 0; S.tab = 'home'; if (u) S.welcome = false; S.health = null;
     if (u) {
       var ms0 = new Date(); ms0.setDate(1); ms0.setHours(0, 0, 0, 0);
       S.unsubs = [
@@ -720,6 +764,7 @@
         listen('chats', col('chats').orderBy('createdAt', 'desc').limit(30), 'chats'),
         listen('approvals', col('approvals').where('status', '==', 'pending').limit(20), 'approvals'),
         listen('usage', col('usage').where('createdAt', '>=', ms0).limit(1000), 'usage'),
+        listen('saved', col('saved').orderBy('createdAt', 'desc').limit(100), 'saved'),
         listen('bills', col('bills').orderBy('createdAt', 'desc').limit(200), 'bills'),
         listen('expenses', col('expenses').where('createdAt', '>=', ms0).limit(500), 'expenses'),
         db.collection('users').doc(u.uid).collection('settings').doc('finance').onSnapshot(function (d) { S.budget = d.exists ? (+d.data().budget || 0) : 0; render(); }, function () { /* optional */ })

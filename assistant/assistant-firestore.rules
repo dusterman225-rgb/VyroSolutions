@@ -48,7 +48,7 @@ service cloud.firestore {
     }
     match /users/{uid}/chats/{id} {
       allow read: if me(uid);
-      allow create: if me(uid) && stamped() && short(request.resource.data.text, 2000)
+      allow create: if me(uid) && stamped() && short(request.resource.data.text, 8000)
         && request.resource.data.role in ['user','assistant']
         && request.resource.data.keys().hasOnly(['role','text','via','createdAt']);
       allow update: if false;
@@ -68,6 +68,12 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['text','status','via','createdAt']);
       allow update: if me(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && request.resource.data.status in ['approved','rejected'];
+      allow delete: if me(uid);
+    }
+    match /users/{uid}/saved/{id} {
+      allow read: if me(uid);
+      allow create: if me(uid) && stamped() && short(request.resource.data.title, 80) && short(request.resource.data.text, 8000)
+        && request.resource.data.keys().hasOnly(['title','text','createdAt']);
       allow delete: if me(uid);
     }
     match /users/{uid}/bills/{id} {
