@@ -307,7 +307,7 @@ window.VQ_APP = {
       Q.toast('Inviting...'); var res = await makeLogin(email); if (res.error) { Q.toast(res.error); return; }
       var ref = Q.db.collection('tenantPortals').doc(), d = portalData(t); d.updatedAt = Q.FV.serverTimestamp();
       try { await ref.set(d); await Q.recs().doc(t.id).update({ portalId: ref.id, updatedAt: Q.FV.serverTimestamp() }); } catch (e) { Q.toast(Q.friendly(e)); return; }
-      Q.toast(res.existing ? 'Portal added.' : res.mailError ? 'Login ready, but the email could not be sent (' + res.mailError + '). Send them the link.' : 'Invitation emailed. They will get an email to set their password (check Spam).'); t.portalId = ref.id; if (res.existing && Q.portalExisting) Q.portalExisting(t); else shareLink(t);
+      tenantAlert({ portalId: ref.id }, 'invite'); Q.toast(res.existing ? 'Portal added.' : res.mailError ? 'Login ready, but the email could not be sent (' + res.mailError + '). Send them the link.' : 'Invitation emailed. They will get an email to set their password (check Spam).'); t.portalId = ref.id; if (res.existing && Q.portalExisting) Q.portalExisting(t); else shareLink(t);
     });
   }
 
@@ -316,7 +316,7 @@ window.VQ_APP = {
     var res = await makeLogin(email); if (res.error) return { error: res.error };
     var ref = Q.db.collection('tenantPortals').doc(), d = portalData(t); d.updatedAt = Q.FV.serverTimestamp();
     try { await ref.set(d); await Q.recs().doc(t.id).update({ portalId: ref.id, updatedAt: Q.FV.serverTimestamp() }); } catch (e) { return { error: Q.friendly(e) }; }
-    t.portalId = ref.id; return { ok: true, existing: res.existing, mailError: res.mailError };
+    t.portalId = ref.id; tenantAlert(t, 'invite'); return { ok: true, existing: res.existing, mailError: res.mailError };
   }
   window.VQ_APP.portalInvite = { kind: 'tenant', coll: 'tenantPortals', noun: 'tenant', skip: function (t) { return t.status === 'Moved out'; }, quiet: quietInvite, linkOf: tenantUrl, after: function (t) { shareLink(t); } };
 
@@ -978,6 +978,7 @@ window.VQ_APP = {
   function textHeadsUp(t, what) { smsTo(t, 'Hi ' + first(t) + ', I sent you ' + (what || 'something') + ' in your tenant portal: ' + url(t) + ' - ' + biz()); }
   // A document the tenant opens in their portal under "Lease and documents": they can read it, print it and e-sign it. This is not a chat message.
   function why(e) { var c = e && (e.code || e.message); return Q.friendly(e) + (c ? ' (' + String(c).slice(0, 120) + ')' : ''); }
+  function tenantAlert(t, kind) { try { var go = function (V) { if (V && t && t.portalId) V.notify('tenantPortals', t.portalId, kind, 'landlord'); }; if (window.VQCust) return go(window.VQCust); var sc = document.createElement('script'); sc.src = '../shared/custalerts.js'; sc.onload = function () { go(window.VQCust); }; document.head.appendChild(sc); } catch (e) { /* alerts are optional */ } }
   function sendDoc(t, docId, title, body, phys) {
     if (!t || !t.portalId) return Promise.reject({ message: 'This tenant is not in the tenant portal yet.' });
     var ref = Q.db.collection('tenantPortals').doc(t.portalId).collection('leases').doc(String(docId).replace(/[^A-Za-z0-9_]/g, '').slice(0, 60)), p = prof();
@@ -985,7 +986,7 @@ window.VQ_APP = {
       if (d.exists && d.data().sig && !confirm('This one is already signed by the tenant. Sending again replaces it and removes the signature. Continue?')) throw { message: 'Cancelled. Nothing was changed.' };
       var d5 = new Date(); d5.setDate(d5.getDate() + 5);
       var f = VQPhys.fields(phys || {}, { name: biz(), email: p.email || '', address: p.address || '', phone: p.phone || '' }, title);
-      return ref.set(Object.assign(f, { title: String(title).slice(0, 160), body: String(body).slice(0, 39000), needsSignature: !(phys && (phys.noEsign || phys.physicalOnly)), signBy: Q.u.ymd(d5), landlordName: biz(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() }));
+      return ref.set(Object.assign(f, { title: String(title).slice(0, 160), body: String(body).slice(0, 39000), needsSignature: !(phys && (phys.noEsign || phys.physicalOnly)), signBy: Q.u.ymd(d5), landlordName: biz(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() })).then(function (r) { tenantAlert(t, 'document'); return r; });
     });
   }
   // The "Send to tenant portal" button that sits next to Share / Copy / Print. A lease (docId given) goes as a signable document; other text goes as a message.
@@ -1011,7 +1012,7 @@ window.VQ_APP = {
       var body = (A.invoiceTextFn ? A.invoiceTextFn(r) : txt) + '\n\nBy signing, I confirm I received and agree to this invoice.';
       var write = dref.get().then(function (d) { if (d.exists && d.data().sig) return null; return dref.set(Object.assign(pf, { title: 'Invoice ' + (r.number || ''), body: body.slice(0, 39000), needsSignature: !pf.physicalOnly, signBy: r.due || '', landlordName: bizName(), physicalReceivedOn: '', sharedAt: Q.FV.serverTimestamp() })); });
       var sync = LL.syncOne(t, true).catch(function () { /* the message still goes */ });
-      Promise.all([sync, write]).then(function () { Q.toast('Invoice sent to the tenant portal.'); after(t, 'an invoice'); }, function (e) { console.error(e); Q.toast('Could not send: ' + why(e)); });
+      Promise.all([sync, write]).then(function () { Q.toast('Invoice sent to the tenant portal.'); tenantAlert(t, 'invoice'); after(t, 'an invoice'); }, function (e) { console.error(e); Q.toast('Could not send: ' + why(e)); });
     };
     if (r.status === 'Draft') Q.recs().doc(r.id).update({ status: 'Sent', updatedAt: Q.FV.serverTimestamp() }).then(go, function (e) { Q.toast(Q.friendly(e)); }); else go();
   }
