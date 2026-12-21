@@ -131,3 +131,9 @@ button.xbtn{margin-top:18px;width:54px;height:54px;border-radius:50%;background:
 
 .stoppill{position:fixed;left:50%;transform:translateX(-50%);bottom:92px;z-index:60;border:0;border-radius:999px;background:#e5484d;color:#fff;font-weight:700;font-size:.95rem;padding:12px 24px;box-shadow:0 6px 18px rgba(0,0,0,.28);cursor:pointer}
 .stopreq{margin-top:8px}
+
+.newrow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:14px 0 4px}
+
+.meter{margin:10px 0 6px}.meter .mtxt{font-size:.82rem;color:var(--mute);margin-bottom:5px}
+.meter .mbar{height:8px;border-radius:999px;background:#e3e9f6;overflow:hidden}.meter .mbar i{display:block;height:100%;background:var(--acc);border-radius:999px}
+.meter.low .mbar i{background:#e5484d}

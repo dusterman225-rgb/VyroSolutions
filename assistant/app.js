@@ -104,6 +104,7 @@
       status = r.status; out = await r.json();
     } catch (e) { out = (e && e.name === 'AbortError') ? { aborted: true } : { error: 'network', message: 'I could not reach the assistant. Check your connection and try again.' }; }
     S.ctl = null;
+    if (out && out.tokens) S.tokens = out.tokens;
     if (out.aborted) { S.busy = false; render(); return; }
     (out.spent || []).forEach(function (u) { col('usage').add({ provider: String(u.provider).slice(0, 20), model: String(u.model || '').slice(0, 60), inTok: u.inTok | 0, outTok: u.outTok | 0, costUsd: +u.costUsd || 0, createdAt: SV() }).catch(function () { }); });
     if (out.error || !out.reply) {
@@ -296,9 +297,11 @@
       if (long || i < keep.length) out += ' The full answer is on your screen.';
       return out;
     }
+    (function () { if (!ok()) return; try { window.speechSynthesis.getVoices(); } catch (e) { /* ignore */ } var warmed = false; function warm() { if (warmed) return; warmed = true; try { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; window.speechSynthesis.speak(u); } catch (e) { /* ignore */ } } document.addEventListener('pointerdown', warm, { once: true }); })();
     return {
       supported: ok, stop: stop, speaking: function () { return cnt > 0; }, aiOn: function () { return get(K1); }, confOn: function () { return get(K2); },
       setAi: function (v) { set(K1, v); if (!v) stop(); }, setConf: function (v) { set(K2, v); },
+      sayNow: function (t, cb) { if (!ok()) { if (cb) cb(); return; } stop(); try { var u = new SpeechSynthesisUtterance(String(t)); u.lang = navigator.language || 'en-US'; var d = false, fin = function () { if (d) return; d = true; showPill(false); if (cb) cb(); }; u.onstart = function () { showPill(true); }; u.onend = fin; u.onerror = fin; window.speechSynthesis.speak(u); setTimeout(fin, 6000); } catch (e) { if (cb) cb(); } },
       reply: function (text) { if (get(K1)) { stop(); say(plain(text)); } },
       confirm: function (msg) { if (get(K2)) say(msg); },
       test: function () { stop(); say('Hi, this is how I will sound.'); }
@@ -307,21 +310,30 @@
 
   // ---------- hands-free commands (while the app is open, say "AI", "add note", "add task" ...) ----------
   var HF = window.HF = (function () {
-    var KEY = 'vqa_hf', rec = null, want = false, paused = {}, running = false, fails = 0, tmr = null;
+    var KEY = 'vqa_hf', quick = null, done = {}, WAKEONLY = /^(?:hey |ok |okay )?(?:ai|a i|a\.i|eye|assistant|vyqil|(?:add |new |make |take |write )(?:a )?note|(?:add |new |create )(?:a )?(?:task|reminder)|stop)$/, rec = null, want = false, paused = {}, running = false, fails = 0, tmr = null;
     function flag() { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } }
     function setFlag(v) { try { if (v) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY); } catch (e) { /* ignore */ } }
     function norm(t) { return String(t).toLowerCase().replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim(); }
+    // Says the question out loud, then listens for one answer (the mic is released while it talks so it never hears itself).
+    var actx = null;
+    function chime() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); var o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 880; g.gain.value = 0.12; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.09); } catch (e) { /* ignore */ } }
+    function ask(q, onAnswer) {
+      end(); paused.ask = 1; chime();
+      var card = h('div', { class: 'voice', role: 'dialog' }, h('div', { class: 'vtitle', text: q }), h('div', { class: 'mic' }, h('div', { class: 'ring' }), h('div', { class: 'ring r2' }), h('span', { class: 'micico' }, icon('mic'))));
+      document.body.appendChild(card);
+      TALK.sayNow(q, function () { card.remove(); delete paused.ask; voice(onAnswer); });
+    }
     function cap(x) { x = String(x); return x.charAt(0).toUpperCase() + x.slice(1); }
     function handle(raw) {
       var t = norm(raw), m;
       if (TALK.speaking() && !/^(stop|be quiet|shut up|cancel)( talking| that)?$/.test(t)) return false;
       if (/^(stop|be quiet|shut up|cancel)( talking| that)?$/.test(t)) { TALK.stop(); if (S.ctl) { try { S.ctl.abort(); } catch (e) { /* ignore */ } } return true; }
-      if ((m = /^(?:hey |ok |okay )?(?:ai|a i|assistant|vyqil)(?: (.+))?$/.exec(t))) { if (m[1]) openChat(m[1]); else { openChat(); voice(function (x) { sendChat(x); }); } return true; }
+      if ((m = /^(?:hey |ok |okay )?(?:ai|a i|a\.i|eye|assistant|vyqil)(?: (.+))?$/.exec(t))) { if (m[1]) openChat(m[1]); else ask('What can I help you with?', function (x) { openChat(x); }); return true; }
       if ((m = /^(?:add |new |make |take |write )(?:a )?note(?: (?:that |saying )?(.+))?$/.exec(t))) {
         var addNote = function (x) { perform({ type: 'note.create', args: { text: cap(x).slice(0, 4000) } }, 'voice').then(function () { render(); }); };
-        if (m[1]) addNote(m[1]); else voice(addNote); return true;
+        if (m[1]) addNote(m[1]); else ask('What should the note say?', addNote); return true;
       }
-      if ((m = /^(?:add |new |create )(?:a )?(?:task|reminder)(?: (.+))?$/.exec(t))) { if (m[1]) sendChat('add task ' + m[1]); else voice(function (x) { sendChat('add task ' + x); }); return true; }
+      if ((m = /^(?:add |new |create )(?:a )?(?:task|reminder)(?: (.+))?$/.exec(t))) { if (m[1]) sendChat('add task ' + m[1]); else ask('What is the task?', function (x) { sendChat('add task ' + x); }); return true; }
       if ((m = /^remind me (.+)$/.exec(t))) { sendChat('remind me ' + m[1]); return true; }
       if ((m = /^(?:open |go to |show )(?:my )?(home|planner|calendar|tasks|finance|bills|spending|notes|saved|settings|more)$/.exec(t))) {
         var w = m[1]; if (w === 'tasks') { S.pl = 'tasks'; go('planner'); } else if (w === 'calendar') { S.pl = 'calendar'; go('planner'); } else if (w === 'bills') { S.fin = 'bills'; go('finance'); } else if (w === 'spending') { S.fin = 'spending'; go('finance'); } else go(w);
@@ -332,10 +344,19 @@
     function begin() {
       if (!want || running || Object.keys(paused).length || !SR || document.hidden || !S.user) return;
       try {
-        rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.continuous = true; rec.interimResults = false; running = true;
-        rec.onresult = function (e) { fails = 0; for (var k = e.resultIndex; k < e.results.length; k++) { if (e.results[k].isFinal) { try { handle(e.results[k][0].transcript); } catch (x) { /* ignore */ } } } };
+        rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.continuous = true; rec.interimResults = true; running = true;
+        rec.onresult = function (e) {
+          fails = 0;
+          for (var k = e.resultIndex; k < e.results.length; k++) {
+            var r = e.results[k], tx = r[0].transcript;
+            if (r.isFinal) { clearTimeout(quick); if (done[k] !== tx) { done[k] = tx; try { handle(tx); } catch (x) { /* ignore */ } } }
+            else if (WAKEONLY.test(norm(tx))) { // a wake word on its own: act after a very short pause, without waiting for the final result
+              clearTimeout(quick); (function (kk, tt) { quick = setTimeout(function () { if (done[kk] !== tt) { done[kk] = tt; try { handle(tt); } catch (x) { /* ignore */ } } }, 350); })(k, tx);
+            } else clearTimeout(quick);
+          }
+        };
         rec.onerror = function (e) { var c = e && e.error; if (c === 'not-allowed' || c === 'service-not-allowed') { want = false; setFlag(false); S.notice = 'Hands-free needs microphone access. Allow it for this site, then turn it on again.'; } };
-        rec.onend = function () { running = false; rec = null; if (want) { fails++; clearTimeout(tmr); tmr = setTimeout(begin, Math.min(8000, 300 * fails)); } };
+        rec.onend = function () { running = false; rec = null; done = {}; clearTimeout(quick); if (want) { fails++; clearTimeout(tmr); tmr = setTimeout(begin, Math.min(8000, 300 * fails)); } };
         rec.start();
       } catch (e) { running = false; }
     }
@@ -669,6 +690,12 @@
       else el.appendChild(h('div', { class: 'msg user', text: m.text }));
     });
     if (S.busy) el.appendChild(h('div', { class: 'msg assistant' }, h('div', { class: 'typing' }, h('i'), h('i'), h('i')), h('button', { class: 'small ghost stopreq', text: 'Stop', onclick: function () { TALK.stop(); if (S.ctl) { try { S.ctl.abort(); } catch (e) { /* ignore */ } } } })));
+    if (list.length >= 2 && !S.busy) {
+      el.appendChild(h('div', { class: 'newrow' },
+        h('button', { class: 'small', text: 'Save & start new conversation', onclick: function () { newChat(true); } }),
+        h('button', { class: 'small ghost', text: 'Discard & start new conversation', onclick: function () { if (confirm('Discard this conversation? It will be deleted and cannot be brought back.')) newChat(false); } })));
+    }
+    var ml = meterLine(); if (ml) el.appendChild(ml);
     var ta = h('textarea', { placeholder: 'Message Vyqil', maxlength: 2000, rows: 1, 'aria-label': 'Message' }); ta.value = S.draft.chat;
     function grow() { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; }
     ta.addEventListener('input', function () { S.draft.chat = ta.value; grow(); });
@@ -679,6 +706,31 @@
     setTimeout(grow, 0);
     el.appendChild(h('p', { class: 'mute fine', text: 'Do not type passwords, bank logins or card numbers. Quick commands like "add task" stay on our server. Other messages are sent to an AI company to be answered. Emails, phone numbers and card-style numbers are hidden from the AI first, but names and details written in normal sentences are not.' }));
     return el;
+  }
+  function nf(n) { return Math.round(+n || 0).toLocaleString('en-US'); }
+  function loadTokens() {
+    if (!S.user || !API) return;
+    S.user.getIdToken().then(function (tok) { return fetch(API + '/api/usage', { headers: { 'Authorization': 'Bearer ' + tok } }); })
+      .then(function (r) { return r.json(); }).then(function (j) { if (j && j.tokens) { S.tokens = j.tokens; if (S.tab === 'settings' || S.tab === 'chat' || S.tab === 'home') render(); } }).catch(function () { /* the meter is optional */ });
+  }
+  function meterLine() {
+    var t = S.tokens; if (!t) return null;
+    var pct = Math.min(100, Math.round(t.used / Math.max(1, t.total) * 100));
+    return h('div', { class: 'meter' + (pct >= 90 ? ' low' : ''), 'aria-label': 'AI tokens used' }, h('div', { class: 'mtxt', text: nf(t.used) + ' tokens used / ' + nf(t.total) + ' total' }), h('div', { class: 'mbar' }, h('i', { style: 'width:' + pct + '%' })));
+  }
+  async function newChat(save) {
+    try {
+      var snap = await col('chats').orderBy('createdAt').get(), msgs = snap.docs.map(function (d) { return d.data(); });
+      if (save && msgs.length) {
+        var tx = msgs.map(function (m) { return (m.role === 'user' ? '**You:** ' : '**Assistant:** ') + String(m.text).replace(/\n{3,}/g, '\n\n'); }).join('\n\n');
+        if (tx.length > 7400) tx = '(Earlier part left out, saved the most recent part.)\n\n' + tx.slice(tx.length - 7300);
+        var first = msgs.filter(function (m) { return m.role === 'user'; })[0];
+        await col('saved').add({ title: ('Chat: ' + (first ? first.text : 'conversation')).replace(/[*_`#|\n]/g, ' ').slice(0, 80), text: tx, createdAt: SV() });
+      }
+      for (var i = 0; i < snap.docs.length; i += 400) { var b = db.batch(); snap.docs.slice(i, i + 400).forEach(function (d) { b.delete(d.ref); }); await b.commit(); }
+      TALK.stop(); S.notice = save ? 'Saved in More, Saved. New conversation started.' : 'Conversation discarded. New conversation started.';
+    } catch (e) { S.notice = nice(e); }
+    render();
   }
   function saveAnswer(text) {
     var t = String(text), m = /^\s*#{1,4}\s+(.*)$/m.exec(t), ttl = (m ? m[1] : t.split('\n')[0]).replace(/[*_`#|]/g, '').trim().slice(0, 80) || 'Saved answer';
@@ -769,6 +821,14 @@
       hc.appendChild(h('p', { text: S.health.models.length ? 'AI models connected: ' + S.health.models.join(', ') : 'No AI model is connected yet. Quick commands still work.' }));
     }
     el.appendChild(hc);
+    var tc = h('div', { class: 'card stack' }, h('h2', { text: 'AI tokens' }));
+    if (S.tokens) {
+      tc.appendChild(meterLine());
+      tc.appendChild(h('p', { class: 'mute', text: 'Your plan includes ' + nf(S.tokens.total - S.tokens.bonus) + ' tokens a month' + (S.tokens.bonus ? ', plus ' + nf(S.tokens.bonus) + ' you added' : '') + '. It starts fresh on ' + new Date(S.tokens.resetsAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) + '. Every question and answer uses tokens; a short answer uses a few hundred and a long itinerary a few thousand. Quick commands like "add task" use none.' }));
+      tc.appendChild(h('p', { class: 'mute', text: 'Unused tokens do not roll over to the next month.' }));
+      tc.appendChild(h('button', { class: 'small', disabled: true, text: 'Buy 1,000,000 more tokens for $1 (coming soon)' }));
+    } else tc.appendChild(h('p', { class: 'mute', text: 'The token counter appears once the assistant server has the new update.' }));
+    el.appendChild(tc);
     var tk = h('div', { class: 'card stack' }, h('h2', { text: 'Talk back' }));
     if (!TALK.supported()) tk.appendChild(h('p', { class: 'mute', text: 'This browser cannot speak out loud. Try Chrome on Android or Safari on iPhone.' }));
     else {
@@ -780,7 +840,7 @@
     if (TALK.supported() && HF.supported()) {
       var hfi = h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Hands-free commands' }); hfi.checked = HF.on();
       hfi.addEventListener('change', function () { HF.enable(hfi.checked); });
-      tk.appendChild(h('label', { class: 'swrow' }, h('span', { class: 'swtxt' }, h('b', { text: 'Hands-free commands' }), h('small', { text: 'While this app is open on screen, just say "AI" or "AI plan a trip", "add note", "add task buy milk", "remind me to call Sam at 3", "open planner" or "stop". Anything else you say is ignored.' })), h('span', { class: 'sw' }, hfi, h('i'))));
+      tk.appendChild(h('label', { class: 'swrow' }, h('span', { class: 'swtxt' }, h('b', { text: 'Hands-free commands' }), h('small', { text: 'While this app is open on screen, say "AI" and it answers "What can I help you with?", then say your request. Same for "add note" and "add task". You can also say it all at once: "add note buy eggs", "remind me to call Sam at 3", "open planner", or "stop". Anything else you say is ignored.' })), h('span', { class: 'sw' }, hfi, h('i'))));
       tk.appendChild(h('p', { class: 'mute', text: 'This keeps the microphone on while the app is open, so it uses more battery and your phone shows its microphone indicator. Your browser sends what it hears to its speech service to turn it into text; nothing is saved as audio here. It pauses when the app is hidden or the screen is off. On Android you may hear a small beep as it restarts.' }));
     }
     el.appendChild(tk);
@@ -865,7 +925,7 @@
     return q.onSnapshot(function (s) { S[key] = s.docs.map(function (d) { var o = d.data(); o.id = d.id; if (o.createdAt === null) o.createdAt = Date.now(); return o; }); if (key === 'tasks' || key === 'bills') PUSH.soon(); render(); }, function (e) { S.notice = nice(e); render(); });
   }
   auth.onAuthStateChanged(function (u) {
-    S.unsubs.forEach(function (f) { f(); }); S.unsubs = []; S.user = u; S.tasks = S.notes = S.memories = S.history = S.chats = S.approvals = S.usage = S.bills = S.expenses = S.saved = []; S.budget = 0; S.tab = 'home'; if (u) S.welcome = false; S.health = null;
+    S.unsubs.forEach(function (f) { f(); }); S.unsubs = []; S.tokens = null; S.user = u; if (u) setTimeout(loadTokens, 0); S.tasks = S.notes = S.memories = S.history = S.chats = S.approvals = S.usage = S.bills = S.expenses = S.saved = []; S.budget = 0; S.tab = 'home'; if (u) S.welcome = false; S.health = null;
     if (u) {
       var ms0 = new Date(); ms0.setDate(1); ms0.setHours(0, 0, 0, 0);
       S.unsubs = [
