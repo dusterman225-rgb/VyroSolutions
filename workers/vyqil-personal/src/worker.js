@@ -1,6 +1,7 @@
 import { whoIs, lastFail } from './auth.js';
 import { chat } from './gateway.js';
 import { configured, PRICES_VERSION } from './providers.js';
+import { meterState, meterAdd } from './meter.js';
 
 const SAFE = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 function out(obj, status, extra) { return new Response(JSON.stringify(obj), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json' }, SAFE, extra || {}) }); }
@@ -52,10 +53,17 @@ export default {
       if (Number(req.headers.get('Content-Length') || 0) > 40000) return out({ error: 'too-big' }, 413, cors);
       let body; try { body = await req.json(); } catch (e) { return out({ error: 'bad-request' }, 400, cors); }
       if (!body || typeof body !== 'object') return out({ error: 'bad-request' }, 400, cors);
-      const r = await chat(env, body, now, fetch, () => takeDaily(env, me.uid, now));
+      const gate = async () => { if (env.METER) { const s = await meterState(env, me.uid, now); return s.used >= s.total ? 'tokens' : true; } return takeDaily(env, me.uid, now); };
+      const r = await chat(env, body, now, fetch, gate);
       if (r.error === 'empty') return out({ error: 'bad-request' }, 400, cors);
-      const status = r.error === 'daily-limit' ? 429 : r.error ? 503 : 200;
+      if (env.METER) { try { const t = (r.spent || []).reduce((a, u) => a + (u.inTok | 0) + (u.outTok | 0), 0); await meterAdd(env, me.uid, now, t); r.tokens = await meterState(env, me.uid, now); } catch (e) { /* the answer still goes out */ } }
+      const status = (r.error === 'daily-limit' || r.error === 'tokens-out') ? 429 : r.error ? 503 : 200;
       return out(r, status, cors);
+    }
+    if (url.pathname === '/api/usage' && req.method === 'GET') {
+      const me = await whoIs(req, env);
+      if (!me) return out({ error: 'sign-in', why: lastFail }, 401, cors);
+      return out({ ok: true, tokens: env.METER ? await meterState(env, me.uid, Date.now()) : null }, 200, cors);
     }
     if (url.pathname === '/api/push/vapid' && req.method === 'GET') {
       if (!env.HUB) return out({ error: 'push-not-set-up', message: 'Phone alerts are not set up on the server yet.' }, 503, cors);
@@ -77,3 +85,4 @@ export default {
 };
 
 export { PushHub } from './pushhub.js';
+export { Meter } from './meter.js';

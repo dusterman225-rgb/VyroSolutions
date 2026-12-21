@@ -40,7 +40,9 @@ export async function chat(env, body, now, fetchFn, canUseAI) {
 
   const order = configured(env);
   if (!order.length) return { error: 'ai-not-set-up', message: 'The AI models are not connected yet. Quick commands like "remind me to call Sam tomorrow at 3pm" still work.' };
-  if (canUseAI && !(await canUseAI())) return { error: 'daily-limit', message: 'You have used today\'s AI requests. Quick commands still work, and the limit resets tomorrow.' };
+  const allow = canUseAI ? await canUseAI() : true;
+  if (allow === 'tokens') return { error: 'tokens-out', message: 'You have used all of this month\'s AI tokens. Quick commands still work, and your allowance starts fresh next month. Unused tokens do not roll over.' };
+  if (allow === false) return { error: 'daily-limit', message: 'You have used today\'s AI requests. Quick commands still work, and the limit resets tomorrow.' };
   // Private details are hidden before anything leaves this worker, and put back into the answer afterwards.
   const rd = makeRedactor(), hideCtx = {
     memories: ctx.memories.map(m => Object.assign({}, m, { text: rd.hide(m.text) })),
