@@ -101,12 +101,12 @@
   async function invoiceSignDoc(ctx, jid, inv) {
     if (!inv.id) return;
     var ref = vyro.db.collection('portals').doc(jid).collection('documents').doc('inv_' + inv.id), cur = await ref.get();
-    if (cur.exists && cur.data().sig) return;     // already signed: never replace the signed text
+    if (cur.exists && (cur.data().sig || cur.data().approvedAt)) return;     // already signed or approved: never replace the text the customer answered
     var body = invoiceBody(ctx, inv), h = '';
     try { h = Array.prototype.map.call(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body))), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); } catch (e) { /* optional */ }
     await ref.set({
       kind: 'invoice', invoiceId: inv.id, title: 'Invoice ' + (inv.number || '') + (inv.title ? ' - ' + inv.title : ''), body: body, bodyHash: h, businessName: ctx.biz.name || '',
-      sharedAt: vyro.stamp(), needsApproval: false, needsSignature: !inv.physicalOnly, signBy: inv.dueDate || '',
+      sharedAt: vyro.stamp(), needsApproval: !inv.physicalOnly, needsSignature: false, signBy: inv.dueDate || '',
       physicalRequired: !!inv.physicalRequired, physicalOnly: !!inv.physicalOnly, physicalMethods: inv.physicalMethods || [], physicalMessage: inv.physicalMessage || '', physicalReceivedOn: cur.exists ? (cur.data().physicalReceivedOn || '') : '',
       returnMethods: Array.isArray(ctx.biz.returnMethods) ? ctx.biz.returnMethods : [], returnNote: ctx.biz.returnNote || ''
     });
@@ -273,6 +273,18 @@
           if (cid) notes.push({ text: 'A contract was created for estimate ' + (e.number || '') + '. Finish the blanks and share it.', href: 'contract.html?id=' + cid });
         }
       }
+      // Customer approved or rejected a shared invoice in their portal: record it on the invoice and tell the owner once.
+      try {
+        var sinv = await ctx.bizRef.collection('invoices').where('status', 'in', ['Sent', 'Partially Paid', 'Overdue']).limit(25).get();
+        for (var iv = 0; iv < sinv.docs.length; iv++) {
+          var iv0 = sinv.docs[iv].data(), ivId = sinv.docs[iv].id; if (!iv0.estimateId) continue;
+          var ivd = null; try { ivd = await vyro.db.collection('portals').doc(iv0.estimateId).collection('documents').doc('inv_' + ivId).get(); } catch (x2) { ivd = null; }
+          if (!ivd || !ivd.exists) continue; var dd = ivd.data(), tag = dd.approvedAt ? 'approved' : (dd.response || '') + '|' + (dd.responseReason || '');
+          if (!dd.approvedAt && !dd.response) continue; if (iv0.portalAnswer === tag) continue;
+          await ctx.bizRef.collection('invoices').doc(ivId).update({ portalAnswer: tag, customerApproved: !!dd.approvedAt, customerResponse: dd.approvedAt ? '' : (dd.response || ''), customerReason: dd.approvedAt ? '' : String(dd.responseReason || '').slice(0, 300), updatedAt: vyro.stamp() });
+          notes.push({ text: (iv0.customerName || 'Your customer') + (dd.approvedAt ? ' approved' : dd.response === 'revise' ? ' asked for changes to' : ' rejected') + ' invoice ' + (iv0.number || '') + (dd.approvedAt ? '.' : ': ' + (dd.responseReason || '')), href: 'invoice.html?id=' + ivId });
+        }
+      } catch (ie) { /* invoice answers are optional */ }
       // Customer signed a shared contract electronically in their portal: mark it Signed and tell the owner once.
       try {
         var shc = await ctx.bizRef.collection('contracts').where('status', '==', 'Shared').limit(25).get();

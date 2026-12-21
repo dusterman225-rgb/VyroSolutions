@@ -136,6 +136,7 @@
       await pref.update({ customerEmail: email, updatedAt: vyro.stamp() });
     }
     await syncJob(ctx, jobId, job);
+    if (inv && !snap.exists && window.vutil && vutil.pushNotify) vutil.pushNotify(jobId, 'invite');   // only reaches a customer who already turned on alerts on a phone
     return { ok: true, created: inv ? inv.created : false, emailed: inv ? inv.emailed : false, existing: !!(inv && inv.existing), email: email };
   }
 
