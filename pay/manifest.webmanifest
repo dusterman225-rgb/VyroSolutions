@@ -1,0 +1,18 @@
+{
+  "name": "VyqilPay",
+  "short_name": "VyqilPay",
+  "description": "Send and receive USDC with a username.",
+  "id": "/pay/",
+  "start_url": "/pay/",
+  "scope": "/pay/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#05070A",
+  "theme_color": "#05070A",
+  "categories": ["finance"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
