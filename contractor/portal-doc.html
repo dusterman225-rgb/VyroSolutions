@@ -36,7 +36,7 @@
       <label class="field"><span>Your full name</span><input id="apName" type="text" maxlength="80" autocomplete="name"></label>
       <button class="btn" id="apBtn" type="button">Approve this change</button>
       <button class="btn ghost" id="rvBtn" type="button">Revise</button>
-      <button class="btn ghost" id="dcBtn" type="button" style="color:#ff8a8a">Decline</button>
+      <button class="btn ghost" id="dcBtn" type="button" style="color:#ff8a8a">Reject</button>
       <div id="rsBox" style="display:none">
         <label class="field"><span id="rsLabel">Reason</span><textarea id="rsText" rows="4" maxlength="1000" placeholder="Tell your contractor why..."></textarea></label>
         <button class="btn" id="rsSend" type="button">Send</button>
@@ -91,7 +91,8 @@
       var s = await db.collection('portals').doc(p).collection('documents').doc(d).get();
       if (!s.exists) { $('dTitle').textContent = 'Not available'; $('err').textContent = 'This document is no longer available. Please contact your contractor.'; return; }
       var x = s.data();
-      if (x.kind === 'estimate') { $('apText').textContent = 'Approving tells the contractor you accept this estimate. A contract will follow for you to review and return. You can also ask for changes or decline, with a reason.'; }
+      if (x.kind === 'invoice') { $('apText').textContent = 'Approving tells your contractor this invoice looks right. If something is wrong, ask for changes or reject it with a reason. You can pay from here once you are ready.'; }
+      if (x.kind === 'estimate') { $('apText').textContent = 'Approving tells the contractor you accept this estimate. A contract will follow for you to review and return. You can also ask for changes or reject it, with a reason.'; }
       $('dTitle').textContent = x.title || 'Contract'; $('tag').textContent = x.businessName || 'Your contract';
       $('paper').textContent = x.body; $('paper').style.display = 'block';
       var cur = { sg: null, at: null };
@@ -108,6 +109,13 @@
       var retTxt = methods.length ? 'Return the signed document by: ' + methods.join(', ') + (x.returnNote ? '. ' + x.returnNote : '.') : (x.returnNote || '');
       if (retTxt && !x.physicalRequired) { $('apReturn').textContent = retTxt; }
       $('physNote').innerHTML = VQPhys.customerHTML(x); VQPhys.wire($('physNote'), x, ref, function (m) { return tell(m, 'cmessage'); }); VQPhys.popup([{ id: 'd_' + d, title: x.title, d: x }]);
+      if (x.kind === 'invoice') {
+        try {
+          var pm = ((await pref.get()).data() || {}), payHost = document.createElement('div'); payHost.style.cssText = 'margin:12px 0'; $('physNote').parentNode.insertBefore(payHost, $('physNote').nextSibling);
+          var goPay = function () { VQPayNow.button(payHost, pm.payMethods || [], { biz: pm.businessName || x.businessName || 'your contractor', note: x.title || 'Invoice', cls: 'btn' }); };
+          if (window.VQPayNow) goPay(); else { var pn = document.createElement('script'); pn.src = '../shared/paynow.js'; pn.onload = goPay; document.head.appendChild(pn); }
+        } catch (pe) { /* optional */ }
+      }
       function setStatus(t, bad) { $('apStatus').style.display = 'block'; $('apStatus').textContent = t; $('apStatus').className = 'note' + (bad ? ' err' : ''); }
       function msg(t, bad) { $('apMsg').textContent = t; $('apMsg').className = 'note' + (bad ? ' err' : ''); }
       function paintState(x2) {
@@ -116,9 +124,9 @@
           setStatus('Approved by ' + x2.approvedBy + (x2.approvedAt.toDate ? ' on ' + x2.approvedAt.toDate().toLocaleDateString() : '') + '. Your contractor has been told. Remember to return the signed document' + (methods.length ? ' (' + methods.join(', ') + ')' : '') + '.');
         } else if (x2.response === 'declined') {
           $('apForm').style.display = 'none';
-          setStatus('You declined this. Your reason: ' + (x2.responseReason || '') + '. Your contractor has been told.');
+          setStatus('You rejected this. Your reason: ' + (x2.responseReason || '') + '. Your contractor has been told.');
         } else if (x2.response === 'revise') {
-          setStatus('You asked for changes: ' + (x2.responseReason || '') + '. Your contractor has been told and will send an updated version. You can still approve or decline below.');
+          setStatus('You asked for changes: ' + (x2.responseReason || '') + '. Your contractor has been told and will send an updated version. You can still approve or reject below.');
         }
       }
       // Tells the contractor in their message inbox (and bumps the unread count on the dashboard).
@@ -170,7 +178,7 @@
         function openReason(m) {
           var nm = $('apName').value.trim();
           mode = m; $('rsBox').style.display = 'block';
-          $('rsLabel').textContent = m === 'revise' ? 'What would you like changed?' : 'Why are you declining?';
+          $('rsLabel').textContent = m === 'revise' ? 'What would you like changed?' : 'Why are you rejecting this?';
           $('rsText').focus();
         }
         $('rvBtn').addEventListener('click', function () { openReason('revise'); });
@@ -183,7 +191,7 @@
           this.disabled = true; msg('Sending...');
           try {
             await ref.update({ response: mode, responseReason: why, respondedBy: nm, respondedAt: firebase.firestore.FieldValue.serverTimestamp() });
-            try { await tell((mode === 'revise' ? 'I would like changes to ' : 'I decline ') + (x.title || 'the document') + '. Reason: ' + why, mode === 'revise' ? 'crevise' : 'cdecline'); } catch (e2) { /* saved on the document */ }
+            try { await tell((mode === 'revise' ? 'I would like changes to ' : 'I reject ') + (x.title || 'the document') + '. Reason: ' + why, mode === 'revise' ? 'crevise' : 'cdecline'); } catch (e2) { /* saved on the document */ }
             var again = await ref.get(); paintState(again.data()); $('rsBox').style.display = 'none'; $('rsText').value = ''; msg('Sent. Your contractor has been told.'); try { VQPhys.sent(x.businessName); } catch (e3) { /* ignore */ } 
           } catch (e) { msg('Could not send. Please try again, or contact your contractor.', true); }
           this.disabled = false;

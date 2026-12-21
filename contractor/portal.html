@@ -189,7 +189,7 @@
     var inn = document.createElement('div'); inn.className = 'in'; rest.forEach(function (n) { inn.appendChild(n); }); dt.appendChild(inn); box.appendChild(dt);
     if (rest.some(function (n) { return n.classList.contains('neon'); })) dt.classList.add('neon');
   }
-    var invRows = [], estRows = [], conRows = [];
+    var invRows = [], estRows = [], conRows = [], dinvRows = [];
     function isNew(o, key) { return !seenMap[key]; }
     try {
       var is = await ref.collection('invoices').get();
@@ -232,8 +232,14 @@
         vb.addEventListener('click', function () { openInv(); });
         var pb = VQSigned.attach(null, function () { return { title: 'Invoice ' + (i.number || ''), body: invText(), plain: true }; });
         row.appendChild(vb); row.appendChild(pb);
-        invRows.push({ el: row, urgent: soonDue(i.dueDate) && ['Paid', 'Voided'].indexOf(i.status) < 0 });
+        var iwrap = h('div'); iwrap.appendChild(row);
+        if (['Paid', 'Voided', 'Draft'].indexOf(i.status) < 0) {
+          var pwrap = h('div'); pwrap.style.cssText = 'padding:0 4px 10px'; iwrap.appendChild(pwrap);
+          (function (pw, inv) { var goP = function () { VQPayNow.button(pw, p.payMethods || [], { biz: p.businessName || 'your contractor', amountCents: Math.max(0, (inv.totalCents || 0) - (inv.paidCents || 0)), note: 'Invoice ' + (inv.number || ''), cls: 'btn' }); }; if (window.VQPayNow) goP(); else { var ps = document.createElement('script'); ps.src = '../shared/paynow.js'; ps.onload = goP; document.head.appendChild(ps); } })(pwrap, i);
+        }
+        invRows.push({ el: iwrap, urgent: soonDue(i.dueDate) && ['Paid', 'Voided'].indexOf(i.status) < 0 });
       });
+      (function () { var goR = function () { if (window.VQCust) VQCust.dueReminders('p' + id, p.businessName, invs.map(function (i) { return { id: i.id, label: 'Invoice ' + (i.number || ''), due: i.dueDate, paid: ['Paid', 'Voided', 'Draft'].indexOf(i.status) >= 0 }; })); }; if (window.VQCust) goR(); else { var rs = document.createElement('script'); rs.src = '../shared/custalerts.js'; rs.onload = goR; document.head.appendChild(rs); } })();
       fold($('invList'), 'Invoices', invRows);
     } catch (e) { $('invNone').textContent = 'Invoices could not be loaded.'; }
     try {
@@ -252,23 +258,23 @@
           else if (x.physicalRequired && !x.physicalReceivedOn && !x.needsSignature) st = 'Print, sign by hand, then deliver it';
           if (x.needsApproval) {
             if (x.approvedAt) st = 'Approved by you';
-            else if (x.response === 'declined') st = 'You declined this';
+            else if (x.response === 'declined') st = 'You rejected this';
             else if (x.response === 'revise') st = 'You asked for changes. Waiting for your contractor.';
-            else { st = 'Needs your review: tap to approve, revise or decline'; row.classList.add('neon'); }
+            else { st = 'Needs your review: tap to approve, ask for changes or reject'; row.classList.add('neon'); }
           }
           left.appendChild(h('small', '', st)); try { if (x.needsSignature || x.needsApproval || x.physicalRequired) VQPhys.rowMark(row, x, left, { ref: ref.collection('documents').doc(d.id), notify: async function (text) { var c0 = (await ref.get()).data() || {}, st0 = firebase.firestore.FieldValue.serverTimestamp(), b0 = db.batch(); b0.set(ref.collection('messages').doc(), { from: 'customer', text: String(text).slice(0, 1000), by: p.customerName || 'Customer', createdAt: st0, read: false }); b0.update(ref, { unreadCount: (c0.unreadCount || 0) + 1, lastMessageAt: st0, lastMessageText: String(text).slice(0, 80) }); await b0.commit(); if (window.vutil && vutil.pushNotify) vutil.pushNotify(id, 'cmessage'); } }); } catch (rm) { /* optional */ }
           left.addEventListener('click', function () { seenMark(id, 'd_' + d.id); location.href = 'portal-doc.html?p=' + encodeURIComponent(id) + '&d=' + encodeURIComponent(d.id); });
           row.appendChild(left);
           var open = x.needsApproval ? !(x.approvedAt || x.response === 'declined') : (x.needsSignature && !x.sig);
-          (x.kind === 'estimate' ? estRows : conRows).push({ el: row, urgent: x.kind === 'estimate' ? (open && soonDue(x.validUntil || x.deadline)) : !!(x.needsSignature && !x.sig) });
+          (x.kind === 'estimate' ? estRows : x.kind === 'invoice' ? dinvRows : conRows).push({ el: row, urgent: x.kind === 'estimate' ? (open && soonDue(x.validUntil || x.deadline)) : x.kind === 'invoice' ? (open && soonDue(x.signBy)) : !!(x.needsSignature && !x.sig) });
           if (!retShown && ((Array.isArray(x.returnMethods) && x.returnMethods.length) || x.returnNote)) {
             retShown = true;
             $('dReturn').textContent = 'Return signed documents to your contractor by: ' + ((x.returnMethods || []).join(', ') || 'the way your contractor tells you') + (x.returnNote ? '. ' + x.returnNote : '.');
           }
         });
         var dl = $('dList'); dl.textContent = '';
-        var g1 = document.createElement('div'), g2 = document.createElement('div'); dl.appendChild(g1); dl.appendChild(g2);
-        fold(g1, 'Estimates', estRows); fold(g2, 'Contracts and invoices to sign', conRows);
+        var g1 = document.createElement('div'), g2 = document.createElement('div'), g3 = document.createElement('div'); dl.appendChild(g1); dl.appendChild(g3); dl.appendChild(g2);
+        fold(g1, 'Estimates', estRows); fold(g3, 'Invoices to approve', dinvRows); fold(g2, 'Contracts to sign', conRows);
       }
     } catch (e) { /* documents are optional */ }
     async function loadMessages() {
