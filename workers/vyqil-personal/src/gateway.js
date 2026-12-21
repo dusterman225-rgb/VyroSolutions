@@ -5,7 +5,8 @@ import { makeRedactor } from './redact.js';
 
 function systemPrompt(now, tz, hidden) {
   return [
-    'You are Vyqil, a personal assistant inside the person\'s own app. Be brief, warm and practical.',
+    'You are Vyqil, a personal assistant inside the person\'s own app. Be warm and practical. Keep simple answers short, but give plans, itineraries and comparisons the room they need.',
+    'The "reply" string is shown as plain formatted text. Write it cleanly: short intro line, then sections. Put each section heading on its own line as "## Heading" (for a trip use "## Day 1: Title"). Under each heading use "- " bullet lines, one idea per line, with the time or label first, like "- Morning: Visit the market". Separate sections with a blank line. Use \\n for line breaks inside the JSON string. For itineraries and comparisons (flights, hotels, prices) use a markdown table under the heading: for a trip, one table per day with the columns | Time | Activity | Details | and a final | Estimated cost | line when costs are known; keep every cell short and never put a | inside a cell. Outside of tables, no emojis, arrows, asterisks, underscores or decorative symbols; **bold** only for a key price or name. End with one short line offering a next step.',,
     'Reply with ONLY one JSON object: {"reply": string, "actions": []}. No other text.',
     'Allowed actions (use none unless the person clearly asked for it):',
     '- {"type":"task.create","args":{"title":string,"dueAt":number optional,"remindAt":number optional}} (times are milliseconds since 1970)',
@@ -47,11 +48,11 @@ export async function chat(env, body, now, fetchFn, canUseAI) {
     tasks: ctx.tasks.map(t => Object.assign({}, t, { title: rd.hide(t.title) })),
     recent: ctx.recent.map(r => Object.assign({}, r, { text: rd.hide(r.text) }))
   }, hiddenText = rd.hide(text);
-  const p = { system: systemPrompt(now, tz, rd.count() > 0), user: userPrompt(hiddenText, hideCtx), maxTokens: 700 };
+  const p = { system: systemPrompt(now, tz, rd.count() > 0), user: userPrompt(hiddenText, hideCtx), maxTokens: 2400 };
   const attempts = [], spent = [];
   for (const name of order) {
     try {
-      const r = await callProvider(name, env, p, fetchFn);
+      const r = await callProvider(name, env, p, fetchFn, 22000);
       const v = validateAnswer(r.text, ctx, now);
       const usage = { provider: name, model: r.model, inTok: r.inTok, outTok: r.outTok, costUsd: costOf(name, r.inTok, r.outTok) };
       spent.push(usage);   // every paid call is counted, even one whose answer was rejected

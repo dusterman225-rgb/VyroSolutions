@@ -44,7 +44,7 @@ export function validateAnswer(text, ctx, now) {
   const j = parseModelJson(text);
   if (!j || typeof j !== 'object') return { ok: false, why: 'not JSON' };
   if (typeof j.reply !== 'string' || !clean(j.reply)) return { ok: false, why: 'no reply' };
-  const reply = clean(j.reply).slice(0, 2000);
+  const reply = clean(j.reply).slice(0, 7500);
   const v = validateActions(j.actions, ctx, now);
   return { ok: true, value: { reply: reply, actions: v.actions, dropped: v.dropped } };
 }
