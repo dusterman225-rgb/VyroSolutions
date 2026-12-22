@@ -185,6 +185,7 @@
             if (d.refundId) reportRefund(d.refundId, id); else { saveRecord(d, id, sender); reportRequest(id); }
             stage("Confirming...");
             const final = await waitForConfirmation(id, built.lastValidBlockHeight);
+            try { if (window.VYROPayments && VYROPayments.invalidateBalances) VYROPayments.invalidateBalances(); } catch (e) { /* optional */ }
             const dec = d.dec;
             const done = $("bizpay-done-text");
             if (final === "Failed") {

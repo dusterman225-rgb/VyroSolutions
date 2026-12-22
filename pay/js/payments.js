@@ -350,6 +350,7 @@
             stage("Confirming on " + pv.coin.network + "…");
             const final = asset === "ETH" ? await waitForEthConfirmation(id) : await waitForConfirmation(id, lastValidBlockHeight);
             if (final !== "Submitted") updateRecordStatus(id, final);
+            invalidateBalances();   // the next time Home opens it reads the new balance
 
             try {
                 const sv = await Promise.race([savedP, new Promise(function (r) { setTimeout(function () { r(null); }, 4000); })]);
@@ -807,7 +808,19 @@
     // ---------- balances (what the home screen shows) ----------
     // Reads the wallet's USDC and SOL (and ETH when the wallet shared an Ethereum account) from the chain.
     // address: the wallet's Solana account (or null); evmAddress: its Ethereum account (or null).
-    async function getBalances(address, evmAddress) {
+    // Balances are remembered for 30 seconds (and two screens asking at once share one lookup), and forgotten right after a
+    // payment, so the balance is read when the app opens and after a payment, not over and over. Fewer lookups = lower network costs.
+    const BAL_TTL = 30000, balCache = new Map();
+    function invalidateBalances() { balCache.clear(); }
+    function getBalances(address, evmAddress) {
+        const key = String(address || "") + "|" + String(evmAddress || ""), hit = balCache.get(key), now = Date.now();
+        if (hit && now - hit.at < BAL_TTL) return hit.p;
+        const p = readBalances(address, evmAddress);
+        const entry = { at: now, p: p }; balCache.set(key, entry);
+        p.catch(function () { if (balCache.get(key) === entry) balCache.delete(key); });   // a failed read is never remembered
+        return p;
+    }
+    async function readBalances(address, evmAddress) {
         const out = { usdc: null, sol: null, eth: null };
         if (address) {
             const conn = getConnection();
@@ -841,7 +854,7 @@
         minAmount: minAmountText,
         setPendingPayment, getPendingPayment, clearPendingPayment,
         validatePayment, validateWallet, resolveRecipient,
-        quote, submit, loadHistory, getBalances, explorerUrl,
+        quote, submit, loadHistory, getBalances, invalidateBalances, explorerUrl,
         searchUsernames, createRequest, loadRequests, respondToInvite, loadFavorites, addFavorite, removeFavorite, loadBizRefunds, loadMessages, respondToRequest
     };
 })();
