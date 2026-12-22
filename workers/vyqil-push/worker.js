@@ -41,11 +41,12 @@ async function verify(t, env) {
 }
 
 export default {
-  async fetch(req, env) {
+  async scheduled(event, env, ctx) { ctx.waitUntil(watchPay(env)); },
+  async fetch(req, env, ctx) {
     const origin = req.headers.get('Origin') || '';
     try {
       const p0 = new URL(req.url).pathname;
-      if (p0.indexOf('/pay/') === 0) return payRoute(req, env, p0);
+      if (p0.indexOf('/pay/') === 0) return payRoute(req, env, p0, ctx);
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env, origin) });
       const path = p0;
       const hub = env.HUB.get(env.HUB.idFromName('main'));
@@ -348,6 +349,33 @@ export class Hub {
       this.sql.exec("DELETE FROM kv WHERE k LIKE 'rt:%' AND CAST(substr(v, 1, instr(v, '|') - 1) AS INTEGER) < ?", now - 2 * 86400000);
       if (n >= (+b.max || 5)) return this.out({ ok: false });
       this.sql.exec('INSERT OR REPLACE INTO kv VALUES (?, ?)', k, st + '|' + (n + 1)); return this.out({ ok: true });
+    }
+    if (path === '/stat') {   // counts events per hour, keeps 3 days
+      const hr = new Date().toISOString().slice(0, 13).replace(/\D/g, ''), k = 'st:' + String(b.k || 'x').slice(0, 20) + ':' + hr;
+      const row = this.sql.exec('SELECT v FROM kv WHERE k=?', k).toArray()[0];
+      this.sql.exec('INSERT OR REPLACE INTO kv VALUES (?, ?)', k, String((row ? +row.v : 0) + 1));
+      if (Math.random() < 0.02) this.sql.exec("DELETE FROM kv WHERE k LIKE 'st:%' AND substr(k, -10) < ?", new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 13).replace(/\D/g, ''));
+      return this.out({ ok: true });
+    }
+    if (path === '/stats') {   // events in the current hour and the one before
+      const now = Date.now(), f = function (t) { return new Date(t).toISOString().slice(0, 13).replace(/\D/g, ''); }, o = {};
+      for (const kind of ['send', 'rej']) { let n = 0; for (const t of [now, now - 3600000]) { const row = this.sql.exec('SELECT v FROM kv WHERE k=?', 'st:' + kind + ':' + f(t)).toArray()[0]; if (row) n += +row.v; } o[kind] = n; }
+      return this.out(o);
+    }
+    if (path === '/kv') {   // small memory for the watcher (last balance, when an alert was last sent)
+      const k = 'w:' + String(b.k || '').slice(0, 40);
+      if (b.set != null) { this.sql.exec('INSERT OR REPLACE INTO kv VALUES (?, ?)', k, String(b.set)); return this.out({ ok: true }); }
+      const row = this.sql.exec('SELECT v FROM kv WHERE k=?', k).toArray()[0]; return this.out({ v: row ? row.v : null });
+    }
+    if (path === '/alert') {   // push to every phone this person turned alerts on for
+      const to = String(b.uid || ''); if (!to) return this.out({ ok: false, sent: 0 });
+      const rows = this.sql.exec('SELECT endpoint, sub FROM devices WHERE uid=? LIMIT 12', to).toArray();
+      const vapid = rows.length ? await this.vapid() : null; let sent = 0;
+      for (const r of rows) {
+        let st = 0; try { st = await sendPush(JSON.parse(r.sub), { t: String(b.t || '').slice(0, 80), b: String(b.b || '').slice(0, 160), u: '/pay/' }, vapid, SUBJECT, { ttl: 3600, urgency: 'high' }); } catch (e) { st = 0; }
+        if (st >= 200 && st < 300) sent++; else if (st === 404 || st === 410) this.drop(r.endpoint);
+      }
+      return this.out({ ok: true, sent: sent });
     }
     if (path === '/notify') return this.notify(uid, b);
     if (path === '/biz') return this.bizPush(uid, b);
@@ -719,8 +747,37 @@ async function rpcCall(env, method, params) {
   const j = await r.json(); if (j.error) throw new Error(j.error.message || 'rpc'); return j.result;
 }
 // Opening a receiver's USDC account is paid by Vyqil's payment wallet (sponsored), so the receiver gets the full amount.
+// ---- speed-ups for payments (kept in this worker's memory; none of them skips a safety check) ----
+// Where the gas wallet's public address is remembered (it never changes), a short-lived copy of its balance,
+// and USDC accounts already seen to exist (an existing account never needs checking again).
+const GAS = { pub: null }, BAL = { lam: null, at: 0, spent: 0 }, ATA_SEEN = new Map();
+const BAL_TTL = 30000, SEND_COST = 5000, NEW_ACCOUNT_COST = 2100000;
+// Rate counters are spread over 8 small Durable Objects (by key) so payments never queue behind one another or behind alerts.
+function shard(k) { let h = 0; for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) | 0; return 'rate' + (Math.abs(h) % 8); }
+async function rateCheck(env, k, max, win) {
+  const h = env.HUB.get(env.HUB.idFromName(shard(k)));
+  const r = await h.fetch('https://hub/rate', { method: 'POST', headers: { 'x-uid': 'pay' }, body: JSON.stringify({ k: k, max: max, win: win }) });
+  return (await r.json()).ok === true;
+}
+// Counts events per hour (sends, refusals) in their own Durable Object, for the watcher below.
+function statsHub(env) { return env.HUB.get(env.HUB.idFromName('stats')); }
+async function hubJson(h, path, b) { const r = await h.fetch('https://hub' + path, { method: 'POST', headers: { 'x-uid': 'pay' }, body: JSON.stringify(b || {}) }); return r.json(); }
+function stat(env, ctx, k) { const p = hubJson(statsHub(env), '/stat', { k: k }).catch(function () { /* counting is best effort */ }); if (ctx && ctx.waitUntil) ctx.waitUntil(p); return p; }
+// Gas wallet balance, remembered for 30 seconds. Between refreshes the worker subtracts what it has spent itself,
+// so the pause level (0.005 SOL) cannot be overshot by a burst of payments.
+async function gasBalance(env, gas) {
+  const now = Date.now();
+  if (BAL.lam != null && now - BAL.at < BAL_TTL) return BAL.lam - BAL.spent;
+  const r = await rpcCall(env, 'getBalance', [gas, { commitment: 'confirmed' }]);
+  if (!r || typeof r.value !== 'number') return null;
+  BAL.lam = r.value; BAL.at = now; BAL.spent = 0; return r.value;
+}
 async function startupUnits(env) { return 0n; }
-async function accountExists(env, addr) { const r = await rpcCall(env, 'getAccountInfo', [addr, { encoding: 'base64', commitment: 'confirmed' }]); return !!(r && r.value); }
+async function accountExists(env, addr) {
+  if (ATA_SEEN.has(addr)) return true;   // an account that exists is not asked about again
+  const r = await rpcCall(env, 'getAccountInfo', [addr, { encoding: 'base64', commitment: 'confirmed' }]);
+  const ok = !!(r && r.value); if (ok) { if (ATA_SEEN.size > 5000) ATA_SEEN.clear(); ATA_SEEN.set(addr, 1); } return ok;
+}
 async function edImport(kind, fmt, bytes, usage) {
   try { return await crypto.subtle.importKey(fmt, bytes, { name: 'Ed25519' }, true, [usage]); }
   catch (e) { return await crypto.subtle.importKey(fmt, bytes, { name: 'NODE-ED25519', namedCurve: 'NODE-ED25519' }, true, [usage]); }
@@ -736,7 +793,42 @@ async function edSign(pkcs8, msg) {
   const k = await edImport('priv', 'pkcs8', pkcs8, 'sign'); try { return new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, k, msg)); } catch (e) { return new Uint8Array(await crypto.subtle.sign('NODE-ED25519', k, msg)); }
 }
 
-async function payRoute(req, env, path) {
+// ---- watcher: runs every 5 minutes (a Cloudflare cron). Warns the owner's phone about a low sponsor wallet and unusual activity. ----
+// Settings (all optional): ALERT_UID secret = the owner's sign-in id; GAS_ALERT_LAMPORTS (default 0.05 SOL); SPIKE_SENDS per hour (default 600);
+// SPIKE_REJECTS per hour (default 100); DROP_LAMPORTS fall within an hour (default 0.1 SOL).
+async function watchPay(env) {
+  if (!env.SOLANA_RPC) return { skipped: 'no-rpc' };
+  const main = env.HUB.get(env.HUB.idFromName('main')), sh = statsHub(env), now = Date.now();
+  const gas = GAS.pub || (GAS.pub = (await hubJson(main, '/gas/pub')).pub);
+  let lam = null; try { const r = await rpcCall(env, 'getBalance', [gas, { commitment: 'confirmed' }]); lam = r && r.value; } catch (e) { /* try next time */ }
+  if (typeof lam !== 'number') return { skipped: 'no-balance' };
+  BAL.lam = lam; BAL.at = now; BAL.spent = 0;
+  const st = await hubJson(sh, '/stats');
+  const num = function (v, d) { const n = Number(v); return n > 0 ? n : d; };
+  const low = num(env.GAS_ALERT_LAMPORTS, 50000000), spikeS = num(env.SPIKE_SENDS, 600), spikeR = num(env.SPIKE_REJECTS, 100), drop = num(env.DROP_LAMPORTS, 100000000);
+  const sol = function (l) { return (l / 1e9).toFixed(3) + ' SOL'; };
+  const sent = [];
+  async function warn(kind, cooldown, title, body) {
+    const last = Number((await hubJson(sh, '/kv', { k: 'al:' + kind })).v || 0);
+    if (now - last < cooldown) return;
+    await hubJson(sh, '/kv', { k: 'al:' + kind, set: now });
+    await hubJson(sh, '/kv', { k: 'lastalert', set: JSON.stringify({ at: now, kind: kind, body: body }) });
+    sent.push(kind);
+    if (env.ALERT_UID) await hubJson(main, '/alert', { uid: env.ALERT_UID, t: title, b: body });
+  }
+  if (lam < 10000000) await warn('critical', 3600000, 'VyqilPay payments are paused', 'The sponsor wallet is down to ' + sol(lam) + '. Add SOL now.');
+  else if (lam < low) await warn('low', 12 * 3600000, 'VyqilPay sponsor wallet is low', 'Balance is ' + sol(lam) + '. Add SOL soon.');
+  if (st.send >= spikeS) await warn('spike', 6 * 3600000, 'Unusual VyqilPay activity', st.send + ' payments signed in the last 1-2 hours.');
+  if (st.rej >= spikeR) await warn('rejects', 6 * 3600000, 'Many refused VyqilPay payments', st.rej + ' payments were refused in the last 1-2 hours.');
+  const lb = (await hubJson(sh, '/kv', { k: 'lastbal' })).v;
+  let prev = null; try { prev = lb ? JSON.parse(lb) : null; } catch (e) { prev = null; }
+  if (!prev || now - prev.at >= 3600000) {
+    if (prev && prev.lam - lam > drop) await warn('drop', 6 * 3600000, 'VyqilPay sponsor wallet dropped fast', 'It fell from ' + sol(prev.lam) + ' to ' + sol(lam) + ' in about an hour.');
+    await hubJson(sh, '/kv', { k: 'lastbal', set: JSON.stringify({ lam: lam, at: now }) });
+  }
+  return { lam: lam, stats: st, alerts: sent };
+}
+async function payRoute(req, env, path, ctx) {
   const H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Cache-Control': 'no-store', 'Content-Type': 'application/json' };
   const out = function (o, s) { return new Response(JSON.stringify(o), { status: s || 200, headers: H }); };
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: H });
@@ -744,7 +836,7 @@ async function payRoute(req, env, path) {
   const hub = env.HUB.get(env.HUB.idFromName('main'));
   const hcall = async function (p, b, uid) { const r = await hub.fetch('https://hub' + p, { method: 'POST', headers: { 'x-uid': uid || 'pay' }, body: JSON.stringify(b || {}) }); return r.json(); };
   try {
-    const gas = (await hcall('/gas/pub')).pub;
+    const gas = GAS.pub || (GAS.pub = (await hcall('/gas/pub')).pub);
     if (path === '/pay/info') {
       let lamports = null; if (env.SOLANA_RPC) { try { lamports = await rpcCall(env, 'getBalance', [gas, { commitment: 'confirmed' }]).then(function (r) { return r.value; }); } catch (e) { /* shown as unknown */ } }
       return out({ ok: true, network: net, gasWallet: gas, gasLamports: lamports, feeWallet: PAY.FEE_WALLET, mint: mint, ready: !!env.SOLANA_RPC && lamports != null && lamports >= 10000000 });
@@ -756,7 +848,7 @@ async function payRoute(req, env, path) {
     if (path === '/pay/quote') {
       const to = String(b.to || ''); let ownerOk = false; try { ownerOk = b58dec(to).length === 32; } catch (e) { /* invalid */ }
       if (!ownerOk) return out({ error: 'bad-address', detail: 'That is not a Solana wallet address.' }, 400);
-      if (!(await hcall('/rate', { k: 'q:' + ip, max: 120, win: 3600000 })).ok) return out({ error: 'slow-down' }, 429);
+      if (!(await rateCheck(env, 'q:' + ip, 120, 3600000))) { stat(env, ctx, 'rej'); return out({ error: 'slow-down' }, 429); }
       const ata = await ataOf(to, mint), exists = await accountExists(env, ata);
       let su = 0n; if (!exists) su = await startupUnits(env);
       return out({ ok: true, network: net, gasWallet: gas, feeWallet: PAY.FEE_WALLET, recipientAta: ata, newAccount: !exists, startupUnits: su.toString() });
@@ -767,11 +859,12 @@ async function payRoute(req, env, path) {
       if (raw.length > 1232) return out({ error: 'bad-tx' }, 400);
       let t; try { t = parseTx(raw); } catch (e) { return out({ error: 'bad-tx', detail: 'This payment could not be read. Please start again.' }, 400); }
       const sender = t.keys[1];
-      if (!(await hcall('/rate', { k: 'si:' + ip, max: 40, win: 3600000 })).ok || !(await hcall('/rate', { k: 'ss:' + sender, max: 30, win: 3600000 })).ok) return out({ error: 'slow-down', detail: 'Too many payments from this device. Try again later.' }, 429);
+      const rl = await Promise.all([rateCheck(env, 'si:' + ip, 40, 3600000), rateCheck(env, 'ss:' + sender, 30, 3600000)]);
+      if (!rl[0] || !rl[1]) { stat(env, ctx, 'rej'); return out({ error: 'slow-down', detail: 'Too many payments from this device. Try again later.' }, 429); }
       let startup = 0n; try { startup = await startupUnits(env); } catch (e) { return out({ error: 'busy', detail: 'Could not work out the one-time startup fee. Please try again.' }, 503); }
       const chk = await checkPayment(t, { gas: gas, mint: mint, mode: mode, startup: startup });
-      if (!chk.ok) return out({ error: 'rejected', detail: chk.error }, 400);
-      if (!(await verifySig(sender, t.msg, t.sigs[1]))) return out({ error: 'unsigned', detail: 'Your wallet\'s approval is missing or not valid. Please try again.' }, 400);
+      if (!chk.ok) { stat(env, ctx, 'rej'); return out({ error: 'rejected', detail: chk.error }, 400); }
+      if (!(await verifySig(sender, t.msg, t.sigs[1]))) { stat(env, ctx, 'rej'); return out({ error: 'unsigned', detail: 'Your wallet\'s approval is missing or not valid. Please try again.' }, 400); }
       // Make sure it would succeed before Vyqil puts its name on it.
       const sim = await rpcCall(env, 'simulateTransaction', [b64enc(raw), { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: false, commitment: 'confirmed' }]);
       // Fail closed: if the network gave no usable answer, do not send anything.
@@ -780,11 +873,13 @@ async function payRoute(req, env, path) {
         const logs = (sim.value.logs || []).join(' '), low = /insufficient funds|custom program error: 0x1\b/i.test(logs); const errTxt = JSON.stringify(sim.value.err).slice(0, 120), gasMissing = /AccountNotFound/i.test(errTxt) || /Attempt to debit an account but found no record/i.test(logs), stale = /BlockhashNotFound/i.test(errTxt);
         return out({ error: 'would-fail', detail: gasMissing ? 'Vyqil\'s payment wallet has no SOL yet, so it cannot cover the network fee. Nothing was sent.' : stale ? 'This payment took too long to approve. Please start it again. Nothing was sent.' : low ? 'Not enough USDC in this wallet for the payment and the Vyqil fee.' : 'The network says this payment would not go through (' + errTxt + '). Nothing was sent.' }, 400);
       }
-      const bal = await rpcCall(env, 'getBalance', [gas, { commitment: 'confirmed' }]);
-      if (!bal || bal.value < 5000000) return out({ error: 'busy', detail: 'Payments are paused for a moment. Please try again later.' }, 503);
+      const lam = await gasBalance(env, gas);
+      if (lam == null || lam < 5000000) return out({ error: 'busy', detail: 'Payments are paused for a moment. Please try again later.' }, 503);
       const g = await hcall('/gas/sign', { msg: b64enc(t.msg) }); if (!g.sig) return out({ error: 'busy' }, 503);
       const full = raw.slice(); full.set(b64dec(g.sig), 1);   // signature slot 0 (after the 1-byte count)
       const sig = await rpcCall(env, 'sendTransaction', [b64enc(full), { encoding: 'base64', skipPreflight: true, maxRetries: 5 }]);
+      BAL.spent += SEND_COST + (chk.recipientNew ? NEW_ACCOUNT_COST : 0);   // keeps the remembered balance honest between refreshes
+      stat(env, ctx, 'send');
       return out({ ok: true, signature: sig, recipientNew: chk.recipientNew, startupUnits: chk.startup.toString() });
     }
     return out({ error: 'not-found' }, 404);

@@ -9,6 +9,8 @@
     // Websites allowed to talk to this worker (several are separated by commas).
     "ALLOWED_ORIGIN": "https://vyrosolutions.dusterman225.workers.dev,https://vyqil.com,https://www.vyqil.com"
   },
+  // Every 5 minutes: checks the sponsor wallet and payment activity, and alerts the owner's phone (see watchPay in worker.js).
+  "triggers": { "crons": ["*/5 * * * *"] },
   "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }]
 }
