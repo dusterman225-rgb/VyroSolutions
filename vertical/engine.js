@@ -292,7 +292,8 @@
     shownKinds().forEach(function (k) { t.push({ id: k, l: K(k).plural, i: K(k).icon || '■' }); });
     t.push({ id: 'more', l: 'More', i: '☰' }); return t;
   };
-  function menuGroups() {
+  function menuGroups() { var g = menuGroups0(); return Q.assistantMenu ? g.concat([{ h: 'AI Team', items: Q.assistantMenu() }]) : g; }
+  function menuGroups0() {
     if (C.menu) return typeof C.menu === 'function' ? C.menu() : C.menu;
     var work = []; if (!Q.communityMenu) Q.tabsExtra.forEach(function (x) { work.push({ l: x.l, tab: x.id }); }); kinds().forEach(function (k) { work.push({ l: K(k).plural, tab: k }); });
     var g = [{ h: 'Work', items: work }]; if (Q.communityMenu) g.push({ h: 'Community', items: Q.communityMenu() }); if (Q.views.reports || C.pay) g.push({ h: 'Money', items: (Q.views.reports ? [{ l: 'Reports', tab: 'reports' }] : []).concat(Q.payMenu()) }); return g;
