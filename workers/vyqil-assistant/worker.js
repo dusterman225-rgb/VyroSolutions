@@ -76,37 +76,39 @@ async function D1(env) {
   if (!env.DB) return null;
   if (!tablesReady) { await env.DB.batch([
     env.DB.prepare('CREATE TABLE IF NOT EXISTS acct (k TEXT PRIMARY KEY, period TEXT, plan INTEGER, used INTEGER, topup INTEGER DEFAULT 0)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS tacct (k TEXT PRIMARY KEY, period TEXT, plan INTEGER, used INTEGER, topup INTEGER DEFAULT 0)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS plans (k TEXT PRIMARY KEY, cust TEXT, sub TEXT, status TEXT, until TEXT)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS pay_events (id TEXT PRIMARY KEY, ts TEXT)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT, ts TEXT, kind TEXT, micro INTEGER, model TEXT, note TEXT)')]); tablesReady = true; }
   return env.DB;
 }
-const allowMicro = env => Math.round(parseFloat(env.ALLOWANCE_USD || '3') * MICRO);
+// Tokens, not dollars: the monthly allowance (input + output tokens of every answer) and any tokens bought. Unused tokens do NOT roll over.
+const allowTok = env => Math.max(1000, parseInt(env.ALLOWANCE_TOKENS || '2000000', 10) || 2000000);
 async function acct(env, k) {
   const D = await D1(env), period = sToday().slice(0, 7);
-  let a = await D.prepare('SELECT * FROM acct WHERE k=?1').bind(k).first();
-  if (!a) { await D.prepare('INSERT OR IGNORE INTO acct (k,period,plan,used,topup) VALUES (?1,?2,?3,0,0)').bind(k, period, allowMicro(env)).run(); a = await D.prepare('SELECT * FROM acct WHERE k=?1').bind(k).first(); }
-  else if (a.period !== period) { // a new month: the allowance renews and the unused part of last month's allowance expires
-    const keepTopup = String(env.TOPUPS_EXPIRE_MONTHLY || 'false') === 'true' ? 0 : null;
-    await D.prepare('UPDATE acct SET period=?2, plan=?3, used=0, topup=CASE WHEN ?4 IS NULL THEN topup ELSE 0 END WHERE k=?1 AND period<>?2').bind(k, period, allowMicro(env), keepTopup).run();
-    a = await D.prepare('SELECT * FROM acct WHERE k=?1').bind(k).first();
+  let a = await D.prepare('SELECT * FROM tacct WHERE k=?1').bind(k).first();
+  if (!a) { await D.prepare('INSERT OR IGNORE INTO tacct (k,period,plan,used,topup) VALUES (?1,?2,?3,0,0)').bind(k, period, allowTok(env)).run(); a = await D.prepare('SELECT * FROM tacct WHERE k=?1').bind(k).first(); }
+  else if (a.period !== period) { // a new month: everything starts fresh, bought tokens left over expire too (unless TOPUPS_EXPIRE_MONTHLY is "false")
+    const keep = String(env.TOPUPS_EXPIRE_MONTHLY || 'true') === 'false' ? 1 : 0;
+    await D.prepare('UPDATE tacct SET period=?2, plan=?3, used=0, topup=CASE WHEN ?4=1 THEN topup ELSE 0 END WHERE k=?1 AND period<>?2').bind(k, period, allowTok(env), keep).run();
+    a = await D.prepare('SELECT * FROM tacct WHERE k=?1').bind(k).first();
   }
   return a;
 }
 async function creditView(env, k) {
   const a = await acct(env, k), left = Math.max(a.plan - a.used, 0), n = new Date(); const next = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
-  return { allowance: a.plan / MICRO, allowanceLeft: left / MICRO, topup: a.topup / MICRO, left: (left + a.topup) / MICRO, renews: next };
+  return { unit: 'tokens', allowance: a.plan, allowanceLeft: left, topup: a.topup, left: left + a.topup, used: a.used + 0, total: a.plan + a.topup, renews: next };
 }
-// Takes the real cost of the answer off the balance: monthly allowance first, then bought credits. Free models cost nothing.
-async function settle(env, k, usd, model, note, wasted) {
+// Takes the tokens the answer used off the balance: monthly allowance first, then bought tokens.
+async function settle(env, k, tokens, model, note, wasted) {
   const D = await D1(env); if (!D || !k) return;
-  const micro = Math.ceil((usd || 0) * MICRO); if (micro > 0) await D.prepare('UPDATE acct SET used = used + MIN(?1, MAX(plan-used,0)), topup = MAX(0, topup - MAX(?1 - MAX(plan-used,0), 0)) WHERE k=?2').bind(micro, k).run();
-  if (micro > 0 || wasted > 0) await D.prepare('INSERT INTO ledger (k,ts,kind,micro,model,note) VALUES (?1,?2,?3,?4,?5,?6)').bind(k, new Date().toISOString(), 'use', -micro, String(model || '').slice(0, 60), (note || '') + (wasted > 0 ? ' | retries not charged: $' + wasted.toFixed(5) : '')).run();
+  const n = Math.max(0, Math.ceil(tokens || 0)); if (n > 0) await D.prepare('UPDATE tacct SET used = used + MIN(?1, MAX(plan-used,0)), topup = MAX(0, topup - MAX(?1 - MAX(plan-used,0), 0)) WHERE k=?2').bind(n, k).run();
+  if (n > 0) await D.prepare('INSERT INTO ledger (k,ts,kind,micro,model,note) VALUES (?1,?2,?3,?4,?5,?6)').bind(k, new Date().toISOString(), 'use', -n, String(model || '').slice(0, 60), (note || '') + ' (tokens)').run();
 }
 async function gate(env, token, uid, bizId, app) {
   const today = sToday(), e = await entitled(env, token, uid, bizId, today, app); if (!e.ok) return { block: { status: 402, data: { error: 'plan' } } };
   if (e.why === 'admin') return { k: null, admin: true }; // free for you: no credits are used
-  if (env.DB) { const k = bizId + '|' + app, cv = await creditView(env, k); if (cv.left < 0.002) return { block: { status: 429, data: { error: 'credits', credits: cv } } }; return { k }; }
+  if (env.DB) { const k = bizId + '|' + app, cv = await creditView(env, k); if (cv.left < 1) return { block: { status: 429, data: { error: 'credits', credits: cv } } }; return { k }; }
   try { const u = await countUse(env, token, bizId, today); if (!u.ok) return { block: { status: 429, data: { error: 'limit', limit: u.limit } } }; } catch (x) { return { block: { status: 502, data: { error: 'busy', detail: 'could not update the monthly counter. Publish the latest firestore.rules.' } } }; }
   return { k: null };
 }
@@ -193,6 +195,25 @@ RULES:
 - Plain words, short. Short lists for several items.
 - MEMORY: you remember this business between chats through the OWNER'S PROFILE and REMEMBERED NOTES below. Follow them (prices, tone, goals, rules). When the person tells you a lasting fact or preference about their business, or asks you to remember something, finish your answer with one line exactly like [[REMEMBER: short fact]] (at most 2 per answer). Never use it for one-off requests, and never store passwords, card numbers or other people's private details.`;
 
+// The executive team: the owner picks who they want to talk to. "team" = the whole team together.
+const MODES = {
+  team: 'ROLE: answer as the whole executive team. Name which role (CEO, COO, CFO, CMO, Sales, HR) is speaking when it matters.',
+  ceo: 'ROLE: you are the CEO. Priorities, strategy, growth, what to stop doing, the weekly top 3.',
+  coo: 'ROLE: you are the COO. Operations, scheduling, follow-ups, what is slipping, who needs to do what, workload.',
+  cfo: 'ROLE: you are the CFO. Cash flow, what is owed and overdue, costs, margins, pricing and simple forecasts, using only the figures given.',
+  cmo: 'ROLE: you are the CMO. Marketing, reviews, promotions, social posts, win-back and referral ideas, written ready to post.',
+  sales: 'ROLE: you are the head of Sales. Leads, quotes and estimates to chase, follow-up messages ready to send, closing and pricing advice.',
+  hr: 'ROLE: you are the head of HR. Staffing, schedules, hiring, job descriptions, team messages and policies, with a note when a professional should confirm.'
+};
+const FORMAT = `FORMAT (the answer is shown on a phone):
+- First line: the answer in one sentence. Then short sections with "## " headings and "- " bullets, label first.
+- Use a markdown table ("| a | b |" with a divider row) for lists of customers, jobs, invoices, schedules or comparisons. Keep each cell short. Never put a | inside a cell.
+- When figures over time or by category read better as a picture, add ONE chart block exactly like this (bar or line, at most 12 points, values only from the TOTALS or RECORDS):
+\`\`\`chart
+{"type":"bar","title":"Revenue by month","labels":["Jan","Feb"],"values":[1200,900],"unit":"$"}
+\`\`\`
+- No emojis, arrows or decorative symbols. **Bold** only for a key number or name.`;
+
 // One model call. "anthropic:<model>" goes straight to Anthropic (a back-up that does not depend on OpenRouter); anything else goes through OpenRouter.
 async function ask(env, model, messages, maxTokens) {
   if (model.indexOf('anthropic:') === 0) return askDirect(env, model.slice(10), messages, maxTokens);
@@ -201,7 +222,7 @@ async function ask(env, model, messages, maxTokens) {
   if (!r.ok) { let m = ''; try { const e = await r.json(); m = (e && e.error && e.error.message) || ''; } catch (x) { } return { err: 'openrouter ' + r.status + (m ? ': ' + String(m).slice(0, 160) : ''), code: r.status }; }
   const d = await r.json(); const c = d && d.choices && d.choices[0];
   const t = c && c.message && c.message.content; if (!t) return { err: 'openrouter returned an empty answer' };
-  return { text: String(t).trim(), finish: c.finish_reason, cost: costOf(env, model, d.usage, true) };
+  return { text: String(t).trim(), finish: c.finish_reason, cost: costOf(env, model, d.usage, true), tok: ((d.usage && d.usage.prompt_tokens) || 0) + ((d.usage && d.usage.completion_tokens) || 0) };
 }
 async function askDirect(env, model, messages, maxTokens) {
   if (!env.ANTHROPIC_KEY) return { err: 'direct back-up not set up (no ANTHROPIC_KEY secret)' };
@@ -213,7 +234,7 @@ async function askDirect(env, model, messages, maxTokens) {
   const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': env.ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' }, body: JSON.stringify({ model, max_tokens: maxTokens, temperature: 0.2, system: sys, messages: conv }) });
   if (!r.ok) { let m = ''; try { const e = await r.json(); m = (e && e.error && e.error.message) || ''; } catch (x) { } return { err: 'anthropic ' + r.status + (m ? ': ' + String(m).slice(0, 120) : ''), code: r.status }; }
   const d = await r.json(); const t = d && d.content && d.content[0] && d.content[0].text; if (!t) return { err: 'anthropic returned an empty answer' };
-  return { text: String(t).trim(), finish: d.stop_reason === 'max_tokens' ? 'length' : 'stop', cost: costOf(env, 'direct', { prompt_tokens: d.usage && d.usage.input_tokens, completion_tokens: d.usage && d.usage.output_tokens }, false) };
+  return { text: String(t).trim(), finish: d.stop_reason === 'max_tokens' ? 'length' : 'stop', tok: ((d.usage && d.usage.input_tokens) || 0) + ((d.usage && d.usage.output_tokens) || 0), cost: costOf(env, 'direct', { prompt_tokens: d.usage && d.usage.input_tokens, completion_tokens: d.usage && d.usage.output_tokens }, false) };
 }
 // Real cost in dollars. OpenRouter reports it; where it does not (or for the direct back-up) it is worked out from the token counts and the rates in the RATES setting.
 function costOf(env, model, u, viaOR) {
@@ -231,7 +252,7 @@ async function chain(env, listStr, messages, maxTokens, good) {
     let r = await ask(env, models[i], messages, maxTokens).catch(e => ({ err: 'could not reach the model service' }));
     if (r.err && (!r.code || r.code >= 500) && !/not set|key-not-set/.test(r.err)) { await new Promise(z => setTimeout(z, 700)); r = await ask(env, models[i], messages, maxTokens).catch(e => ({ err: 'could not reach the model service' })); }
     if (r.err) { last = r.err; tried.push(models[i] + ': ' + r.err.slice(0, 60)); continue; }
-    const v = good ? good(r) : r; if (v) return { res: r, value: v, tier: i + 1, model: models[i], cost: r.cost || 0, wasted };
+    const v = good ? good(r) : r; if (v) return { res: r, value: v, tier: i + 1, model: models[i], cost: r.cost || 0, tok: r.tok || 0, wasted };
     wasted += r.cost || 0; tried.push(models[i] + ': answer not good enough'); last = 'answer not good enough';
   }
   return { err: last || 'no model set', tried };
@@ -249,10 +270,10 @@ async function chat(env, token, uid, body) {
   catch (e) { return { status: 403, data: { error: 'access', detail: 'could not read your business records (' + String(e && e.message || e).slice(0, 80) + ')' } }; }
   const app = appKey(body.app), g = await gate(env, token, uid, bizId, app); if (g.block) return g.block;
   const appName = clip(body.appName || 'this app', 40), mem = await memoryText(env, token, bizId, app);
-  const sys = PERSONA(appName) + '\n\nTODAY: ' + today + '\nBUSINESS: ' + clip(m.biz.name, 80) + ' | the person asking is the ' + m.role + '\n\n' + mem + 'RECORDS:\n' + briefing(recs, body.schema, m.role, today);
-  const c = await chain(env, env.CHAT_MODELS, [{ role: 'system', content: sys }].concat(msgs), 1400, r => r.text && r.text.length > 2 ? r : null);
+  const mode = MODES[String(body.mode || 'team')] || MODES.team, sys = PERSONA(appName) + '\n\n' + mode + '\n\n' + FORMAT + '\n\nTODAY: ' + today + '\nBUSINESS: ' + clip(m.biz.name, 80) + ' | the person asking is the ' + m.role + '\n\n' + mem + 'RECORDS:\n' + briefing(recs, body.schema, m.role, today);
+  const c = await chain(env, env.CHAT_MODELS, [{ role: 'system', content: sys }].concat(msgs), 2400, r => r.text && r.text.length > 2 ? r : null);
   if (c.err) return { status: 502, data: { error: 'busy', detail: c.err } };
-  await settle(env, g.k, c.cost, c.model, 'chat', c.wasted); const credits = g.k ? await creditView(env, g.k) : null;
+  await settle(env, g.k, c.tok, c.model, 'chat', c.wasted); const credits = g.k ? await creditView(env, g.k) : null;
   return { status: 200, data: { dev: g.admin ? { model: c.model, tier: c.tier, usd: c.cost, wasted: c.wasted } : undefined, reply: tidyCut(c.res.text, c.res.finish), tier: c.tier, credits } };
 }
 
@@ -280,7 +301,7 @@ KINDS:\n` + kinds + (body.hint ? '\nThe user says this is a: ' + clip(body.hint,
   }
   const c = await chain(env, env.SCAN_MODELS, msg, 2500, parse);
   if (c.err) return { status: 502, data: { error: 'busy', detail: c.err === 'answer not good enough' ? 'could not read that photo. Try a clearer, straight-on picture.' : c.err } };
-  const j = c.value; await settle(env, g.k, c.cost, c.model, 'scan', c.wasted); const credits = g.k ? await creditView(env, g.k) : null;
+  const j = c.value; await settle(env, g.k, c.tok, c.model, 'scan', c.wasted); const credits = g.k ? await creditView(env, g.k) : null;
   return { status: 200, data: { dev: g.admin ? { model: c.model, tier: c.tier, usd: c.cost, wasted: c.wasted } : undefined, tier: c.tier, credits, result: { kind: j.kind, title: clip(j.title, 80), fields: j.fields && typeof j.fields === 'object' ? j.fields : {}, text: String(j.text || '').slice(0, 6000), missing: Array.isArray(j.missing) ? j.missing.slice(0, 20) : [], note: clip(j.note, 200) } } };
 }
 
@@ -347,7 +368,7 @@ RULES: every number must come from COMPUTED FIGURES or RECORDS. Never guess a mi
 ` + mem + 'COMPUTED FIGURES (added up by code; use exactly):\n' + figures(recs, body.schema, rng, today) + '\n\nRECORDS:\n' + briefing(recs, body.schema, m.role, today);
   const c = await chain(env, env.REPORT_MODELS || env.CHAT_MODELS, [{ role: 'system', content: sys }, { role: 'user', content: 'Write the ' + T[0].toLowerCase() + ' now.' }], 4000, r => r.text && r.text.length > 200 ? r : null);
   if (c.err) return { status: 502, data: { error: 'busy', detail: c.err } };
-  await settle(env, g.k, c.cost, c.model, 'report ' + body.type, c.wasted); const credits = g.k ? await creditView(env, g.k) : null;
+  await settle(env, g.k, c.tok, c.model, 'report ' + body.type, c.wasted); const credits = g.k ? await creditView(env, g.k) : null;
   let text = tidyCut(c.res.text, c.res.finish).replace(/\[\[REMEMBER:[^\]]*\]\]/g, '').trim(); const h = /^#\s+(.+)$/m.exec(text);
   return { status: 200, data: { dev: g.admin ? { model: c.model, tier: c.tier, usd: c.cost, wasted: c.wasted } : undefined, title: clip(h ? h[1] : T[0], 90), body: text, credits, period: rng[2] } };
 }
@@ -358,16 +379,16 @@ async function admin(env, token, uid, body) {
   if (!env.DB) return { status: 400, data: { error: 'no database', detail: 'the credits database (DB) is not connected to this worker yet' } };
   const bizId = String(body.bizId || ''), app = appKey(body.app), k = bizId + '|' + app; if (!bizId) return { status: 400, data: { error: 'bad' } };
   if (body.action === 'topup') {
-    const usd = Number(body.usd); if (!(usd > 0 && usd <= 100)) return { status: 400, data: { error: 'bad amount' } };
-    await acct(env, k); const D = await D1(env), micro = Math.round(usd * MICRO);
-    await D.prepare('UPDATE acct SET topup = topup + ?1 WHERE k=?2').bind(micro, k).run();
+    const tk = Number(body.tokens || (Number(body.usd) > 0 ? Number(body.usd) * 1000000 : 0)); if (!(tk > 0 && tk <= 100000000)) return { status: 400, data: { error: 'bad amount' } };
+    await acct(env, k); const D = await D1(env), micro = Math.round(tk);
+    await D.prepare('UPDATE tacct SET topup = topup + ?1 WHERE k=?2').bind(micro, k).run();
     await D.prepare('INSERT INTO ledger (k,ts,kind,micro,model,note) VALUES (?1,?2,?3,?4,?5,?6)').bind(k, new Date().toISOString(), 'topup', micro, '', 'added by admin ' + uid).run();
   }
   return { status: 200, data: { credits: await creditView(env, k) } };
 }
 
 // ---------- payments (Stripe Checkout). Prices are created on the fly, so there is nothing to set up in Stripe except two secrets. ----------
-const PRICES = { plan: { usd: 7, credit: 0, name: 'Vyqil Assistant (monthly)' }, top1: { usd: 1, credit: 0.25, name: 'Assistant credits: $0.25' }, top5: { usd: 5, credit: 2.5, name: 'Assistant credits: $2.50' } };
+const PRICES = { plan: { usd: 2, credit: 0, name: 'Vyqil Assistant (monthly)' }, top1: { usd: 1, credit: 1000000, name: 'Assistant tokens: 1,000,000' }, top5: { usd: 5, credit: 5000000, name: 'Assistant tokens: 5,000,000' } };
 async function stripe(env, path, params) {
   if (!env.STRIPE_SECRET_KEY) throw new Error('payments are not switched on yet (STRIPE_SECRET_KEY is not set)');
   const r = await fetch('https://api.stripe.com/v1/' + path, { method: 'POST', headers: { Authorization: 'Bearer ' + env.STRIPE_SECRET_KEY, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params).toString() });
@@ -417,8 +438,8 @@ async function stripeHook(env, req) {
       if (o.mode === 'subscription' && md.bizId) {
         await D.prepare('INSERT INTO plans (k,cust,sub,status,until) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(k) DO UPDATE SET cust=?2, sub=?3').bind(k, o.customer || '', o.subscription || '', 'active', new Date(Date.now() + 3 * DAY).toISOString().slice(0, 10)).run();
       } else if (o.mode === 'payment' && o.payment_status === 'paid' && PRICES[md.kind] && PRICES[md.kind].credit && md.bizId) {
-        await acct(env, k); const micro = Math.round(PRICES[md.kind].credit * MICRO);
-        await D.prepare('UPDATE acct SET topup = topup + ?1 WHERE k=?2').bind(micro, k).run();
+        await acct(env, k); const micro = Math.round(PRICES[md.kind].credit);
+        await D.prepare('UPDATE tacct SET topup = topup + ?1 WHERE k=?2').bind(micro, k).run();
         await D.prepare('INSERT INTO ledger (k,ts,kind,micro,model,note) VALUES (?1,?2,?3,?4,?5,?6)').bind(k, new Date().toISOString(), 'topup', micro, '', 'bought ' + md.kind + ' (' + (o.id || '') + ')').run();
       }
     } else if (/^customer\.subscription\.(created|updated|deleted)$/.test(ev.type)) {
@@ -450,16 +471,22 @@ async function ppFetch(env, path, method, body) {
   if (!r.ok) throw new Error((j.message || (j.details && j.details[0] && j.details[0].description) || ('PayPal ' + r.status)).slice(0, 160)); return j;
 }
 const ppKey = (kind, bizId, app) => PP_KINDS[kind].pre + bizId + '|' + app;
-async function ppPlanId(env) { // the $7 monthly plan. Created once by an admin (see ppSetup) and stored in PAYPAL_PLAN_ID or in D1.
-  if (env.PAYPAL_PLAN_ID) return env.PAYPAL_PLAN_ID; const D = await D1(env), r = D && await D.prepare("SELECT status FROM plans WHERE k='pp:plan'").first(); if (r && r.status) return r.status; throw new Error('The PayPal plan is not set up yet (admin: run Set up PayPal)');
+async function ppPlanId(env, kind) { // the $7 app plan and the $2 Assistant plan. Created once by an admin (see ppSetup) and stored in PAYPAL_PLAN_ID / PAYPAL_ASSISTANT_PLAN_ID or in D1.
+  const ast = kind === 'assistant'; if (ast ? env.PAYPAL_ASSISTANT_PLAN_ID : env.PAYPAL_PLAN_ID) return ast ? env.PAYPAL_ASSISTANT_PLAN_ID : env.PAYPAL_PLAN_ID;
+  const D = await D1(env), r = D && await D.prepare("SELECT status FROM plans WHERE k=?1").bind(ast ? 'pp:plan:assistant' : 'pp:plan').first(); if (r && r.status) return r.status; throw new Error('The PayPal plan is not set up yet (admin: run Set up PayPal)');
 }
 async function ppSetup(env) {
   const prod = await ppFetch(env, '/v1/catalogs/products', 'POST', { name: 'Vyqil monthly subscription', type: 'SERVICE', category: 'SOFTWARE' });
-  const plan = await ppFetch(env, '/v1/billing/plans', 'POST', { product_id: prod.id, name: 'Vyqil $7 monthly', status: 'ACTIVE',
-    billing_cycles: [{ frequency: { interval_unit: 'MONTH', interval_count: 1 }, tenure_type: 'REGULAR', sequence: 1, total_cycles: 0, pricing_scheme: { fixed_price: { value: '7.00', currency_code: 'USD' } } }],
+  const mk = async (name, price) => ppFetch(env, '/v1/billing/plans', 'POST', { product_id: prod.id, name, status: 'ACTIVE',
+    billing_cycles: [{ frequency: { interval_unit: 'MONTH', interval_count: 1 }, tenure_type: 'REGULAR', sequence: 1, total_cycles: 0, pricing_scheme: { fixed_price: { value: price, currency_code: 'USD' } } }],
     payment_preferences: { auto_bill_outstanding: true, payment_failure_threshold: 2 } });
-  const D = await D1(env); if (D) await D.prepare("INSERT INTO plans (k,cust,sub,status,until) VALUES ('pp:plan','','',?1,'') ON CONFLICT(k) DO UPDATE SET status=?1").bind(plan.id).run();
-  return plan.id;
+  const D = await D1(env), have = D && await D.prepare("SELECT status FROM plans WHERE k='pp:plan'").first();   // an existing $7 plan is left alone
+  const app = (have && have.status) ? { id: have.status } : await mk('Vyqil $7 monthly', '7.00'), ast = await mk('Vyqil Assistant $2 monthly', '2.00');
+  if (D) {
+    await D.prepare("INSERT INTO plans (k,cust,sub,status,until) VALUES ('pp:plan','','',?1,'') ON CONFLICT(k) DO UPDATE SET status=?1").bind(app.id).run();
+    await D.prepare("INSERT INTO plans (k,cust,sub,status,until) VALUES ('pp:plan:assistant','','',?1,'') ON CONFLICT(k) DO UPDATE SET status=?1").bind(ast.id).run();
+  }
+  return app.id + ' / ' + ast.id;
 }
 // Reads the subscription from PayPal (the source of truth) and updates the plan row. Safe to call again and again.
 async function ppRefresh(env, subId) {
@@ -481,7 +508,7 @@ async function ppSubscribe(env, token, uid, body) {
   let m; try { m = await member(env, token, uid, bizId); } catch (e) { return { status: 403, data: { error: 'access' } }; }
   if (['owner', 'gm', 'admin'].indexOf(m.role) < 0) return { status: 403, data: { error: 'role', detail: 'Only the owner can subscribe.' } };
   if (!(await D1(env))) return { status: 400, data: { error: 'no database', detail: 'the database (DB) is not connected to the worker' } };
-  const sep = body.returnUrl.indexOf('?') < 0 ? '?' : '&', p = { plan_id: await ppPlanId(env), custom_id: kind + '~' + bizId + '~' + app,
+  const sep = body.returnUrl.indexOf('?') < 0 ? '?' : '&', p = { plan_id: await ppPlanId(env, kind), custom_id: kind + '~' + bizId + '~' + app,
     application_context: { brand_name: 'Vyqil', locale: 'en-US', user_action: 'SUBSCRIBE_NOW', shipping_preference: 'NO_SHIPPING', payment_method: { payer_selected: 'PAYPAL', payee_preferred: 'IMMEDIATE_PAYMENT_REQUIRED' }, return_url: body.returnUrl + sep + 'pp=sub', cancel_url: body.returnUrl } };
   if (body.email) p.subscriber = { email_address: String(body.email).slice(0, 120) };
   // Still inside the free trial? Then the first bill is on the day the trial ends.
@@ -507,8 +534,8 @@ async function ppCapture(env, orderId) { // credits are added once per order
   if (o.status !== 'COMPLETED' || cid[0] !== 'topup' || !PRICES[cid[1]]) return { done: false };
   const first = await D.prepare('INSERT OR IGNORE INTO pay_events (id, ts) VALUES (?1,?2)').bind('pp:' + orderId, new Date().toISOString()).run();
   if (first.meta && first.meta.changes === 0) return { done: true };
-  const k = cid[2] + '|' + appKey(cid[3]), micro = Math.round(PRICES[cid[1]].credit * MICRO); await acct(env, k);
-  await D.prepare('UPDATE acct SET topup = topup + ?1 WHERE k=?2').bind(micro, k).run();
+  const k = cid[2] + '|' + appKey(cid[3]), micro = Math.round(PRICES[cid[1]].credit); await acct(env, k);
+  await D.prepare('UPDATE tacct SET topup = topup + ?1 WHERE k=?2').bind(micro, k).run();
   await D.prepare('INSERT INTO ledger (k,ts,kind,micro,model,note) VALUES (?1,?2,?3,?4,?5,?6)').bind(k, new Date().toISOString(), 'topup', micro, '', 'PayPal ' + cid[1] + ' (' + orderId + ')').run();
   return { done: true };
 }
@@ -556,7 +583,7 @@ async function trialInfo(env, token, bizId) {
 async function subStatus(env, token, uid, body) {
   const bizId = String(body.bizId || ''), app = appKey(body.app), today = sToday(); if (!bizId) return { status: 400, data: { error: 'bad' } };
   let m; try { m = await member(env, token, uid, bizId); } catch (e) { return { status: 403, data: { error: 'access' } }; }
-  const base = { role: m.role, price: '$7/month', canBuy: ['owner', 'gm', 'admin'].indexOf(m.role) >= 0 };
+  const base = { role: m.role, price: '$7/month', assistantPrice: '$2/month', canBuy: ['owner', 'gm', 'admin'].indexOf(m.role) >= 0 };
   try { if (await getDoc(env, token, 'admins/' + uid)) return { status: 200, data: Object.assign(base, { state: 'free', why: 'admin' }) }; } catch (e) { }
   try { const D = await D1(env), p = D && await D.prepare('SELECT * FROM plans WHERE k=?1').bind(ppKey('app', bizId, app)).first(); if (p && p.until && p.until >= today) return { status: 200, data: Object.assign(base, { state: 'active', until: p.until, managed: !!p.sub, cancelled: p.status !== 'ACTIVE' }) }; } catch (e) { }
   try { const c = await getDoc(env, token, 'businesses/' + bizId + '/aiPlans/appsub'); if (c && c.on && (!c.until || String(c.until).slice(0, 10) >= today)) return { status: 200, data: Object.assign(base, { state: 'free', why: 'comp' }) }; } catch (e) { }

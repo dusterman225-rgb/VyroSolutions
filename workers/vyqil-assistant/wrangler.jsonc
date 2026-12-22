@@ -7,15 +7,15 @@
   "vars": {
     "ALLOWED_ORIGIN": "https://vyrosolutions.dusterman225.workers.dev,https://vyrocontractor.dusterman225.workers.dev,https://vyqil.com,https://www.vyqil.com",
     "FIREBASE_PROJECT": "vyrocontractor",
-    // Models are tried left to right until one gives a good answer. Different companies on purpose, so one outage cannot stop the Assistant.
+    // Claude Haiku 5.5 is the baseline (first). Models are tried left to right until one gives a good answer. Different companies on purpose, so one outage cannot stop the Assistant.
     // 1 Qwen (very cheap, reads photos)  2 Claude Haiku  3 Gemini Flash-Lite  4 Claude Haiku straight from Anthropic (does not use OpenRouter; needs the ANTHROPIC_KEY secret)  5 Gemma free, last resort.
-    "CHAT_MODELS": "qwen/qwen3.7-flash,anthropic/claude-haiku-5.5,google/gemini-2.5-flash-lite,anthropic:claude-haiku-5-5,google/gemma-4-31b-it:free",
-    "SCAN_MODELS": "qwen/qwen3.7-flash,anthropic/claude-haiku-5.5,google/gemini-2.5-flash-lite,anthropic:claude-haiku-5-5,google/gemma-4-31b-it:free",
+    "CHAT_MODELS": "anthropic/claude-haiku-5.5,anthropic:claude-haiku-5-5,google/gemini-2.5-flash-lite,qwen/qwen3.7-flash,google/gemma-4-31b-it:free",
+    "SCAN_MODELS": "anthropic/claude-haiku-5.5,anthropic:claude-haiku-5-5,google/gemini-2.5-flash-lite,qwen/qwen3.7-flash,google/gemma-4-31b-it:free",
     // Full reports and proposals: a little stronger first, because they are long and the owner will read and share them.
-    "REPORT_MODELS": "qwen/qwen3.7-flash,anthropic/claude-haiku-5.5,google/gemini-2.5-flash-lite,anthropic:claude-haiku-5-5,google/gemma-4-31b-it:free",
+    "REPORT_MODELS": "anthropic/claude-haiku-5.5,anthropic:claude-haiku-5-5,google/gemini-2.5-flash-lite,qwen/qwen3.7-flash,google/gemma-4-31b-it:free",
     "TRIAL_DAYS": "30",
-    "ALLOWANCE_USD": "3",              // monthly credits included with the $7/month plan (and during the free trial)
-    "TOPUPS_EXPIRE_MONTHLY": "false",  // false = bought credits roll over; true = they expire with the month like the allowance
+    "ALLOWANCE_TOKENS": "2000000",     // tokens (input + output) included each month with the $2/month Assistant plan (and during a free trial). $1 buys 1,000,000 more.
+    "TOPUPS_EXPIRE_MONTHLY": "true",   // true = unused tokens, bought or included, do not roll over to the next month
     "RATES": "{\"default\":[0.10,0.50]}" // dollars per million tokens (in, out), only used for the direct Anthropic back-up
   }
 }
