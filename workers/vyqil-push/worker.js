@@ -40,6 +40,8 @@ async function verify(t, env) {
   return ok ? { uid: claims.sub, email: String(claims.email || '').toLowerCase(), verified: claims.email_verified === true, token: t } : null;
 }
 
+import { tfaRoute, checkProof } from './tfa.js';
+
 export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(watchPay(env)); },
   async fetch(req, env, ctx) {
@@ -60,6 +62,12 @@ export default {
       const who = await whoIs(req, env);
       if (!who) return reply(env, origin, { error: 'signin', detail: 'Please sign in again.' }, 401);
       let body; try { body = await req.json(); } catch (e) { return reply(env, origin, { error: 'bad-json' }, 400); }
+      if (path.indexOf('/2fa/') === 0) {
+        if (['/2fa/status', '/2fa/begin', '/2fa/enable', '/2fa/verify', '/2fa/disable'].indexOf(path) < 0) return reply(env, origin, { error: 'not-found' }, 404);
+        const tfaHub = env.HUB.get(env.HUB.idFromName('tfa'));
+        const out = await tfaRoute(env, who, path, body, async function (op, uid, v) { const r = await tfaHub.fetch('https://hub/tfa', { method: 'POST', headers: { 'x-uid': 'tfa' }, body: JSON.stringify({ op: op, uid: uid, v: v }) }); return (await r.json()).v; });
+        return reply(env, origin, out.body, out.status);
+      }
       if (path === '/order/new' || path === '/ready/join' || path === '/ready/send') { const out = await orderRoute(env, who, path, body, hub); return reply(env, origin, out.body, out.status); }
       if (['/sync', '/off', '/test', '/join', '/notify', '/cnotify', '/community'].indexOf(path) < 0) return reply(env, origin, { error: 'not-found' }, 404);
       if (path === '/join') {
@@ -361,6 +369,12 @@ export class Hub {
       const now = Date.now(), f = function (t) { return new Date(t).toISOString().slice(0, 13).replace(/\D/g, ''); }, o = {};
       for (const kind of ['send', 'rej']) { let n = 0; for (const t of [now, now - 3600000]) { const row = this.sql.exec('SELECT v FROM kv WHERE k=?', 'st:' + kind + ':' + f(t)).toArray()[0]; if (row) n += +row.v; } o[kind] = n; }
       return this.out(o);
+    }
+    if (path === '/tfa') {   // two-step sign-in records (secret is already encrypted before it gets here)
+      const k = 'tfa:' + String(b.uid || '').slice(0, 128);
+      if (b.op === 'set') { this.sql.exec('INSERT OR REPLACE INTO kv VALUES (?, ?)', k, JSON.stringify(b.v || {})); return this.out({ ok: true }); }
+      if (b.op === 'del') { this.sql.exec('DELETE FROM kv WHERE k=?', k); return this.out({ ok: true }); }
+      const row = this.sql.exec('SELECT v FROM kv WHERE k=?', k).toArray()[0]; return this.out({ v: row ? JSON.parse(row.v) : null });
     }
     if (path === '/kv') {   // small memory for the watcher (last balance, when an alert was last sent)
       const k = 'w:' + String(b.k || '').slice(0, 40);
