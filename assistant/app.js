@@ -220,9 +220,9 @@
   function pageHead(title, ic, right) { return h('div', { class: 'pagehead' }, h('span', { class: 'bigico' }, icon(ic)), h('h1', { text: title }), right || null); }
   function tile(ic, label, fn, cls) { var b = h('button', { class: 'tile ' + (cls || ''), onclick: fn }, h('span', { class: 'tico' }, icon(ic)), h('span', { class: 'tl', text: label })); return b; }
 
-  // ---------- voice (uses the browser's own speech-to-text) ----------
+  // ---------- voice: the browser's own speech-to-text (used only as a backup, and for the hands-free "AI" wake word) ----------
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  function voice(onText) {
+  function voiceBrowser(onText) {
     if (!SR) { S.notice = 'Voice input is not supported in this browser. Chrome on Android works best.'; render(); return; }
     // Keeps listening through pauses: it restarts itself when the browser stops it, and only sends after a long silence or when you tap Done.
     var rec = null, fin = '', interim = '', done = false, silenceT = null, startedAt = Date.now(), restarts = 0, SILENCE = 3500;
@@ -262,6 +262,104 @@
       try { rec.start(); } catch (err) { setTimeout(begin, 300); }
     }
     begin();
+  }
+
+  // ---------- voice typing ----------
+  // The microphone records your voice and the server turns it into text (Cloudflare speech-to-text). It only stops when YOU stop:
+  // after a pause you choose in Settings, or when you tap Done. It does not use the browser's speech service, which is what cut people off and beeped.
+  // If the server does not have voice typing yet, or this browser cannot record, it falls back to the browser's own speech service.
+  var STT = { ok: null, rate: 16000 };
+  function probeStt(cb) {
+    if (STT.ok !== null) { if (cb) cb(); return; }
+    fetch(API + '/api/health').then(function (r) { return r.json(); }).then(function (j) { STT.ok = !!(j && j.stt); }, function () { STT.ok = null; }).then(function () { if (cb) cb(); });
+  }
+  function canRecord() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (window.AudioContext || window.webkitAudioContext)); }
+  var PAUSES = [['short', 'Short', 1800], ['normal', 'Normal', 2800], ['long', 'Long', 4200]];
+  function pauseKey() { try { var k = localStorage.getItem('vqa_vpause'); return PAUSES.some(function (p) { return p[0] === k; }) ? k : 'normal'; } catch (e) { return 'normal'; } }
+  function pauseMs() { var k = pauseKey(); return PAUSES.filter(function (p) { return p[0] === k; })[0][2]; }
+  function setPause(k) { try { localStorage.setItem('vqa_vpause', k); } catch (e) { /* ignore */ } }
+  function voice(onText) {
+    if (STT.ok === false || !canRecord()) { voiceBrowser(onText); return; }
+    if (STT.ok === null) { probeStt(function () { if (STT.ok) voiceServer(onText); else voiceBrowser(onText); }); return; }
+    voiceServer(onText);
+  }
+  // 16,000 samples a second, 16-bit, mono WAV from the recorded pieces
+  function toWav(chunks, rate) {
+    var n = 0, i, j; for (i = 0; i < chunks.length; i++) n += chunks[i].length;
+    var all = new Float32Array(n), o = 0; for (i = 0; i < chunks.length; i++) { all.set(chunks[i], o); o += chunks[i].length; }
+    var ratio = rate / STT.rate, len = Math.floor(n / ratio), pcm = new Int16Array(len);
+    for (i = 0; i < len; i++) {
+      var a = Math.floor(i * ratio), b = Math.min(n, Math.max(a + 1, Math.floor((i + 1) * ratio))), sum = 0;
+      for (j = a; j < b; j++) sum += all[j];
+      var v = sum / (b - a); v = v < -1 ? -1 : v > 1 ? 1 : v; pcm[i] = v < 0 ? v * 32768 : v * 32767;
+    }
+    var buf = new ArrayBuffer(44 + len * 2), dv = new DataView(buf);
+    function w(p, s) { for (var k = 0; k < s.length; k++) dv.setUint8(p + k, s.charCodeAt(k)); }
+    w(0, 'RIFF'); dv.setUint32(4, 36 + len * 2, true); w(8, 'WAVE'); w(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, STT.rate, true); dv.setUint32(28, STT.rate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, 'data'); dv.setUint32(40, len * 2, true);
+    for (i = 0; i < len; i++) dv.setInt16(44 + i * 2, pcm[i], true);
+    return buf;
+  }
+  function voiceServer(onText) {
+    HF.pause('voice'); TALK.stop();
+    var AC = window.AudioContext || window.webkitAudioContext, PAUSE = pauseMs(), MAXMS = 90000, NOSPEECH = 9000;
+    var ctx = null, stream = null, src = null, proc = null, chunks = [], rate = 48000, done = false, heard = false, silentMs = 0, totalMs = 0, calMs = 0, calSum = 0, calN = 0, floor = 0.01;
+    var vt = h('div', { class: 'vtitle', text: 'Listening...' }), live = h('div', { class: 'live', text: 'Speak when you are ready.' });
+    var mic = h('div', { class: 'mic' }, h('div', { class: 'ring' }), h('div', { class: 'ring r2' }), h('span', { class: 'micico' }, icon('mic')));
+    var doneBtn = h('button', { class: 'vdone', text: 'Done', onclick: function () { finish(true); } });
+    var ov = h('div', { class: 'voice', role: 'dialog', 'aria-label': 'Listening' }, vt, live, mic, doneBtn,
+      h('p', { class: 'vnote', text: 'Take your time. A short pause will not cut you off; it sends after about ' + (PAUSE / 1000).toFixed(1) + ' seconds of quiet, or when you tap Done. Your recording is sent to Cloudflare\'s speech-to-text to become words. Vyqil does not keep the audio.' }),
+      h('button', { class: 'xbtn', 'aria-label': 'Cancel', text: '\u00d7', onclick: function () { finish(false); } }));
+    document.body.appendChild(ov);
+    function release() {
+      try { if (proc) { proc.onaudioprocess = null; proc.disconnect(); } } catch (e) { /* ignore */ }
+      try { if (src) src.disconnect(); } catch (e) { /* ignore */ }
+      try { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* ignore */ }
+      try { if (ctx && ctx.close) ctx.close(); } catch (e) { /* ignore */ }
+      proc = src = stream = ctx = null;
+    }
+    function leave(note) { ov.remove(); HF.resume('voice'); if (note) { S.notice = note; render(); } }
+    function finish(send) {
+      if (done) return; done = true; release();
+      if (!send || !chunks.length || !heard) { leave(send && !heard ? 'I did not hear anything. Try again.' : ''); return; }
+      vt.textContent = 'Turning your voice into text...'; live.textContent = ''; doneBtn.remove(); mic.style.transform = '';
+      var wav = toWav(chunks, rate); chunks = [];
+      S.user.getIdToken().then(function (tok) {
+        return fetch(API + '/api/transcribe', { method: 'POST', headers: { 'Content-Type': 'audio/wav', 'Authorization': 'Bearer ' + tok }, body: wav });
+      }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
+        .then(function (x) {
+          if (x.s === 200 && x.j.ok) { var t = String(x.j.text || '').trim(); leave(t ? '' : 'I could not make out any words. Try again, a little closer to the microphone.'); if (t) onText(t); return; }
+          if (x.j.error === 'stt-not-set-up') { STT.ok = false; leave('Voice typing is not set up on the server yet, so the browser\'s own speech will be used. Tap the microphone again.'); return; }
+          leave(x.j.message || (x.j.error === 'sign-in' ? 'Please sign in again.' : 'Could not turn your voice into text. Try again.'));
+        }, function () { leave('Could not reach the server. Check your connection and try again.'); });
+    }
+    function onAudio(e) {
+      if (done) return;
+      var d = e.inputBuffer.getChannelData(0), n = d.length, c = new Float32Array(n), sum = 0, i;
+      for (i = 0; i < n; i++) { var s = d[i]; c[i] = s; sum += s * s; }
+      chunks.push(c);
+      var rms = Math.sqrt(sum / n), ms = n / rate * 1000; totalMs += ms;
+      if (calMs < 600) { calMs += ms; calSum += rms; calN++; floor = Math.min(0.03, calSum / calN); }   // learns the room noise in the first moments
+      var thr = Math.max(0.014, floor * 2.6);
+      mic.style.transform = 'scale(' + (1 + Math.min(1, rms * 9) * 0.22).toFixed(2) + ')';
+      if (calMs >= 600 && rms > thr) { if (!heard) { heard = true; live.textContent = 'I am listening...'; } silentMs = 0; }
+      else if (heard) { silentMs += ms; }
+      if (heard && silentMs >= PAUSE) finish(true);
+      else if (!heard && totalMs > NOSPEECH) finish(true);
+      else if (totalMs > MAXMS) finish(true);
+    }
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).then(function (st) {
+      if (done) { try { st.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* ignore */ } return; }
+      stream = st;
+      try {
+        ctx = new AC(); if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+        rate = ctx.sampleRate; src = ctx.createMediaStreamSource(st); proc = ctx.createScriptProcessor(4096, 1, 1);
+        proc.onaudioprocess = onAudio; src.connect(proc); proc.connect(ctx.destination);
+      } catch (err) { done = true; release(); leave(''); voiceBrowser(onText); }
+    }, function (err) {
+      var denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+      done = true; release(); leave(denied ? 'Allow the microphone for this site to use voice.' : 'No microphone was found.');
+    });
   }
 
   // ---------- talk back (reads answers and confirmations aloud with the phone's own voice) ----------
@@ -678,6 +776,7 @@
   }
   function viewChat() {
     var el = h('div', { class: 'chatview' }, h('div', { class: 'chathead' }, S.from ? h('button', { class: 'back', 'aria-label': 'Back', onclick: function () { go(S.from); S.from = null; } }, icon('back')) : null, h('span', { class: 'aibadge' }, icon('ai')), h('h1', { text: 'Vyqil AI' })));
+    if (S.notice) el.appendChild(h('p', { class: 'chatnote', role: 'status', text: S.notice }));
     var list = S.chats.slice().reverse();
     if (!list.length) {
       el.appendChild(h('div', { class: 'empty' }, h('div', { class: 'big', text: 'How can I help?' }), h('p', { class: 'mute', text: 'Plan a trip, draft a message, or run a quick command like "add task buy milk".' })));
@@ -829,6 +928,11 @@
       tc.appendChild(h('button', { class: 'small', disabled: true, text: 'Buy 1,000,000 more tokens for $1 (coming soon)' }));
     } else tc.appendChild(h('p', { class: 'mute', text: 'The token counter appears once the assistant server has the new update.' }));
     el.appendChild(tc);
+    var vc = h('div', { class: 'card stack' }, h('h2', { text: 'Voice typing' }),
+      h('p', { class: 'mute', text: 'How long you can pause while talking before it sends. A longer pause means it never cuts you off mid-thought. You can always tap Done to send sooner.' }),
+      seg(PAUSES.map(function (p) { return [p[0], p[1] + ' (' + (p[2] / 1000).toFixed(1) + 's)']; }), pauseKey(), function (k) { setPause(k); render(); }),
+      h('p', { class: 'mute', text: STT.ok ? 'Voice typing is on: your recording is sent to Cloudflare\'s speech-to-text to become words, and Vyqil does not save the audio.' : 'The server does not have the new voice typing yet, so the browser\'s own speech service is used.' }));
+    el.appendChild(vc);
     var tk = h('div', { class: 'card stack' }, h('h2', { text: 'Talk back' }));
     if (!TALK.supported()) tk.appendChild(h('p', { class: 'mute', text: 'This browser cannot speak out loud. Try Chrome on Android or Safari on iPhone.' }));
     else {
@@ -919,6 +1023,7 @@
     if (S.tab === 'chat' && S.chats.length) window.scrollTo(0, document.body.scrollHeight); else window.scrollTo(0, keepScroll);
     HF.sync();
   }
+  probeStt();
 
   // ---------- live data ----------
   function listen(name, q, key) {

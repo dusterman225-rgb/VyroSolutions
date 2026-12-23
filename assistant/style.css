@@ -137,3 +137,6 @@ button.xbtn{margin-top:18px;width:54px;height:54px;border-radius:50%;background:
 .meter{margin:10px 0 6px}.meter .mtxt{font-size:.82rem;color:var(--mute);margin-bottom:5px}
 .meter .mbar{height:8px;border-radius:999px;background:#e3e9f6;overflow:hidden}.meter .mbar i{display:block;height:100%;background:var(--acc);border-radius:999px}
 .meter.low .mbar i{background:#e5484d}
+
+.voice .mic{transition:transform .08s linear}
+.chatnote{background:#eef2ff;color:#1e2a78;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:.9rem}
