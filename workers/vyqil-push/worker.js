@@ -8,7 +8,7 @@ const MAX_ITEMS = 200, MAX_DEVICES = 5, HORIZON_MS = 15 * 86400000;
 function origins(env) { return String(env.ALLOWED_ORIGIN || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
 function cors(env, origin) {
   const ok = origins(env).indexOf(origin) >= 0;
-  return { 'Access-Control-Allow-Origin': ok ? origin : (origins(env)[0] || ''), 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Vary': 'Origin' };
+  return { 'Access-Control-Allow-Origin': ok ? origin : (origins(env)[0] || ''), 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Vq-2fa', 'Vary': 'Origin' };
 }
 function reply(env, origin, obj, status) {
   return new Response(JSON.stringify(obj), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, cors(env, origin)) });
@@ -62,6 +62,10 @@ export default {
       const who = await whoIs(req, env);
       if (!who) return reply(env, origin, { error: 'signin', detail: 'Please sign in again.' }, 401);
       let body; try { body = await req.json(); } catch (e) { return reply(env, origin, { error: 'bad-json' }, 400); }
+      if (path.indexOf('/2fa/') !== 0 && env.TFA_MASTER_KEY) {   // locked: an account with two-step sign-in on needs its proof on every request
+        const tr = await env.HUB.get(env.HUB.idFromName('tfa')).fetch('https://hub/tfa', { method: 'POST', headers: { 'x-uid': 'tfa' }, body: JSON.stringify({ op: 'get', uid: who.uid }) }), rec = (await tr.json()).v;
+        if (rec && rec.on && !(await checkProof(env, who.uid, req.headers.get('X-Vq-2fa')))) return reply(env, origin, { error: '2fa-required', detail: 'Enter your two-step code again.' }, 401);
+      }
       if (path.indexOf('/2fa/') === 0) {
         if (['/2fa/status', '/2fa/begin', '/2fa/enable', '/2fa/verify', '/2fa/disable'].indexOf(path) < 0) return reply(env, origin, { error: 'not-found' }, 404);
         const tfaHub = env.HUB.get(env.HUB.idFromName('tfa'));
