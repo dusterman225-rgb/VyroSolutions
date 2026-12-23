@@ -4,12 +4,29 @@
   function base() { return String(window.VYQIL_PUSH_URL || 'https://vyqil-push.dusterman225.workers.dev').replace(/\/$/, ''); }
   function pkey(u) { return 'vq2fa_' + u.uid; }
   function getProof(u) { try { var p = JSON.parse(localStorage.getItem(pkey(u)) || 'null'); return p && p.exp > Date.now() ? p.proof : ''; } catch (e) { return ''; } }
-  function setProof(u, proof, exp) { try { localStorage.setItem(pkey(u), JSON.stringify({ proof: proof, exp: exp })); } catch (e) { /* storage blocked: asked again next time */ } }
+  function setProof(u, proof, exp) { try { localStorage.setItem(pkey(u), JSON.stringify({ proof: proof, exp: exp })); localStorage.setItem('vq2fa_cur', u.uid); } catch (e) { /* storage blocked: asked again next time */ } }
   function clearProof(u) { try { localStorage.removeItem(pkey(u)); } catch (e) { /* ignore */ } }
   function call(u, path, body) {
     return u.getIdToken().then(function (t) {
       return fetch(base() + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify(body || {}) });
     }).then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }); });
+  }
+
+  // The locked servers (push, card, assistant) ask for the proof on every request from an account that has two-step sign-in on.
+  // When one says the proof ran out, the page reloads and shows the code screen again.
+  var LOCKED = /^https:\/\/(vyqil-push|vyqil-card|vyqil-assistant)\.[a-z0-9-]+\.workers\.dev\//;
+  if (!window.__vq2faFetch && window.fetch) {
+    window.__vq2faFetch = true; var f0 = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      var url = typeof input === 'string' ? input : (input && input.url) || '';
+      if (!LOCKED.test(url)) return f0(input, init);
+      var proof = ''; try { var uid = localStorage.getItem('vq2fa_cur'); var p = uid && JSON.parse(localStorage.getItem('vq2fa_' + uid) || 'null'); if (p && p.exp > Date.now()) proof = p.proof; } catch (e) { proof = ''; }
+      if (proof) { init = Object.assign({}, init || {}); var h = new Headers(init.headers || (typeof input !== 'string' && input.headers) || {}); h.set('X-Vq-2fa', proof); init.headers = h; }
+      return f0(input, init).then(function (r) {
+        if (r.status === 401 && !/\/2fa\//.test(url)) { r.clone().json().then(function (j) { if (j && j.error === '2fa-required') { try { localStorage.removeItem('vq2fa_' + localStorage.getItem('vq2fa_cur')); } catch (e) { /* ignore */ } location.reload(); } }, function () { /* not json */ }); }
+        return r;
+      });
+    };
   }
   function mk(t, x, s) { var n = document.createElement(t); if (x) n.textContent = x; if (s) n.style.cssText = s; return n; }
   var BS = 'display:block;width:100%;box-sizing:border-box;min-height:46px;margin:10px 0;border-radius:12px;font:600 16px system-ui,Arial,sans-serif;cursor:pointer;';
@@ -17,6 +34,7 @@
   function gate(u, done) {
     if (!u || u.isAnonymous || !u.email) { done(u); return; }
     call(u, '/2fa/status', { proof: getProof(u) }).then(function (s) {
+      if (s && s._status === 200 && s.enrolled && s.proofOk) { try { localStorage.setItem('vq2fa_cur', u.uid); } catch (e) { /* ignore */ } }
       if (!s || s._status !== 200 || !s.enrolled || s.proofOk) { done(u); return; }
       screen(u, done);
     }, function () { done(u); });
