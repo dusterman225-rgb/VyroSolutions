@@ -43,7 +43,18 @@ async function verify(t, env) {
 import { tfaRoute, checkProof } from './tfa.js';
 
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(watchPay(env)); },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(watchPay(env));
+    ctx.waitUntil((async function () {   // the screening list is refreshed about once a day, and the owner is told if that keeps failing
+      if (!env.SANCTIONS_URL) return; const sh = statsHub(env), last = await hubJson(sh, '/kv', { k: 'sanTry' }), now = Date.now();
+      if (last && last.v && now - Number(last.v) < 86400000) return;
+      try { await sanRefresh(env); await hubJson(sh, '/kv', { k: 'sanTry', set: String(now) }); await hubJson(sh, '/kv', { k: 'sanFail', set: '0' }); }
+      catch (e) {
+        const f = await hubJson(sh, '/kv', { k: 'sanFail' }), n = Number((f && f.v) || 0) + 1; await hubJson(sh, '/kv', { k: 'sanFail', set: String(n) });
+        if (n === 3 && env.ALERT_UID) await hubJson(env.HUB.get(env.HUB.idFromName('main')), '/alert', { uid: env.ALERT_UID, t: 'VyqilPay screening list', b: 'The wallet screening list could not be refreshed 3 times in a row.' });
+      }
+    })());
+  },
   async fetch(req, env, ctx) {
     const origin = req.headers.get('Origin') || '';
     try {
@@ -373,6 +384,10 @@ export class Hub {
       const now = Date.now(), f = function (t) { return new Date(t).toISOString().slice(0, 13).replace(/\D/g, ''); }, o = {};
       for (const kind of ['send', 'rej']) { let n = 0; for (const t of [now, now - 3600000]) { const row = this.sql.exec('SELECT v FROM kv WHERE k=?', 'st:' + kind + ':' + f(t)).toArray()[0]; if (row) n += +row.v; } o[kind] = n; }
       return this.out(o);
+    }
+    if (path === '/san') {   // the wallet screening list (see sanRefresh)
+      if (b.op === 'set') { this.sql.exec('INSERT OR REPLACE INTO kv VALUES (?, ?)', 'san:list', JSON.stringify(b.v || {})); return this.out({ ok: true }); }
+      const row = this.sql.exec('SELECT v FROM kv WHERE k=?', 'san:list').toArray()[0]; return this.out({ v: row ? JSON.parse(row.v) : null });
     }
     if (path === '/tfa') {   // two-step sign-in records (secret is already encrypted before it gets here)
       const k = 'tfa:' + String(b.uid || '').slice(0, 128);
@@ -846,6 +861,26 @@ async function watchPay(env) {
   }
   return { lam: lam, stats: st, alerts: sent };
 }
+
+// ---------------- wallet screening (sanctions list) ----------------
+// A list of blocked wallet addresses, loaded once a day from SANCTIONS_URL (JSON list or one address per line) and kept in the 'stats' Hub.
+// SANCTIONS_EXTRA (comma-separated addresses, set by hand) is always added. A payment is refused if the sender or the receiver is listed.
+// This checks wallet addresses only. It does not check names, and it is not legal compliance by itself.
+const SAN = { set: null, at: 0, loadedAt: 0 };
+function sanParse(text) { const out = new Set(), m = String(text || '').match(/[1-9A-HJ-NP-Za-km-z]{32,44}/g) || []; for (const a of m) out.add(a); return out; }
+async function sanSet(env) {
+  if (SAN.set && Date.now() - SAN.at < 300000) return SAN.set;
+  const r = await hubJson(statsHub(env), '/san', { op: 'get' }), set = sanParse(r && r.v && r.v.text);
+  for (const a of String(env.SANCTIONS_EXTRA || '').split(',')) { const t = a.trim(); if (t) set.add(t); }
+  SAN.set = set; SAN.at = Date.now(); SAN.loadedAt = (r && r.v && r.v.at) || 0; return set;
+}
+async function sanRefresh(env) {
+  if (!env.SANCTIONS_URL) return { skipped: 'no-url' };
+  const r = await fetch(env.SANCTIONS_URL, { cf: { cacheTtl: 0 } }); if (!r.ok) throw new Error('list ' + r.status);
+  const text = await r.text(); if (sanParse(text).size < 1) throw new Error('list empty');
+  await hubJson(statsHub(env), '/san', { op: 'set', v: { text: text.slice(0, 900000), at: Date.now() } }); SAN.at = 0; return { ok: true, n: sanParse(text).size };
+}
+
 async function payRoute(req, env, path, ctx) {
   const H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Cache-Control': 'no-store', 'Content-Type': 'application/json' };
   const out = function (o, s) { return new Response(JSON.stringify(o), { status: s || 200, headers: H }); };
@@ -857,7 +892,7 @@ async function payRoute(req, env, path, ctx) {
     const gas = GAS.pub || (GAS.pub = (await hcall('/gas/pub')).pub);
     if (path === '/pay/info') {
       let lamports = null; if (env.SOLANA_RPC) { try { lamports = await rpcCall(env, 'getBalance', [gas, { commitment: 'confirmed' }]).then(function (r) { return r.value; }); } catch (e) { /* shown as unknown */ } }
-      return out({ ok: true, network: net, gasWallet: gas, gasLamports: lamports, feeWallet: PAY.FEE_WALLET, mint: mint, ready: !!env.SOLANA_RPC && lamports != null && lamports >= 10000000 });
+      return out({ ok: true, network: net, gasWallet: gas, gasLamports: lamports, feeWallet: PAY.FEE_WALLET, mint: mint, screening: !!env.SANCTIONS_URL || !!env.SANCTIONS_EXTRA, ready: !!env.SOLANA_RPC && lamports != null && lamports >= 10000000 });
     }
     if (req.method !== 'POST') return out({ error: 'POST only' }, 405);
     if (!env.SOLANA_RPC) return out({ error: 'not-set-up', detail: 'Payments are not set up yet.' }, 503);
@@ -867,6 +902,7 @@ async function payRoute(req, env, path, ctx) {
       const to = String(b.to || ''); let ownerOk = false; try { ownerOk = b58dec(to).length === 32; } catch (e) { /* invalid */ }
       if (!ownerOk) return out({ error: 'bad-address', detail: 'That is not a Solana wallet address.' }, 400);
       if (!(await rateCheck(env, 'q:' + ip, 120, 3600000))) { stat(env, ctx, 'rej'); return out({ error: 'slow-down' }, 429); }
+      if ((await sanSet(env)).has(to)) { stat(env, ctx, 'rej'); return out({ error: 'blocked', detail: 'This payment cannot be completed.' }, 403); }
       const ata = await ataOf(to, mint), exists = await accountExists(env, ata);
       let su = 0n; if (!exists) su = await startupUnits(env);
       return out({ ok: true, network: net, gasWallet: gas, feeWallet: PAY.FEE_WALLET, recipientAta: ata, newAccount: !exists, startupUnits: su.toString() });
@@ -882,6 +918,12 @@ async function payRoute(req, env, path, ctx) {
       let startup = 0n; try { startup = await startupUnits(env); } catch (e) { return out({ error: 'busy', detail: 'Could not work out the one-time startup fee. Please try again.' }, 503); }
       const chk = await checkPayment(t, { gas: gas, mint: mint, mode: mode, startup: startup });
       if (!chk.ok) { stat(env, ctx, 'rej'); return out({ error: 'rejected', detail: chk.error }, 400); }
+      const san = await sanSet(env);
+      if (san.size) {   // screening is on: the receiver's wallet must be named, and must really be the one this payment goes to
+        const toA = String(b.to || ''); let toOk = false; try { toOk = (await ataOf(toA, mint)) === chk.recipientAta; } catch (e) { toOk = false; }
+        if (!toOk) { stat(env, ctx, 'rej'); return out({ error: 'update', detail: 'Please refresh the app and try again.' }, 400); }
+        if (san.has(sender) || san.has(toA)) { stat(env, ctx, 'rej'); return out({ error: 'blocked', detail: 'This payment cannot be completed.' }, 403); }
+      }
       if (!(await verifySig(sender, t.msg, t.sigs[1]))) { stat(env, ctx, 'rej'); return out({ error: 'unsigned', detail: 'Your wallet\'s approval is missing or not valid. Please try again.' }, 400); }
       // Make sure it would succeed before Vyqil puts its name on it.
       const sim = await rpcCall(env, 'simulateTransaction', [b64enc(raw), { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: false, commitment: 'confirmed' }]);
