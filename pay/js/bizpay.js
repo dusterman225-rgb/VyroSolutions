@@ -180,7 +180,7 @@
             }
             let id;
             stage("Submitting...");
-            try { id = (await window.VYROSponsor.send(result.signedRaw, d.mode === "person" ? "person" : "biz")).signature; }
+            try { id = (await window.VYROSponsor.send(result.signedRaw, d.mode === "person" ? "person" : "biz", d.to)).signature; }
             catch (e) { console.error("VYQIL biz send error:", e); throw userError(e.message || "Vyqil could not send this payment. No funds were moved."); }
             if (d.refundId) reportRefund(d.refundId, id); else { saveRecord(d, id, sender); reportRequest(id); }
             stage("Confirming...");

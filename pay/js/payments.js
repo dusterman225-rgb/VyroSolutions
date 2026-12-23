@@ -306,7 +306,7 @@
                 if (verifying) { try { await verifying; } catch (e) { throw userError(e.message || "The recipient could not be re-checked. Nothing was sent."); } }
                 stage("Submitting…");
                 const waited = Math.round((Date.now() - tAsked) / 1000);
-                try { id = (await VYROSponsor.send(result.signedRaw, "person")).signature; }
+                try { id = (await VYROSponsor.send(result.signedRaw, "person", to && to.address)).signature; }
                 catch (e) {
                     console.error("VYQIL send error:", e, "wallet took", waited, "s");
                     const m = String(e.message || "");
