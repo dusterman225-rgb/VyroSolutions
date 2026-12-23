@@ -7,6 +7,8 @@
   "workers_dev": true,
   // Remembers phones and upcoming reminders so alerts arrive when the app is closed.
   "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "PushHub" }, { "name": "METER", "class_name": "Meter" }] },
+  // Cloudflare speech-to-text for the microphone button (Workers AI). Costs about $0.0005 per audio minute.
+  "ai": { "binding": "AI" },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PushHub"] }, { "tag": "v2", "new_sqlite_classes": ["Meter"] }],
   "vars": {
     // Project ID of your NEW Firebase project (Firebase console > Project settings). Not the VyroSolutions or VyqilPay project.
@@ -14,6 +16,8 @@
     // Websites allowed to talk to this worker (several are separated by commas).
     "ALLOWED_ORIGIN": "https://vyqil.com,https://www.vyqil.com",
     // AI requests each person can make per day (quick commands like "add task" do not count).
+    // Seconds of voice typing each person can use per day (1800 = 30 minutes).
+    "VOICE_DAILY_SECONDS": "1800",
     "DAILY_FREE_REQUESTS": "25",
     // AI tokens (input + output) included each month. Unused tokens do not roll over.
     "MONTHLY_TOKENS": "1000000",
