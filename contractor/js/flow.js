@@ -234,6 +234,19 @@
     return out;
   }
 
+  // Sends a just-made contract to the customer's portal when it has no [blank] left and the customer already has a portal.
+  async function autoShare(ctx, cid) {
+    if (!(await loadContractJs())) return false;
+    var cref = ctx.bizRef.collection('contracts').doc(cid), cs = await cref.get(); if (!cs.exists) return false;
+    var c = cs.data(); c.id = cid;
+    if (vcontract.blanks(c.body || '')) return false;
+    if (!(await vportal.exists(c.jobId))) return false;
+    var d5 = new Date(); d5.setDate(d5.getDate() + 5); var signBy = c.signBy || (d5.getFullYear() + '-' + ('0' + (d5.getMonth() + 1)).slice(-2) + '-' + ('0' + d5.getDate()).slice(-2));
+    c.signBy = signBy; await vcontract.share(ctx, cid, c);
+    await cref.update({ status: 'Shared', signBy: signBy, sharedAt: vyro.stamp(), updatedAt: vyro.stamp() });
+    return true;
+  }
+
   // The Create contract button on the dashboard notice. Returns the new contract id (or the existing one).
   async function createContractFor(ctx, estId) {
     var s = await ctx.bizRef.collection('estimates').doc(estId).get();
@@ -266,8 +279,12 @@
         }
         // Accepted online (portal or estimate link): the contractor gets a notice with a Create contract button instead of a silent auto-contract.
         var online = e.approvedVia === 'customer portal' || e.approvedVia === 'customer link';
-        if (online && e.status === 'Approved' && !e.contractId) {
-          notes.push({ text: (e.customerName || 'Your customer') + ' accepted estimate ' + (e.number || '') + ' online.', href: 'estimate.html?id=' + e.id, estId: e.id, action: 'Create contract' });
+        if (online && e.status === 'Approved' && !e.contractId && !e.autoContractAt) {
+          // Batch C: the contract is made at once. It goes to the customer's portal for signing only when nothing is left unfinished.
+          var acid = await makeContract(ctx, e), sent = false;
+          if (acid) { try { sent = await autoShare(ctx, acid); } catch (xe) { sent = false; } }
+          if (acid) notes.push({ text: (e.customerName || 'Your customer') + ' accepted estimate ' + (e.number || '') + (sent ? ' online. The contract was sent to their portal for signing.' : ' online. A contract is ready. Finish the blanks and share it.'), href: 'contract.html?id=' + acid });
+          else notes.push({ text: (e.customerName || 'Your customer') + ' accepted estimate ' + (e.number || '') + ' online.', href: 'estimate.html?id=' + e.id, estId: e.id, action: 'Create contract' });
         } else if (e.status === 'Approved' && !e.contractId && !e.autoContractAt) {
           var cid = await makeContract(ctx, e);
           if (cid) notes.push({ text: 'A contract was created for estimate ' + (e.number || '') + '. Finish the blanks and share it.', href: 'contract.html?id=' + cid });
