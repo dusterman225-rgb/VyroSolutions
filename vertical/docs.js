@@ -57,12 +57,12 @@
     var done = kind === 'contract' ? !!r.esignedBy : !!r.approvedBy;
     return (done ? '✅ ' + n[0] : '○ Not ' + n[0].toLowerCase().replace('contract ', '').replace('quote ', '').replace('invoice ', '') + ' yet') + '  ·  ' + (r.physicalReceivedOn ? '✅ ' + n[1] : '○ ' + (r.physReq ? 'Physical copy required' : 'Not physically signed'));
   }
-  async function share(kind, r) {
+  async function share(kind, r, auto) {
     var c = custOf(r);
     if (!c) { Q.toast('Choose the customer on this ' + K[kind].label.toLowerCase() + ' first.'); return; }
     if (!c.portalId) { Q.toast('Invite ' + (c.name || 'the customer') + ' to the portal first, so they can see it there.'); return; }
-    var pmiss = VQPhys.missing(physState(r), biz()); if (pmiss.length && !confirm('Your ' + pmiss.join(' and ') + ' is not in your business profile, so the customer will not see it on the physical copy notice. Add it first.\n\nShare anyway?')) return;
-    if (r.esignedBy && !confirm('This is already signed. Sharing again replaces it and removes the signature. Continue?')) return;
+    var pmiss = VQPhys.missing(physState(r), biz()); if (!auto && pmiss.length && !confirm('Your ' + pmiss.join(' and ') + ' is not in your business profile, so the customer will not see it on the physical copy notice. Add it first.\n\nShare anyway?')) return;
+    if (!auto && r.esignedBy && !confirm('This is already signed. Sharing again replaces it and removes the signature. Continue?')) return;
     var body = kind === 'contract' ? fillText(r.body, c) : plain(kind, r);
     var left = (body.match(/\[[A-Za-z][^\]]*\]/g) || []).length;
     if (kind === 'contract' && left && !confirm(left + ' [BRACKET] item' + (left === 1 ? ' is' : 's are') + ' still unfinished. Share anyway?')) return;
@@ -93,6 +93,24 @@
       go.onclick = function () { close(); sendNow(kind, r); }; x.onclick = close;
     });
   }
+  // Batch C: when a customer approves a quote in their portal, a contract is made from the quote right away.
+  // It goes to the customer's portal for signing only if nothing is left unfinished. Otherwise it waits as a draft for the business.
+  async function autoContract(r, c) {
+    if (!K.contract || !c || !c.portalId) return;
+    var qs = Q.byKind('contract').filter(function (x) { return x.fromQuote === r.id; });
+    if (qs.length) { await Q.tools.upd(r.id, { autoContractId: qs[0].id }); r.autoContractId = qs[0].id; return; }
+    await Q.tools.upd(r.id, { autoContractId: 'pending' }); r.autoContractId = 'pending';   // blocks a second tab from making a second contract
+    var amt = K.quote.amount ? K.quote.amount(r) : 0, ref0 = 'Quote ' + (r.number || r.prospect || '') + (amt ? ' for ' + U.money(amt) : '') + ', approved by ' + (r.approvedBy || 'the customer') + ' online';
+    var base = template().split('\n'), body = base.slice(0, 1).concat(['', 'Based on: ' + ref0 + '.'], base.slice(1)).join('\n');
+    var title = (K.contract.fields[1].d || TITLE), signBy = plus(5), shared = fillText(body, c), left = (shared.match(/\[[A-Za-z][^\]]*\]/g) || []).length;
+    var go = left === 0;
+    var rec = { customer: r[CK] || r.customer || r.client, title: String(title).slice(0, 160), status: go ? 'Shared' : 'Draft', signBy: signBy, body: body, fromQuote: r.id, autoMade: true, docShared: false, physReq: !!r.physReq, physEmail: !!r.physEmail, physMail: !!r.physMail, physHand: !!r.physHand, physOnly: !!r.physOnly };
+    rec[CK] = r[CK] || rec.customer;
+    var made = await Q.tools.add('contract', rec);
+    await Q.tools.upd(r.id, { autoContractId: made.id }); r.autoContractId = made.id;
+    if (go) { rec.id = made.id; await share('contract', rec, true); Q.toast('Contract sent to ' + (c.name || 'the customer') + "'s portal for signing."); }
+    else Q.toast('Contract ready for ' + (c.name || 'the customer') + '. ' + left + ' item' + (left === 1 ? '' : 's') + ' to finish, then share it.');
+  }
   async function check(kind, r, quiet) {
     var c = custOf(r); if (!c || !c.portalId || !r.docShared) { if (!quiet) Q.toast('Share it first.'); return null; }
     try {
@@ -104,6 +122,7 @@
       else if (d.response === 'declined' && r.status !== 'Declined') up.status = 'Declined';
       if (d.physicalSubmittedAt && !d.physicalReceivedOn && !r.physOnWay) up.physOnWay = new Date().toISOString().slice(0, 10);
       if (Object.keys(up).length) { await Q.tools.upd(r.id, up); Object.assign(r, up); }
+      if (kind === 'quote' && d.approvedAt && !r.autoContractId) { try { await autoContract(r, c); } catch (ae) { console.error(ae); if (r.autoContractId === 'pending') { r.autoContractId = ''; try { await Q.tools.upd(r.id, { autoContractId: '' }); } catch (ue) { /* retry next time */ } } } }
       return d;
     } catch (e) { if (!quiet) Q.toast(Q.friendly(e)); return null; }
   }
