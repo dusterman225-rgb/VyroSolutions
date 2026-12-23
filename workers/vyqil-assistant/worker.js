@@ -8,7 +8,7 @@
 const DAY = 86400000;
 const fsBase = env => 'https://firestore.googleapis.com/v1/projects/' + env.FIREBASE_PROJECT + '/databases/(default)/documents';
 const origins = env => String(env.ALLOWED_ORIGIN || '').split(',').map(x => x.trim()).filter(Boolean);
-function cors(env, origin) { const ok = origins(env).indexOf(origin) >= 0; return { 'Access-Control-Allow-Origin': ok ? origin : (origins(env)[0] || ''), 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Vary': 'Origin' }; }
+function cors(env, origin) { const ok = origins(env).indexOf(origin) >= 0; return { 'Access-Control-Allow-Origin': ok ? origin : (origins(env)[0] || ''), 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Vq-2fa', 'Vary': 'Origin' }; }
 function out(env, origin, obj, status) { return new Response(JSON.stringify(obj), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, cors(env, origin)) }); }
 
 function val(v) {
@@ -592,6 +592,23 @@ async function subStatus(env, token, uid, body) {
   return { status: 200, data: Object.assign(base, { state: 'locked', trialEnd: new Date(t.end).toISOString().slice(0, 10) }) };
 }
 
+
+// Two-step sign-in lock: if this person turned on authenticator-app codes, the request must carry the proof the code screen gave them.
+// Asks vyqil-push (service binding PUSH). If PUSH is missing or cannot be reached the request goes through, so an outage never locks a business out.
+const tfaSeen = {};
+async function tfaOk(req, env, token, origin) {
+  if (!env.PUSH) return true;
+  const proof = req.headers.get('X-Vq-2fa') || '', ck = token.slice(-24) + '|' + proof, hit = tfaSeen[ck];
+  if (hit && hit > Date.now()) return true;
+  try {
+    const r = await env.PUSH.fetch('https://push/2fa/status', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify({ proof: proof }) });
+    if (r.status !== 200) return true;
+    const j = await r.json();
+    if (!j.enrolled || j.proofOk) { tfaSeen[ck] = Date.now() + 60000; const ks = Object.keys(tfaSeen); if (ks.length > 500) delete tfaSeen[ks[0]]; return true; }
+    return false;
+  } catch (e) { return true; }
+}
+
 export default {
   async fetch(req, env) {
     const origin = req.headers.get('Origin') || '';
@@ -602,6 +619,7 @@ export default {
     if (origins(env).indexOf(origin) < 0) return out(env, origin, { error: 'Not allowed', detail: 'origin-not-allowed (ALLOWED_ORIGIN must list your site address exactly)' }, 403);
     const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''); const uid = token ? uidFromToken(token) : null;
     if (!uid) return out(env, origin, { error: 'signin' }, 401);
+    if (!(await tfaOk(req, env, token, origin))) return out(env, origin, { error: '2fa-required', detail: 'Enter your two-step code again.' }, 401);
     if (Number(req.headers.get('Content-Length') || 0) > 8000000) return out(env, origin, { error: 'too big' }, 413);
     let body; try { body = await req.json(); } catch (e) { return out(env, origin, { error: 'bad' }, 400); }
     const path = new URL(req.url).pathname; let res;
