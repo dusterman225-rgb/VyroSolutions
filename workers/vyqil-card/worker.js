@@ -19,7 +19,7 @@ function origins(env) { return String(env.ALLOWED_ORIGIN || '').split(',').map(f
 const SAFE = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Strict-Transport-Security': 'max-age=63072000; includeSubDomains', 'Content-Security-Policy': "default-src 'none'" };
 function cors(env, origin) {
   const ok = origins(env).indexOf(origin) >= 0;
-  return { 'Access-Control-Allow-Origin': ok ? origin : (origins(env)[0] || ''), 'Access-Control-Allow-Methods': 'POST, GET, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Vary': 'Origin' };
+  return { 'Access-Control-Allow-Origin': ok ? origin : (origins(env)[0] || ''), 'Access-Control-Allow-Methods': 'POST, GET, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Vq-2fa', 'Vary': 'Origin' };
 }
 function reply(env, origin, obj, status) { return new Response(JSON.stringify(obj), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json' }, SAFE, cors(env, origin)) }); }
 function timingEqual(a, b) { a = String(a); b = String(b); let d = a.length ^ b.length; const n = Math.max(a.length, b.length); for (let i = 0; i < n; i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0); return d === 0; }
@@ -92,6 +92,23 @@ async function roleOf(env, bizId, who) {
 }
 const OWNER_LEVEL = ['owner', 'gm'];
 
+
+// Two-step sign-in lock: if this person turned on authenticator-app codes, the request must carry the proof the code screen gave them.
+// Asks vyqil-push (service binding PUSH). If PUSH is missing or cannot be reached the request goes through, so an outage never locks a business out.
+const tfaSeen = {};
+async function tfaOk(req, env, token, origin) {
+  if (!env.PUSH) return true;
+  const proof = req.headers.get('X-Vq-2fa') || '', ck = token.slice(-24) + '|' + proof, hit = tfaSeen[ck];
+  if (hit && hit > Date.now()) return true;
+  try {
+    const r = await env.PUSH.fetch('https://push/2fa/status', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify({ proof: proof }) });
+    if (r.status !== 200) return true;
+    const j = await r.json();
+    if (!j.enrolled || j.proofOk) { tfaSeen[ck] = Date.now() + 60000; const ks = Object.keys(tfaSeen); if (ks.length > 500) delete tfaSeen[ks[0]]; return true; }
+    return false;
+  } catch (e) { return true; }
+}
+
 // ---------------- the router ----------------
 export default {
   async fetch(req, env) {
@@ -118,6 +135,7 @@ export default {
       const bizId = String(body.bizId || ''); if (!BIZ_RE.test(bizId)) return reply(env, origin, { error: 'bad-business' }, 400);
       const who = await verifyToken((req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''), env);
       if (!who) return reply(env, origin, { error: 'signin', detail: 'Please sign in again.' }, 401);
+      if (!(await tfaOk(req, env, who.token, origin))) return reply(env, origin, { error: '2fa-required', detail: 'Enter your two-step code again.' }, 401);
       const role = await roleOf(env, bizId, who);
       if (!role) return reply(env, origin, { error: 'not-allowed', detail: 'You are not on this business team.' }, 403);
       const ownerLevel = OWNER_LEVEL.indexOf(role) >= 0;

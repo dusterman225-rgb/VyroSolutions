@@ -4,6 +4,7 @@
   // Secrets (set in Cloudflare, never in this file):  npx wrangler secret put CARD_MASTER_KEY   (a random 32-byte key, base64)
   "name": "vyqil-card",
   "main": "worker.js",
+  "services": [{ "binding": "PUSH", "service": "vyqil-push" }],
   "compatibility_date": "2025-01-01",
   "vars": {
     // The Firebase project that signs people in (used to check who is asking).
