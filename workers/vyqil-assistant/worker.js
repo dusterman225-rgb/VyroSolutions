@@ -128,10 +128,43 @@ async function memoryText(env, token, bizId, app) {
     return (d.profile ? "OWNER'S PROFILE OF THE BUSINESS (written by the owner; facts and preferences to follow):\n" + String(d.profile).slice(0, 3000) + '\n\n' : '') + (notes ? 'REMEMBERED NOTES:\n' + notes + '\n\n' : '');
   } catch (e) { return ''; }
 }
-const okCol = c => /^records(_[a-z]{3,12})?$/.test(String(c || '')) || c === '@contractor';
+const okCol = c => /^records(_[a-z]{3,12})?$/.test(String(c || '')) || c === '@contractor' || c === '@food' || c === '@retail';
 // Contractor keeps its data in separate collections (jobs, invoices ...), not in one records collection.
 // '@contractor' reads exactly this fixed list for ONE business, and each row is tagged with its kind so the briefing works the same way.
 const CONTRACTOR = { jobs: 'job', estimates: 'estimate', invoices: 'invoice', customers: 'customer', expenses: 'expense', leads: 'lead', contracts: 'contract', subs: 'sub', recurring: 'recurring' };
+
+// Restaurant, Takeout, Food Truck and Retail keep their data in separate collections with their own field names.
+// '@food' and '@retail' read a fixed list for ONE business. Each document is flattened and the schema is worked out here from what is really stored.
+const GROUPS = {
+  '@food': { orders: ['order', 'Order', 'Orders'], menu: ['menu item', 'Menu item', 'Menu items'], supply: ['supply', 'Supply item', 'Supply items'], waste: ['waste', 'Waste entry', 'Waste entries'], shifts: ['shift', 'Shift', 'Shifts'], closes: ['close', 'Daily close', 'Daily closes'], reservations: ['reservation', 'Reservation', 'Reservations'], coupons: ['coupon', 'Coupon', 'Coupons'], spotVisits: ['spot visit', 'Spot visit', 'Spot visits'] },
+  '@retail': { orders: ['order', 'Sale', 'Sales'], products: ['product', 'Product', 'Products'], stockLog: ['stock change', 'Stock change', 'Stock changes'], vendors: ['vendor', 'Vendor', 'Vendors'], customers: ['customer', 'Customer', 'Customers'], purchases: ['purchase', 'Purchase', 'Purchases'], closes: ['close', 'Daily close', 'Daily closes'], shifts: ['shift', 'Shift', 'Shifts'], coupons: ['coupon', 'Coupon', 'Coupons'] }
+};
+const HIDE_KEYS = /^(__id|id|kind|uid|byUid|createdBy|updatedBy|updatedAt|photo|image|imageUrl|pin|token|sub|password|email|phone|custEmail|custPhone|address)$/i;
+function flatDoc(r) {
+  const o = {};
+  for (const k in r) {
+    if (HIDE_KEYS.test(k)) continue; let v = r[k];
+    if (v == null || v === '') continue;
+    if (Array.isArray(v)) { v = v.slice(0, 12).map(x => x && typeof x === 'object' ? [x.qty != null ? x.qty + ' x' : '', x.name || x.title || '', x.modText ? '(' + x.modText + ')' : ''].filter(Boolean).join(' ') : String(x)).join(', '); o[k === 'items' ? 'itemsText' : k] = v; continue; }
+    if (typeof v === 'object') continue;
+    if (typeof v === 'number' && v > 1e12 && /(Ms|At|^at)$/.test(k)) v = new Date(v).toISOString().slice(0, 10);
+    o[k] = v;
+  }
+  o.__id = r.__id; return o;
+}
+function autoSchema(recs, group) {
+  const schema = {};
+  Object.keys(group).forEach(col => {
+    const [kind, label, plural] = group[col], rows = recs.filter(r => r.kind === kind); if (!rows.length) { schema[kind] = { label, plural, fields: [] }; return; }
+    const seen = {}; rows.slice(0, 300).forEach(r => { for (const k in r) if (k !== 'kind' && k !== '__id') seen[k] = (seen[k] || 0) + 1; });
+    const keys = Object.keys(seen).sort((a, b) => seen[b] - seen[a]).slice(0, 14);
+    const first = ['name', 'title', 'number', 'itemsText'].filter(k => keys.indexOf(k) >= 0);
+    const ordered = first.concat(keys.filter(k => first.indexOf(k) < 0));
+    schema[kind] = { label, plural, fields: ordered.map(k => ({ k, l: k.replace(/Cents$/, '').replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase()).trim(), t: /Cents$/.test(k) ? 'money' : (/^(date|createdAt|day)$/.test(k) || /(Ms|At)$/.test(k) || k === 'at') ? 'date' : 'text' })) };
+  });
+  return schema;
+}
+function schemaFor(col, recs, body) { return GROUPS[col] ? autoSchema(recs, GROUPS[col]) : body.schema; }
 // A short memory so a chat of several questions reads the business once, not once per question (saves Firestore reads).
 // Kept per business and per signed-in person (the token is checked by Firestore on the first read), 90 seconds.
 const RECS_CACHE = new Map();
@@ -143,6 +176,11 @@ async function loadRecs(env, token, bizId, col) {
   return v.map(r => Object.assign({}, r));
 }
 async function loadRecs0(env, token, bizId, col) {
+  if (GROUPS[col]) {
+    const names = Object.keys(GROUPS[col]), res = await Promise.all(names.map(n => listAll(env, token, 'businesses/' + bizId + '/' + n, n === 'orders' ? 600 : 300).catch(e => null)));
+    if (res.every(r => r === null)) throw new Error('no access');
+    const all = []; res.forEach((rows, i) => (rows || []).forEach(r => { const f = flatDoc(r); f.kind = GROUPS[col][names[i]][0]; all.push(f); })); return all;
+  }
   if (col !== '@contractor') return listAll(env, token, 'businesses/' + bizId + '/' + col, 1500);
   const names = Object.keys(CONTRACTOR), res = await Promise.all(names.map(n => listAll(env, token, 'businesses/' + bizId + '/' + n, 400).catch(e => null)));
   if (res.every(r => r === null)) throw new Error('no access');
@@ -260,7 +298,7 @@ async function chain(env, listStr, messages, maxTokens, good) {
 function tidyCut(t, finish) { if (finish !== 'length') return t; const cut = Math.max(t.lastIndexOf('\n'), t.lastIndexOf('. '), t.lastIndexOf('! '), t.lastIndexOf('? ')); return (cut > 40 ? t.slice(0, cut + 1) : t).trim() + '\n\n(Ask me to continue if you want more.)'; }
 
 async function chat(env, token, uid, body) {
-  const bizId = String(body.bizId || ''), col = String(body.col || ''); if (!bizId || !okCol(col) || !body.schema) return { status: 400, data: { error: 'bad' } };
+  const bizId = String(body.bizId || ''), col = String(body.col || ''); if (!bizId || !okCol(col) || (!body.schema && !GROUPS[col])) return { status: 400, data: { error: 'bad' } };
   let msgs = Array.isArray(body.messages) ? body.messages.slice(-10) : [];
   msgs = msgs.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string').map(m => ({ role: m.role, content: m.content.slice(0, 2000) }));
   if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return { status: 400, data: { error: 'bad' } };
@@ -270,7 +308,7 @@ async function chat(env, token, uid, body) {
   catch (e) { return { status: 403, data: { error: 'access', detail: 'could not read your business records (' + String(e && e.message || e).slice(0, 80) + ')' } }; }
   const app = appKey(body.app), g = await gate(env, token, uid, bizId, app); if (g.block) return g.block;
   const appName = clip(body.appName || 'this app', 40), mem = await memoryText(env, token, bizId, app);
-  const mode = MODES[String(body.mode || 'team')] || MODES.team, sys = PERSONA(appName) + '\n\n' + mode + '\n\n' + FORMAT + '\n\nTODAY: ' + today + '\nBUSINESS: ' + clip(m.biz.name, 80) + ' | the person asking is the ' + m.role + '\n\n' + mem + 'RECORDS:\n' + briefing(recs, body.schema, m.role, today);
+  const mode = MODES[String(body.mode || 'team')] || MODES.team, sys = PERSONA(appName) + '\n\n' + mode + '\n\n' + FORMAT + '\n\nTODAY: ' + today + '\nBUSINESS: ' + clip(m.biz.name, 80) + ' | the person asking is the ' + m.role + '\n\n' + mem + 'RECORDS:\n' + briefing(recs, schemaFor(col, recs, body), m.role, today);
   const c = await chain(env, env.CHAT_MODELS, [{ role: 'system', content: sys }].concat(msgs), 2400, r => r.text && r.text.length > 2 ? r : null);
   if (c.err) return { status: 502, data: { error: 'busy', detail: c.err } };
   await settle(env, g.k, c.tok, c.model, 'chat', c.wasted); const credits = g.k ? await creditView(env, g.k) : null;
@@ -351,7 +389,7 @@ function figures(recs, schema, rng, today) {
   return out.join('\n');
 }
 async function report(env, token, uid, body) {
-  const bizId = String(body.bizId || ''), col = String(body.col || ''), T = REPORTS[body.type]; if (!bizId || !okCol(col) || !body.schema || !T) return { status: 400, data: { error: 'bad' } };
+  const bizId = String(body.bizId || ''), col = String(body.col || ''), T = REPORTS[body.type]; if (!bizId || !okCol(col) || (!body.schema && !GROUPS[col]) || !T) return { status: 400, data: { error: 'bad' } };
   const today = /^\d{4}-\d{2}-\d{2}$/.test(String(body.today || '')) ? body.today : sToday();
   let m, recs; try { m = await member(env, token, uid, bizId); recs = await loadRecs(env, token, bizId, col); } catch (e) { return { status: 403, data: { error: 'access' } }; }
   if (['owner', 'gm', 'admin', 'supervisor'].indexOf(m.role) < 0) return { status: 403, data: { error: 'role', detail: 'Reports are for owners and managers.' } };
@@ -365,7 +403,7 @@ Reporting period: ${rng[2]} (${rng[0]} to ${rng[1]}). Business: ${clip(m.biz.nam
 ${ask1 ? 'The owner asked: ' + ask1 + '\n' : ''}FORMAT: markdown only: first line "# <document title>", then "## " section headings, "- " bullets, "**bold**" for key numbers, and "| a | b |" tables where a table helps. No chat greetings, no sign-off questions, no [[REMEMBER]] lines.
 RULES: every number must come from COMPUTED FIGURES or RECORDS. Never guess a missing number; write "not recorded". Keep facts, estimates and recommendations clearly separate (label estimates). End with "## Next steps" (3 to 7 prioritised actions, with names and dates) and, if anything was missing, "## What I could not tell from your records". Thorough but tight: about 500 to 1300 words.
 
-` + mem + 'COMPUTED FIGURES (added up by code; use exactly):\n' + figures(recs, body.schema, rng, today) + '\n\nRECORDS:\n' + briefing(recs, body.schema, m.role, today);
+` + mem + 'COMPUTED FIGURES (added up by code; use exactly):\n' + figures(recs, schemaFor(col, recs, body), rng, today) + '\n\nRECORDS:\n' + briefing(recs, schemaFor(col, recs, body), m.role, today);
   const c = await chain(env, env.REPORT_MODELS || env.CHAT_MODELS, [{ role: 'system', content: sys }, { role: 'user', content: 'Write the ' + T[0].toLowerCase() + ' now.' }], 4000, r => r.text && r.text.length > 200 ? r : null);
   if (c.err) return { status: 502, data: { error: 'busy', detail: c.err } };
   await settle(env, g.k, c.tok, c.model, 'report ' + body.type, c.wasted); const credits = g.k ? await creditView(env, g.k) : null;
