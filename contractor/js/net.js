@@ -60,7 +60,13 @@
   function resetPassword(email) { return auth.sendPasswordResetEmail(email.trim()); }
   function signOut() { try { document.documentElement.style.visibility = 'hidden'; setTimeout(function () { document.documentElement.style.visibility = ''; }, 5000); } catch (e) { /* ignore */ } try { Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf('vyroConsentS_') === 0) sessionStorage.removeItem(k); }); } catch (e) { /* ignore */ } return auth.signOut(); }
   // ---- The email must be confirmed before the app opens. Accounts made before 18 Nov 2026 are exempt so nobody is locked out. ----
-  function vqGate(u, done) {
+  // Two-step sign-in (authenticator app): runs after the email check. Skipped for anonymous visitors.
+  function vq2fa(cu, cb) {
+    if (window.VQ2FA) { window.VQ2FA.gate(cu, cb); return; }
+    var s = document.createElement('script'); s.src = '/shared/tfa.js'; s.onload = function () { window.VQ2FA.gate(cu, cb); }; s.onerror = function () { cb(cu); }; document.head.appendChild(s);
+  }
+  function vqGate(u, done0) {
+    var done = function (x) { var cu = x || u; if (cu && !cu.isAnonymous && cu.email) vq2fa(cu, done0); else done0(cu); };
     var made = u && u.metadata && u.metadata.creationTime ? Date.parse(u.metadata.creationTime) : 0;
     if (!u || u.emailVerified || u.isAnonymous || !u.email || (made && made < Date.parse('2026-11-18T00:00:00Z'))) { done(u); return; }
     if (document.getElementById('vqVerify')) return;
