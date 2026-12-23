@@ -4,6 +4,7 @@
   "main": "worker.js",
   "compatibility_date": "2025-01-01",
   "vars": {
+      "ALERT_UID": "YiNJFnQsmKXVWsqsXR1iA5bt9zK2",
     // The Firebase project that signs people in (used to check who is asking).
     "FIREBASE_PROJECT_ID": "vyrocontractor",
     // Websites allowed to talk to this worker (several are separated by commas).
