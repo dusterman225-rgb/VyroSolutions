@@ -1,7 +1,8 @@
 import { whoIs, lastFail } from './auth.js';
 import { chat } from './gateway.js';
 import { configured, PRICES_VERSION } from './providers.js';
-import { meterState, meterAdd } from './meter.js';
+import { meterState, meterAdd, voiceUsed, voiceAdd } from './meter.js';
+import { transcribe, MAX_SECONDS } from './stt.js';
 
 const SAFE = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 function out(obj, status, extra) { return new Response(JSON.stringify(obj), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json' }, SAFE, extra || {}) }); }
@@ -43,7 +44,7 @@ export default {
     const cors = req.headers.get('Origin') && req.headers.get('Origin') !== url.origin ? { 'Access-Control-Allow-Origin': req.headers.get('Origin'), 'Vary': 'Origin' } : {};
 
     if (url.pathname === '/api/health' && req.method === 'GET')
-      return out({ ok: true, service: 'vyqil-personal', projectSet: !!env.FIREBASE_PROJECT_ID && !/^REPLACE/.test(env.FIREBASE_PROJECT_ID), projectId: String(env.FIREBASE_PROJECT_ID || '').slice(0, 60), models: configured(env), pricesVersion: PRICES_VERSION }, 200, cors);
+      return out({ ok: true, service: 'vyqil-personal', projectSet: !!env.FIREBASE_PROJECT_ID && !/^REPLACE/.test(env.FIREBASE_PROJECT_ID), projectId: String(env.FIREBASE_PROJECT_ID || '').slice(0, 60), models: configured(env), pricesVersion: PRICES_VERSION, stt: !!env.AI }, 200, cors);
 
     if (url.pathname === '/api/chat' && req.method === 'POST') {
       const me = await whoIs(req, env);
@@ -59,6 +60,21 @@ export default {
       if (env.METER) { try { const t = (r.spent || []).reduce((a, u) => a + (u.inTok | 0) + (u.outTok | 0), 0); await meterAdd(env, me.uid, now, t); r.tokens = await meterState(env, me.uid, now); } catch (e) { /* the answer still goes out */ } }
       const status = (r.error === 'daily-limit' || r.error === 'tokens-out') ? 429 : r.error ? 503 : 200;
       return out(r, status, cors);
+    }
+    if (url.pathname === '/api/transcribe' && req.method === 'POST') {
+      if (!env.AI) return out({ error: 'stt-not-set-up', message: 'Voice typing is not set up on the server yet.' }, 503, cors);
+      const me = await whoIs(req, env);
+      if (!me) return out({ error: 'sign-in', why: lastFail }, 401, cors);
+      const now = Date.now();
+      if (!perMinuteOk('v:' + me.uid, now)) return out({ error: 'slow-down', message: 'Slow down a little and try again in a minute.' }, 429, cors);
+      if (Number(req.headers.get('Content-Length') || 0) > 4200000) return out({ error: 'too-big' }, 413, cors);
+      const buf = await req.arrayBuffer(); if (buf.byteLength > 4200000) return out({ error: 'too-big' }, 413, cors);
+      const cap = Math.max(60, +env.VOICE_DAILY_SECONDS || 1800);
+      if ((await voiceUsed(env, me.uid, now)) >= cap) return out({ error: 'voice-limit', message: 'You have used today\'s voice typing. It resets tomorrow; you can still type.' }, 429, cors);
+      let r; try { r = await transcribe(env, buf); } catch (e) { return out({ error: 'stt-failed' }, 502, cors); }
+      if (r.error) return out({ error: r.error }, r.error === 'bad-audio' ? 400 : 422, cors);
+      await voiceAdd(env, me.uid, now, r.seconds);
+      return out({ ok: true, text: r.text, seconds: Math.round(r.seconds * 10) / 10 }, 200, cors);
     }
     if (url.pathname === '/api/usage' && req.method === 'GET') {
       const me = await whoIs(req, env);
