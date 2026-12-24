@@ -3,6 +3,7 @@ import { chat } from './gateway.js';
 import { configured, PRICES_VERSION } from './providers.js';
 import { meterState, meterAdd, voiceUsed, voiceAdd } from './meter.js';
 import { transcribe, MAX_SECONDS } from './stt.js';
+import { scan, scanReady, MAX_IMAGE_B64 } from './scan.js';
 
 const SAFE = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 function out(obj, status, extra) { return new Response(JSON.stringify(obj), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json' }, SAFE, extra || {}) }); }
@@ -75,6 +76,23 @@ export default {
       if (r.error) return out({ error: r.error }, r.error === 'bad-audio' ? 400 : 422, cors);
       await voiceAdd(env, me.uid, now, r.seconds);
       return out({ ok: true, text: r.text, seconds: Math.round(r.seconds * 10) / 10 }, 200, cors);
+    }
+    if (url.pathname === '/api/scan' && req.method === 'POST') {
+      const me = await whoIs(req, env);
+      if (!me) return out({ error: 'sign-in', why: lastFail }, 401, cors);
+      if (!scanReady(env)) return out({ error: 'scan-not-set-up', message: 'Photo reading is not set up on the server yet. You can still type the details in.' }, 503, cors);
+      const now = Date.now();
+      if (!perMinuteOk('s:' + me.uid, now)) return out({ error: 'slow-down', message: 'Slow down a little and try again in a minute.' }, 429, cors);
+      if (Number(req.headers.get('Content-Length') || 0) > MAX_IMAGE_B64 + 2000) return out({ error: 'too-big' }, 413, cors);
+      let body; try { body = await req.json(); } catch (e) { return out({ error: 'bad-request' }, 400, cors); }
+      if (!body || typeof body !== 'object') return out({ error: 'bad-request' }, 400, cors);
+      let gate; if (env.METER) { const ms = await meterState(env, me.uid, now); gate = ms.used >= ms.total ? 'tokens' : true; } else gate = await takeDaily(env, me.uid, now);
+      if (gate === 'tokens') return out({ error: 'tokens-out', message: 'You have used all of this month\'s AI tokens.' }, 429, cors);
+      if (gate === false) return out({ error: 'daily-limit', message: 'You have used today\'s AI requests. It resets tomorrow.' }, 429, cors);
+      const r = await scan(env, ['receipt', 'warranty', 'policy'].indexOf(body.cat) >= 0 ? body.cat : 'receipt', String(body.mime || ''), body.image, fetch);
+      if (env.METER && r.tokens) { try { await meterAdd(env, me.uid, now, r.tokens); } catch (e) { /* the result still goes back */ } }
+      if (r.error) return out({ error: r.error, message: r.error === 'unreadable' ? 'I could not read that photo. Try again in better light, closer and flat.' : r.error === 'bad-image' ? 'That picture could not be used. Try taking it again.' : 'The photo could not be read right now. You can type the details in instead.' }, r.error === 'bad-image' ? 400 : 502, cors);
+      return out({ ok: true, fields: r.fields }, 200, cors);
     }
     if (url.pathname === '/api/usage' && req.method === 'GET') {
       const me = await whoIs(req, env);

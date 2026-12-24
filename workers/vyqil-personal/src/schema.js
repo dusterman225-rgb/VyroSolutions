@@ -57,6 +57,11 @@ export function cleanContext(c) {
     memories: arr(c.memories, 40).filter(m => m && typeof m.text === 'string').map(m => ({ text: clean(m.text).slice(0, 300) })),
     notes: arr(c.notes, 5).filter(n => n && typeof n.text === 'string').map(n => ({ title: typeof n.title === 'string' ? clean(n.title).slice(0, 100) : '', text: clean(n.text).slice(0, 400) })),
     tasks: arr(c.tasks, 60).filter(t => t && typeof t.id === 'string' && typeof t.title === 'string').map(t => ({ id: t.id.slice(0, 40), title: clean(t.title).slice(0, 200), done: !!t.done, dueAt: Number.isFinite(t.dueAt) ? t.dueAt : null })),
+    vault: arr(c.vault, 6).filter(v => v && typeof v.store === 'string' && (v.kind === 'purchase' || v.kind === 'policy')).map(v => ({
+      kind: v.kind, item: typeof v.item === 'string' ? clean(v.item).slice(0, 80) : '', store: clean(v.store).slice(0, 80),
+      boughtAt: Number.isFinite(v.boughtAt) && v.boughtAt > 0 ? v.boughtAt : 0, price: Number.isFinite(v.price) ? v.price : 0,
+      warranty: typeof v.warranty === 'string' ? clean(v.warranty).slice(0, 2500) : '', returns: typeof v.returns === 'string' ? clean(v.returns).slice(0, 2500) : ''
+    })),
     recent: arr(c.recent, 8).filter(r => r && (r.role === 'user' || r.role === 'assistant') && typeof r.text === 'string').map(r => ({ role: r.role, text: clean(r.text).slice(0, 600) }))
   };
 }
