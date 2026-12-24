@@ -104,6 +104,17 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['budget']);
       allow delete: if me(uid);
     }
+    match /users/{uid}/vault/{id} {
+      allow read: if me(uid);
+      allow create, update: if me(uid) && request.resource.data.kind in ['purchase','policy']
+        && short(request.resource.data.store, 80) && request.resource.data.item is string && request.resource.data.item.size() <= 80
+        && request.resource.data.boughtAt is number && request.resource.data.price is number && request.resource.data.price >= 0 && request.resource.data.price <= 10000000
+        && request.resource.data.warranty is string && request.resource.data.warranty.size() <= 3000
+        && request.resource.data.returns is string && request.resource.data.returns.size() <= 3000
+        && request.resource.data.keys().hasOnly(['kind','item','store','boughtAt','price','warranty','returns','createdAt','updatedAt'])
+        && (request.method == 'create' ? stamped() : request.resource.data.createdAt == resource.data.createdAt);
+      allow delete: if me(uid);
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }

@@ -39,9 +39,9 @@
   firebase.initializeApp(cfg);
   var auth = firebase.auth(), db = firebase.firestore(), SV = function () { return firebase.firestore.FieldValue.serverTimestamp(); };
 
-  var S = { saved: [], user: null, tab: 'home', tasks: [], notes: [], noteQ: '', editNote: null, memories: [], history: [], chats: [], approvals: [], usage: [], unsubs: [], busy: false, notice: '', health: null, draft: { chat: '', task: '', due: '', mem: '', nt: '', ntx: '' }, authMsg: '', editMem: null, notified: {}, bills: [], expenses: [], budget: 0, sub: '', from: null, pl: 'tasks', tf: 'all', fin: 'bills', cal: { y: new Date().getFullYear(), m: new Date().getMonth() }, calSel: 0, focusTask: false, welcome: true, authMode: 'in' };
+  var S = { saved: [], user: null, tab: 'home', tasks: [], notes: [], vault: [], vq: '', vedit: null, noteQ: '', editNote: null, memories: [], history: [], chats: [], approvals: [], usage: [], unsubs: [], busy: false, notice: '', health: null, draft: { chat: '', task: '', due: '', mem: '', nt: '', ntx: '' }, authMsg: '', editMem: null, notified: {}, bills: [], expenses: [], budget: 0, sub: '', from: null, pl: 'tasks', tf: 'all', fin: 'bills', cal: { y: new Date().getFullYear(), m: new Date().getMonth() }, calSel: 0, focusTask: false, welcome: true, authMode: 'in' };
   var NAV = [['home', 'Home', 'home'], ['planner', 'Planner', 'planner'], ['chat', 'AI', 'ai'], ['finance', 'Finance', 'finance'], ['more', 'More', 'more']];
-  var MORE_TABS = ['notes', 'memory', 'history', 'settings', 'timer', 'calc', 'focus'];
+  var MORE_TABS = ['notes', 'memory', 'history', 'settings', 'timer', 'calc', 'focus', 'vault'];
 
   function col(n) { return db.collection('users').doc(S.user.uid).collection(n); }
 
@@ -100,7 +100,7 @@
       var tok = await S.user.getIdToken();
       var r = await fetch(API + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, signal: ctl ? ctl.signal : undefined, body: JSON.stringify({
         text: text, tz: new Date().getTimezoneOffset(),
-        context: { notes: relNotes, memories: S.memories.slice(0, 40).map(function (m) { return { text: m.text }; }), tasks: S.tasks.slice(0, 60).map(function (t) { return { id: t.id, title: t.title, done: !!t.done, dueAt: t.dueAt || null }; }), recent: recent } }) });
+        context: { vault: relevantVault(text), notes: relNotes, memories: S.memories.slice(0, 40).map(function (m) { return { text: m.text }; }), tasks: S.tasks.slice(0, 60).map(function (t) { return { id: t.id, title: t.title, done: !!t.done, dueAt: t.dueAt || null }; }), recent: recent } }) });
       status = r.status; out = await r.json();
     } catch (e) { out = (e && e.name === 'AbortError') ? { aborted: true } : { error: 'network', message: 'I could not reach the assistant. Check your connection and try again.' }; }
     S.ctl = null;
@@ -118,6 +118,113 @@
       for (var i = 0; i < (out.actions || []).length; i++) await perform(out.actions[i], via);
     }
     S.busy = false; render();
+  }
+
+  // ---------- VyqilVault: purchases with the warranty and return text the person saved ----------
+  var VSTOP = /^(that|this|with|have|from|what|when|does|will|need|want|bought|buy|last|month|week|year|return|returns|warranty|covered|coverage|cover|policy|refund|exchange|purchase|about|there|they|them|your|mine|much|long|many|still|under|please|can|how|the|and|for|you|are|was|did|get|got)$/;
+  function relevantVault(text) {
+    var words = String(text).toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length > 2 && !VSTOP.test(w); });
+    if (!words.length || !S.vault.length) return [];
+    function score(v) { var hay = ((v.item || '') + ' ' + (v.store || '')).toLowerCase(), sc = 0; words.forEach(function (w) { if (hay.indexOf(w) >= 0) sc++; }); return sc; }
+    var hits = S.vault.map(function (v) { return { v: v, sc: score(v) }; }).filter(function (x) { return x.sc > 0; }).sort(function (a, b) { return b.sc - a.sc || (b.v.boughtAt || 0) - (a.v.boughtAt || 0); }).map(function (x) { return x.v; });
+    var buys = hits.filter(function (v) { return v.kind === 'purchase'; }).slice(0, 3), out = buys.slice();
+    S.vault.forEach(function (v) { if (v.kind === 'policy' && out.length < 6 && (hits.indexOf(v) >= 0 || buys.some(function (b) { return b.store.toLowerCase() === v.store.toLowerCase(); }))) out.push(v); });
+    return out.slice(0, 6).map(function (v) { return { kind: v.kind, item: v.item || '', store: v.store, boughtAt: v.boughtAt || 0, price: v.price || 0, warranty: v.warranty || '', returns: v.returns || '' }; });
+  }
+  function viewVault() {
+    var el = h('div', {}, h('h1', { text: 'Vault' }), h('p', { class: 'mute', text: 'Save purchases with the warranty and return text from your receipt or the store. Ask the AI things like "Is my fridge still under warranty?" or "Can I return the headphones?" It answers only from what you saved here and never guarantees a return or coverage.' }));
+    var ed = S.vedit && S.vedit !== 'new' ? S.vault.filter(function (v) { return v.id === S.vedit; })[0] : null;
+    var isPol = S.vkind === 'policy';
+    var kindSel = h('select', { 'aria-label': 'Type' }, h('option', { value: 'purchase', text: 'Purchase' }), h('option', { value: 'policy', text: 'Store policy' })); kindSel.value = ed ? ed.kind : (S.vkind || 'purchase');
+    kindSel.addEventListener('change', function () { S.vkind = kindSel.value; S.vedit = S.vedit || 'new'; render(); });
+    var d = S.vpre || ed || {}, pol = (ed ? ed.kind : kindSel.value) === 'policy';
+    var item = h('input', { placeholder: 'What you bought (for example: LG refrigerator)', maxlength: 80, 'aria-label': 'Item' }); item.value = d.item || '';
+    var store = h('input', { placeholder: 'Store or maker', maxlength: 80, 'aria-label': 'Store' }); store.value = d.store || '';
+    var dt = h('input', { type: 'date', 'aria-label': 'Date bought' }); dt.value = d.boughtAt ? new Date(d.boughtAt).toISOString().slice(0, 10) : '';
+    var pr = h('input', { type: 'number', step: '0.01', min: '0', placeholder: 'Price (optional)', 'aria-label': 'Price' }); pr.value = d.price || '';
+    var wa = h('textarea', { rows: 4, maxlength: 3000, placeholder: 'Warranty terms: paste the text from the warranty card or manual', 'aria-label': 'Warranty text' }); wa.value = d.warranty || '';
+    var rt = h('textarea', { rows: 4, maxlength: 3000, placeholder: 'Return policy: paste the store\'s return policy', 'aria-label': 'Return policy text' }); rt.value = d.returns || '';
+    var f = h('div', { class: 'card stack' }, h('h2', { text: ed ? 'Edit' : 'Add to Vault' }), S.vpre && S.vpre.fromScan ? h('p', { class: 'chatnote', text: 'Read from your photo by AI. It can make mistakes, so check every box before you save.' + (S.vpre.unclear ? ' The photo was hard to read, so look extra carefully.' : '') }) : null, ed ? null : kindSel, pol ? null : item, store, pol ? null : dt, pol ? null : pr, pol ? null : wa, rt,
+      h('button', { text: 'Save', onclick: async function () {
+        var st = store.value.trim().slice(0, 80); if (!st) { S.notice = 'Add the store or maker.'; render(); return; }
+        if (!pol && !item.value.trim()) { S.notice = 'Add what you bought.'; render(); return; }
+        var rec = { kind: pol ? 'policy' : 'purchase', item: pol ? '' : item.value.trim().slice(0, 80), store: st, boughtAt: (!pol && dt.value) ? new Date(dt.value + 'T12:00:00').getTime() : 0, price: pol ? 0 : Math.max(0, +pr.value || 0), warranty: pol ? '' : wa.value.trim().slice(0, 3000), returns: rt.value.trim().slice(0, 3000) };
+        try {
+          if (ed) { rec.createdAt = ed.createdAt; rec.updatedAt = SV(); await col('vault').doc(ed.id).set(rec); } else { rec.createdAt = SV(); await col('vault').add(rec); }
+          S.vedit = null; S.vkind = null; S.vpre = null; S.notice = 'Saved to your Vault.';
+        } catch (e) { S.notice = nice(e); }
+        render();
+      } }), (S.vedit || S.vault.length === 0) ? null : null);
+    if (S.vedit) { f.appendChild(h('button', { class: 'small ghost', text: 'Cancel', onclick: function () { S.vedit = null; S.vkind = null; S.vpre = null; render(); } })); el.appendChild(f); }
+    else {
+      el.appendChild(h('button', { text: 'Add a purchase or store policy', onclick: function () { S.vedit = 'new'; S.vpre = null; render(); } }));
+      el.appendChild(scanCard());
+    }
+    if (S.notice) el.appendChild(h('p', { class: 'chatnote', role: 'status', text: S.notice }));
+    var q = h('input', { type: 'search', placeholder: 'Search Vault', 'aria-label': 'Search Vault' }); q.value = S.vq;
+    q.addEventListener('input', function () { S.vq = q.value; var pos = q.selectionStart; render(); var nq = root.querySelector('input[type=search]'); if (nq) { nq.focus(); try { nq.setSelectionRange(pos, pos); } catch (e) { /* ignore */ } } });
+    el.appendChild(q);
+    var words = S.vq.toLowerCase().split(/\s+/).filter(Boolean);
+    var list = S.vault.filter(function (v) { var hay = ((v.item || '') + ' ' + v.store).toLowerCase(); return words.every(function (w) { return hay.indexOf(w) >= 0; }); });
+    var c = h('div', { class: 'card' }, h('h2', { text: 'Saved (' + list.length + ')' }));
+    if (!list.length) c.appendChild(h('p', { class: 'mute', text: 'Nothing here yet.' }));
+    list.forEach(function (v) {
+      var sub = v.kind === 'policy' ? 'Store policy' : ((v.boughtAt ? 'Bought ' + new Date(v.boughtAt).toLocaleDateString() : 'Date not saved') + (v.price ? ' · $' + (+v.price).toFixed(2) : ''));
+      var have = [v.warranty ? 'warranty saved' : (v.kind === 'purchase' ? 'no warranty text' : ''), v.returns ? 'return policy saved' : 'no return policy'].filter(Boolean).join(' · ');
+      c.appendChild(h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { class: 't', text: v.kind === 'policy' ? v.store : v.item + ' (' + v.store + ')' }), h('div', { class: 'mute', text: sub }), h('div', { class: 'mute', text: have })),
+        h('div', { class: 'stack' }, h('button', { class: 'small ghost fit', text: 'Edit', onclick: function () { S.vedit = v.id; render(); } }),
+          h('button', { class: 'small ghost fit', text: 'Delete', onclick: function () { if (confirm('Delete this from your Vault?')) col('vault').doc(v.id).delete(); } }))));
+    });
+    el.appendChild(c);
+    el.appendChild(h('p', { class: 'mute fine', text: 'Vault text is stored only in your private area. When you ask the AI about a purchase, the matching records are sent to an AI company to answer, with emails, phone numbers and card-style numbers hidden first. Do not save card numbers or account logins here. Terms can change, so always confirm with the store or maker.' }));
+    return el;
+  }
+
+  // Take or pick a photo, shrink it on the phone, have the AI read it, then let the person check the text before saving.
+  var SCAN_CATS = [['receipt', 'Receipt'], ['warranty', 'Warranty or manual'], ['policy', 'Return policy']];
+  function shrink(file) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        var q = 0.8, d = c.toDataURL('image/jpeg', q); while (d.length > 1500000 && q > 0.35) { q -= 0.15; d = c.toDataURL('image/jpeg', q); }
+        if (d.length > 1500000) rej(new Error('big')); else res(d.split(',')[1]);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error('img')); };
+      img.src = url;
+    });
+  }
+  function mergeScan(f, cat) {
+    var word = function (s) { return String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length > 2; }); };
+    var base = { fromScan: true, unclear: f.unclear, kind: cat === 'policy' ? 'policy' : 'purchase', item: f.item, store: f.store, boughtAt: f.date ? new Date(f.date + 'T12:00:00').getTime() : 0, price: f.price, warranty: f.warranty, returns: f.returns };
+    if (cat === 'policy') { base.item = ''; base.warranty = ''; return { id: null, rec: base }; }
+    var iw = word(f.item), match = null;
+    S.vault.forEach(function (v) { if (match || v.kind !== 'purchase' || (f.store && v.store.toLowerCase() !== f.store.toLowerCase())) return; var vw = word(v.item); if (iw.some(function (w) { return vw.indexOf(w) >= 0; })) match = v; });
+    if (!match) return { id: null, rec: base };
+    var j = function (a, b) { return !b ? a : (!a ? b : (a.indexOf(b) >= 0 ? a : (a + '\n\n' + b).slice(0, 3000))); };
+    return { id: match.id, rec: Object.assign({}, match, { fromScan: true, unclear: f.unclear, boughtAt: match.boughtAt || base.boughtAt, price: match.price || base.price, warranty: j(match.warranty || '', f.warranty), returns: j(match.returns || '', f.returns) }) };
+  }
+  function scanCard() {
+    var cat = S.scanCat || 'receipt', sel = h('select', { 'aria-label': 'What is in the photo' }, SCAN_CATS.map(function (c) { return h('option', { value: c[0], text: c[1] }); })); sel.value = cat;
+    sel.addEventListener('change', function () { S.scanCat = sel.value; });
+    var fi = h('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none', 'aria-label': 'Take or choose a photo' });
+    var btn = h('button', { text: S.scanBusy ? 'Reading the photo…' : 'Take or choose a photo', disabled: S.scanBusy, onclick: function () {
+      if (!sessionStorage.getItem('vq-scan-ok')) { if (!confirm('The photo is sent to an AI company to be read, then thrown away. Only the text is saved. The Assistant is not end-to-end encrypted and I cannot hide details inside a photo, so avoid showing card numbers, full addresses or logins. Continue?')) return; try { sessionStorage.setItem('vq-scan-ok', '1'); } catch (e) { /* ask again next time */ } }
+      fi.click();
+    } });
+    fi.addEventListener('change', async function () {
+      var file = fi.files && fi.files[0]; if (!file) return; var c = sel.value; S.scanCat = c; S.scanBusy = true; S.notice = ''; render();
+      try {
+        var b64 = await shrink(file), tok = await S.user.getIdToken();
+        var r = await fetch(API + '/api/scan', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify({ cat: c, mime: 'image/jpeg', image: b64 }) });
+        var j = await r.json();
+        if (!j.ok) { S.notice = j.message || 'The photo could not be read. You can type the details in instead.'; }
+        else { var m = mergeScan(j.fields, c); S.vpre = m.rec; S.vedit = m.id || 'new'; S.vkind = m.rec.kind; S.notice = m.id ? 'Matched a purchase you already saved and added the new text to it. Check it, then save.' : ''; }
+      } catch (e) { S.notice = (e && e.message === 'big') ? 'That photo is too large. Try again a little further back.' : 'The photo could not be read. Check your connection or type the details in.'; }
+      S.scanBusy = false; render();
+    });
+    return h('div', { class: 'card stack' }, h('h2', { text: 'Add from a photo' }), h('p', { class: 'mute', text: 'Pick what the photo shows, then take it. The AI reads it into text and you check it before it is saved. The photo itself is not kept.' }), sel, btn, fi);
   }
 
   function relevantNotes(text) {
@@ -693,7 +800,7 @@
     el.appendChild(h('div', { class: 'tiles' }, tile('timer', 'Timer', function () { go('timer'); }), tile('bell', 'Add Reminder', function () { S.pl = 'tasks'; S.focusTask = true; go('planner'); }),
       tile('notes', 'Quick Note', function () { go('notes'); }), tile('calc', 'Calculator', function () { go('calc'); }), tile('focus', 'Focus Session', function () { go('focus'); }), tile('ai', 'Ask AI', function () { openChat(); })));
     el.appendChild(h('h2', { class: 'sect', text: 'Your space' }));
-    var rows = [['notes', 'Notes', 'Search and edit what you saved', 'notes'], ['memory', 'Memory', 'What the assistant remembers about you', 'memory'], ['history', 'Action history', 'Everything the assistant did, verified', 'history'], ['saved', 'Saved', 'Itineraries and answers you saved', 'notes'], ['settings', 'Settings', 'Phone alerts, privacy, your data', 'settings']];
+    var rows = [['notes', 'Notes', 'Search and edit what you saved', 'notes'], ['memory', 'Memory', 'What the assistant remembers about you', 'memory'], ['history', 'Action history', 'Everything the assistant did, verified', 'history'], ['vault', 'Vault', 'Purchases, warranties and return policies', 'notes'], ['saved', 'Saved', 'Itineraries and answers you saved', 'notes'], ['settings', 'Settings', 'Phone alerts, privacy, your data', 'settings']];
     el.appendChild(h('div', { class: 'card list' }, rows.map(function (r) { return h('button', { class: 'lrow', onclick: function () { go(r[0]); } }, h('span', { class: 'lico' }, icon(r[3])), h('span', { class: 'ltxt' }, h('b', { text: r[1] }), h('small', { text: r[2] })), h('span', { class: 'chev' }, icon('chev'))); })));
     return el;
   }
@@ -972,7 +1079,7 @@
   async function exportAll() {
     try {
       var out = { exportedAt: new Date().toISOString(), email: S.user.email };
-      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses', 'saved']) { var s = await col(n).get(); out[n] = s.docs.map(function (d) { var o = d.data(); Object.keys(o).forEach(function (k) { if (o[k] && o[k].toMillis) o[k] = new Date(o[k].toMillis()).toISOString(); }); o.id = d.id; return o; }); }
+      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses', 'saved', 'vault']) { var s = await col(n).get(); out[n] = s.docs.map(function (d) { var o = d.data(); Object.keys(o).forEach(function (k) { if (o[k] && o[k].toMillis) o[k] = new Date(o[k].toMillis()).toISOString(); }); o.id = d.id; return o; }); }
       var a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' })), download: 'vyqil-assistant-data.json' }); document.body.appendChild(a); a.click(); a.remove();
     } catch (e) { S.notice = nice(e); render(); }
   }
@@ -980,7 +1087,7 @@
     if (prompt('This permanently deletes everything and your account. Type DELETE to confirm.') !== 'DELETE') return;
     try {
       await PUSH.disable().catch(function () { });
-      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses', 'saved']) { var again = true; while (again) { var s = await col(n).limit(400).get(); again = !s.empty; var b = db.batch(); s.docs.forEach(function (d) { b.delete(d.ref); }); if (again) await b.commit(); } }
+      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses', 'saved', 'vault']) { var again = true; while (again) { var s = await col(n).limit(400).get(); again = !s.empty; var b = db.batch(); s.docs.forEach(function (d) { b.delete(d.ref); }); if (again) await b.commit(); } }
       try { await S.user.delete(); } catch (e) { alert('Your data is deleted. To remove the account itself, sign out, sign in again and tap this button once more.'); }
       auth.signOut();
     } catch (e) { S.notice = nice(e); render(); }
@@ -1011,8 +1118,8 @@
   function render() {
     var keepScroll = window.scrollY; clear(root);
     if (!S.user) { root.appendChild(S.welcome ? viewWelcome() : viewAuth()); return; }
-    var v = { home: viewHome, planner: viewPlanner, chat: viewChat, finance: viewFinance, more: viewMore, notes: viewNotes, saved: viewSaved, memory: viewMemory, history: viewHistory, settings: viewSettings, timer: function () { return viewTimer(false); }, focus: function () { return viewTimer(true); }, calc: viewCalc }[S.tab]();
-    if (['notes', 'saved', 'memory', 'history', 'settings'].indexOf(S.tab) >= 0) v.insertBefore(h('button', { class: 'backlink', onclick: function () { go('more'); } }, icon('back'), h('span', { text: 'More' })), v.firstChild);
+    var v = { home: viewHome, planner: viewPlanner, chat: viewChat, finance: viewFinance, more: viewMore, notes: viewNotes, vault: viewVault, saved: viewSaved, memory: viewMemory, history: viewHistory, settings: viewSettings, timer: function () { return viewTimer(false); }, focus: function () { return viewTimer(true); }, calc: viewCalc }[S.tab]();
+    if (['notes', 'vault', 'saved', 'memory', 'history', 'settings'].indexOf(S.tab) >= 0) v.insertBefore(h('button', { class: 'backlink', onclick: function () { go('more'); } }, icon('back'), h('span', { text: 'More' })), v.firstChild);
     root.appendChild(v);
     var due = dueReminders().length + S.approvals.length;
     root.appendChild(h('nav', { class: 'tabs', 'aria-label': 'Main' }, NAV.map(function (t) {
@@ -1030,7 +1137,7 @@
     return q.onSnapshot(function (s) { S[key] = s.docs.map(function (d) { var o = d.data(); o.id = d.id; if (o.createdAt === null) o.createdAt = Date.now(); return o; }); if (key === 'tasks' || key === 'bills') PUSH.soon(); render(); }, function (e) { S.notice = nice(e); render(); });
   }
   auth.onAuthStateChanged(function (u) {
-    S.unsubs.forEach(function (f) { f(); }); S.unsubs = []; S.tokens = null; S.user = u; if (u) setTimeout(loadTokens, 0); S.tasks = S.notes = S.memories = S.history = S.chats = S.approvals = S.usage = S.bills = S.expenses = S.saved = []; S.budget = 0; S.tab = 'home'; if (u) S.welcome = false; S.health = null;
+    S.unsubs.forEach(function (f) { f(); }); S.unsubs = []; S.tokens = null; S.user = u; if (u) setTimeout(loadTokens, 0); S.tasks = S.notes = S.vault = S.memories = S.history = S.chats = S.approvals = S.usage = S.bills = S.expenses = S.saved = []; S.budget = 0; S.tab = 'home'; if (u) S.welcome = false; S.health = null;
     if (u) {
       var ms0 = new Date(); ms0.setDate(1); ms0.setHours(0, 0, 0, 0);
       S.unsubs = [
@@ -1041,6 +1148,7 @@
         listen('chats', col('chats').orderBy('createdAt', 'desc').limit(30), 'chats'),
         listen('approvals', col('approvals').where('status', '==', 'pending').limit(20), 'approvals'),
         listen('usage', col('usage').where('createdAt', '>=', ms0).limit(1000), 'usage'),
+        listen('vault', col('vault').orderBy('createdAt', 'desc').limit(200), 'vault'),
         listen('saved', col('saved').orderBy('createdAt', 'desc').limit(100), 'saved'),
         listen('bills', col('bills').orderBy('createdAt', 'desc').limit(200), 'bills'),
         listen('expenses', col('expenses').where('createdAt', '>=', ms0).limit(500), 'expenses'),
