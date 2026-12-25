@@ -140,3 +140,7 @@ button.xbtn{margin-top:18px;width:54px;height:54px;border-radius:50%;background:
 
 .voice .mic{transition:transform .08s linear}
 .chatnote{background:#eef2ff;color:#1e2a78;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:.9rem}
+
+.tripcard{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#f7f9fc;display:flex;flex-direction:column;gap:8px}
+.triplinks{display:flex;flex-wrap:wrap;gap:8px}
+.tripbtn{display:inline-block;padding:10px 14px;border-radius:10px;background:var(--acc);color:#fff;text-decoration:none;font-weight:600;font-size:15px}

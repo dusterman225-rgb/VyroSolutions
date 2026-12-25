@@ -114,12 +114,41 @@
     } else {
       var via = out.via && out.via.local ? 'quick command' : (out.via && out.via.provider) || 'ai';
       if (via === 'quick command') TALK.confirm(String(out.reply)); else TALK.reply(String(out.reply));
-      col('chats').add({ role: 'assistant', text: String(out.reply).slice(0, 7500), via: via, createdAt: SV() }).catch(function () { /* ignore */ });
+      var trip = (out.actions || []).filter(function (a) { return a.type === 'trip.search'; })[0];
+      var doc = { role: 'assistant', text: String(out.reply).slice(0, 7500), via: via, createdAt: SV() };
+      if (trip && tripCard(trip.args)) doc.trip = trip.args;
+      col('chats').add(doc).catch(function () { /* ignore */ });
       S.busy = false; render();
-      for (var i = 0; i < (out.actions || []).length; i++) await perform(out.actions[i], via);
+      if (doc.trip && autoTrip()) { try { window.open(tripLinks(doc.trip)[0][1], '_blank', 'noopener'); } catch (e) { /* the buttons are still there */ } }
+      for (var i = 0; i < (out.actions || []).length; i++) { if (out.actions[i].type !== 'trip.search') await perform(out.actions[i], via); }
     }
     S.busy = false; render();
   }
+
+  // ---------- Trip search buttons: the app builds every web address itself from checked facts ----------
+  function tripLinks(t) {
+    var q = encodeURIComponent, n = (t.adults || 1) + (t.children || 0), rooms = Math.max(1, Math.ceil(n / 4)), L = [];
+    L.push(['Google Flights', 'https://www.google.com/travel/flights?q=' + q('Flights' + (t.origin ? ' from ' + t.origin : '') + ' to ' + t.dest + ' on ' + t.depart + (t.ret ? ' through ' + t.ret : ''))]);
+    if (t.ret) {
+      L.push(['Google Hotels', 'https://www.google.com/travel/hotels?q=' + q('Hotels in ' + t.dest + ' from ' + t.depart + ' to ' + t.ret + ' for ' + n + ' guests')]);
+      L.push(['Airbnb', 'https://www.airbnb.com/s/' + q(t.dest) + '/homes?checkin=' + t.depart + '&checkout=' + t.ret + '&adults=' + (t.adults || 1) + '&children=' + (t.children || 0)]);
+      L.push(['Booking.com', 'https://www.booking.com/searchresults.html?ss=' + q(t.dest) + '&checkin=' + t.depart + '&checkout=' + t.ret + '&group_adults=' + n + '&group_children=0&no_rooms=' + rooms]);
+    }
+    L.push(['Things to do', 'https://www.google.com/search?q=' + q('things to do in ' + t.dest + (t.children ? ' with kids' : ''))]);
+    return L;
+  }
+  function tripDate(d) { try { return new Date(d + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }); } catch (e) { return d; } }
+  function tripCard(t) {
+    if (!t || typeof t.dest !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(t.depart || '')) return null;
+    var who = (t.adults || 1) + ' adult' + ((t.adults || 1) === 1 ? '' : 's') + (t.children ? ', ' + t.children + ' child' + (t.children === 1 ? '' : 'ren') : '');
+    var box = h('div', { class: 'tripcard' }, h('b', { text: 'Search these exact dates' }), h('div', { class: 'mute', text: t.dest + ' · ' + tripDate(t.depart) + (t.ret ? ' to ' + tripDate(t.ret) : ' (one way)') + ' · ' + who }));
+    var row = h('div', { class: 'triplinks' });
+    tripLinks(t).forEach(function (l) { row.appendChild(h('a', { class: 'tripbtn', href: l[1], target: '_blank', rel: 'noopener noreferrer', text: l[0] })); });
+    box.appendChild(row);
+    box.appendChild(h('div', { class: 'mute fine', text: 'Prices appear on each site, not here. Check the traveler count and dates there before you book. Booking.com counts everyone as an adult here, so add the children\'s ages on that site.' }));
+    return box;
+  }
+  function autoTrip() { try { return localStorage.getItem('vqa_autotrip') === '1'; } catch (e) { return false; } }
 
   // ---------- VyqilVault: purchases with the warranty and return text the person saved ----------
   var VSTOP = /^(that|this|with|have|from|what|when|does|will|need|want|bought|buy|last|month|week|year|return|returns|warranty|covered|coverage|cover|policy|refund|exchange|purchase|about|there|they|them|your|mine|much|long|many|still|under|please|can|how|the|and|for|you|are|was|did|get|got)$/;
@@ -901,7 +930,7 @@
       el.appendChild(sug);
     }
     list.forEach(function (m) {
-      if (m.role === 'assistant') el.appendChild(h('div', { class: 'msg assistant' + (m.via === 'error' ? ' bad' : '') }, md(m.text), (m.via && m.via !== 'error') ? h('div', { class: 'via', text: m.via === 'quick command' ? 'Quick command' : 'Vyqil Assistant' }) : null, (m.via && m.via !== 'error' && m.via !== 'quick command' && String(m.text).length > 120) ? h('button', { class: 'small ghost savebtn', text: 'Save', onclick: function (ev) { var b = ev.currentTarget; saveAnswer(m.text).then(function () { b.textContent = 'Saved'; b.disabled = true; }, function () { b.textContent = 'Could not save'; }); } }) : null));
+      if (m.role === 'assistant') el.appendChild(h('div', { class: 'msg assistant' + (m.via === 'error' ? ' bad' : '') }, md(m.text), tripCard(m.trip), (m.via && m.via !== 'error') ? h('div', { class: 'via', text: m.via === 'quick command' ? 'Quick command' : 'Vyqil Assistant' }) : null, (m.via && m.via !== 'error' && m.via !== 'quick command' && String(m.text).length > 120) ? h('button', { class: 'small ghost savebtn', text: 'Save', onclick: function (ev) { var b = ev.currentTarget; saveAnswer(m.text).then(function () { b.textContent = 'Saved'; b.disabled = true; }, function () { b.textContent = 'Could not save'; }); } }) : null));
       else el.appendChild(h('div', { class: 'msg user', text: m.text }));
     });
     if (S.busy) el.appendChild(h('div', { class: 'msg assistant' }, h('div', { class: 'typing' }, h('i'), h('i'), h('i')), h('div', { class: 'mute fine', text: 'Got it. Working on it...' }), h('button', { class: 'small ghost stopreq', text: 'Stop', onclick: function () { TALK.stop(); if (S.ctl) { try { S.ctl.abort(); } catch (e) { /* ignore */ } } } })));
@@ -1064,6 +1093,10 @@
       tk.appendChild(h('p', { class: 'mute', text: 'This keeps the microphone on while the app is open, so it uses more battery and your phone shows its microphone indicator. Your browser sends what it hears to its speech service to turn it into text; nothing is saved as audio here. It pauses when the app is hidden or the screen is off. On Android you may hear a small beep as it restarts.' }));
     }
     el.appendChild(tk);
+    var trc = h('div', { class: 'card stack' }, h('h2', { text: 'Trips' })), tin = h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Try to open trip searches automatically' }); tin.checked = autoTrip();
+    tin.addEventListener('change', function () { try { localStorage.setItem('vqa_autotrip', tin.checked ? '1' : '0'); } catch (e) { /* ignore */ } });
+    trc.appendChild(h('label', { class: 'swrow' }, h('span', { class: 'swtxt' }, h('b', { text: 'Try to open searches automatically' }), h('span', { class: 'mute', text: 'After a trip plan, tries to open Google Flights by itself. Your phone may block this; the buttons under the plan always work. Saved on this phone only.' })), tin));
+    el.appendChild(trc);
     var pc = h('div', { class: 'card stack' }, h('h2', { text: 'Phone alerts' }), h('p', { class: 'mute', text: PUSH.on() ? 'On for this phone. Your reminders arrive even when the app is closed.' : 'Get your reminders as phone notifications, even when the app is closed. Each alert holds the reminder or bill text and the time; the server keeps that until the alert is sent.' }));
     if (!PUSH.supported()) pc.appendChild(h('p', { class: 'mute', text: 'This browser cannot receive alerts while it is closed. Try Chrome on Android, or on iPhone open the page in Safari and add it to your Home Screen.' }));
     else {

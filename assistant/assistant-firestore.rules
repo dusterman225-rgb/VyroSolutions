@@ -50,7 +50,9 @@ service cloud.firestore {
       allow read: if me(uid);
       allow create: if me(uid) && stamped() && short(request.resource.data.text, 8000)
         && request.resource.data.role in ['user','assistant']
-        && request.resource.data.keys().hasOnly(['role','text','via','createdAt']);
+        && request.resource.data.keys().hasOnly(['role','text','via','createdAt','trip'])
+        && (!('trip' in request.resource.data) || (request.resource.data.trip is map && request.resource.data.trip.dest is string && request.resource.data.trip.dest.size() <= 80
+          && request.resource.data.trip.depart is string && request.resource.data.trip.depart.size() == 10));
       allow update: if false;
       allow delete: if me(uid);
     }
