@@ -34,6 +34,24 @@ export function validateActions(list, ctx, now) {
       if (!text || text.length > 1000) return dropped.push('note text missing or too long');
       const args = { text: text }; if (typeof g.title === 'string' && clean(g.title)) args.title = clean(g.title).slice(0, 100);
       out.push({ type: t, args: args });
+    } else if (t === 'trip.search') {
+      // Only checked facts become search buttons; the app builds the links itself, so the AI can never invent a web address.
+      const day = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v + 'T00:00:00Z')) && new Date(v + 'T00:00:00Z').toISOString().slice(0, 10) === v;
+      const dest = typeof g.dest === 'string' ? clean(g.dest).slice(0, 80) : '', origin = typeof g.origin === 'string' ? clean(g.origin).slice(0, 60) : '';
+      if (!dest || /[<>]/.test(dest + origin)) return dropped.push('trip destination missing');
+      if (!day(g.depart)) return dropped.push('trip start date missing or invalid');
+      const dep = Date.parse(g.depart + 'T00:00:00Z');
+      if (dep < now - 2 * 86400000 || dep > now + 2 * 366 * 86400000) return dropped.push('trip date out of range');
+      const args = { dest: dest, depart: g.depart, adults: 1, children: 0 };
+      if (origin) args.origin = origin;
+      if (g.ret != null && g.ret !== '') {
+        if (!day(g.ret)) return dropped.push('trip end date invalid');
+        const rt = Date.parse(g.ret + 'T00:00:00Z'); if (rt < dep || rt - dep > 60 * 86400000) return dropped.push('trip end date out of range');
+        args.ret = g.ret;
+      }
+      const n = (v, lo, hi, d) => Number.isInteger(v) && v >= lo && v <= hi ? v : d;
+      args.adults = n(g.adults, 1, 9, 1); args.children = n(g.children, 0, 8, 0);
+      out.push({ type: t, args: args });
     } else dropped.push('unknown action ' + String(t).slice(0, 30));
   });
   return { actions: out, dropped };
