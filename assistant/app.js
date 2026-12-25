@@ -92,6 +92,7 @@
   // ---------- chat ----------
   async function sendChat(text) {
     text = text.trim(); if (!text || S.busy) return;
+    var vox = !!S.vox; S.vox = false;
     S.busy = true; S.draft.chat = ''; S.notice = ''; render();
     var relNotes = relevantNotes(text), recent = S.chats.slice(0, 8).reverse().map(function (c) { return { role: c.role, text: c.text }; });
     col('chats').add({ role: 'user', text: text.slice(0, 2000), createdAt: SV() }).catch(function (e) { S.notice = nice(e); render(); });
@@ -99,7 +100,7 @@
     try {
       var tok = await S.user.getIdToken();
       var r = await fetch(API + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, signal: ctl ? ctl.signal : undefined, body: JSON.stringify({
-        text: text, tz: new Date().getTimezoneOffset(),
+        text: text, voice: vox, tz: new Date().getTimezoneOffset(),
         context: { vault: relevantVault(text), notes: relNotes, memories: S.memories.slice(0, 40).map(function (m) { return { text: m.text }; }), tasks: S.tasks.slice(0, 60).map(function (t) { return { id: t.id, title: t.title, done: !!t.done, dueAt: t.dueAt || null }; }), recent: recent } }) });
       status = r.status; out = await r.json();
     } catch (e) { out = (e && e.name === 'AbortError') ? { aborted: true } : { error: 'network', message: 'I could not reach the assistant. Check your connection and try again.' }; }
@@ -344,7 +345,7 @@
       h('button', { class: 'xbtn', 'aria-label': 'Cancel', text: '\u00d7', onclick: function () { finish(false); } }));
     document.body.appendChild(ov);
     function bump() { clearTimeout(silenceT); if (text()) silenceT = setTimeout(function () { finish(true); }, SILENCE); }
-    function finish(send) { if (done) return; done = true; clearTimeout(silenceT); if (rec) { rec.onend = null; rec.onerror = null; rec.onresult = null; try { rec.abort(); } catch (e) { /* ignore */ } } ov.remove(); HF.resume('voice'); var t = text(); if (send && t) onText(t); }
+    function finish(send) { if (done) return; done = true; clearTimeout(silenceT); if (rec) { rec.onend = null; rec.onerror = null; rec.onresult = null; try { rec.abort(); } catch (e) { /* ignore */ } } ov.remove(); HF.resume('voice'); var t = text(); if (send && t) { TALK.ack(); onText(t); } }
     function begin() {
       if (done) return;
       rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 1;
@@ -381,11 +382,12 @@
     fetch(API + '/api/health').then(function (r) { return r.json(); }).then(function (j) { STT.ok = !!(j && j.stt); }, function () { STT.ok = null; }).then(function () { if (cb) cb(); });
   }
   function canRecord() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (window.AudioContext || window.webkitAudioContext)); }
-  var PAUSES = [['short', 'Short', 1800], ['normal', 'Normal', 2800], ['long', 'Long', 4200]];
-  function pauseKey() { try { var k = localStorage.getItem('vqa_vpause'); return PAUSES.some(function (p) { return p[0] === k; }) ? k : 'normal'; } catch (e) { return 'normal'; } }
+  var PAUSES = [['fast', 'Fast', 1100], ['short', 'Short', 1600], ['normal', 'Normal', 2400], ['long', 'Long', 4200]];
+  function pauseKey() { try { var k = localStorage.getItem('vqa_vpause'); return PAUSES.some(function (p) { return p[0] === k; }) ? k : 'short'; } catch (e) { return 'short'; } }
   function pauseMs() { var k = pauseKey(); return PAUSES.filter(function (p) { return p[0] === k; })[0][2]; }
   function setPause(k) { try { localStorage.setItem('vqa_vpause', k); } catch (e) { /* ignore */ } }
-  function voice(onText) {
+  function voice(onText0) {
+    var onText = function (t) { S.vox = true; onText0(t); };
     if (STT.ok === false || !canRecord()) { voiceBrowser(onText); return; }
     if (STT.ok === null) { probeStt(function () { if (STT.ok) voiceServer(onText); else voiceBrowser(onText); }); return; }
     voiceServer(onText);
@@ -429,6 +431,7 @@
     function finish(send) {
       if (done) return; done = true; release();
       if (!send || !chunks.length || !heard) { leave(send && !heard ? 'I did not hear anything. Try again.' : ''); return; }
+      TALK.ack();
       vt.textContent = 'Turning your voice into text...'; live.textContent = ''; doneBtn.remove(); mic.style.transform = '';
       var wav = toWav(chunks, rate); chunks = [];
       S.user.getIdToken().then(function (tok) {
@@ -507,6 +510,12 @@
       supported: ok, stop: stop, speaking: function () { return cnt > 0; }, aiOn: function () { return get(K1); }, confOn: function () { return get(K2); },
       setAi: function (v) { set(K1, v); if (!v) stop(); }, setConf: function (v) { set(K2, v); },
       sayNow: function (t, cb) { if (!ok()) { if (cb) cb(); return; } stop(); try { var u = new SpeechSynthesisUtterance(String(t)); u.lang = navigator.language || 'en-US'; var d = false, fin = function () { if (d) return; d = true; showPill(false); if (cb) cb(); }; u.onstart = function () { showPill(true); }; u.onend = fin; u.onerror = fin; window.speechSynthesis.speak(u); setTimeout(fin, 6000); } catch (e) { if (cb) cb(); } },
+      // Instant "I heard you": a short tone and buzz right when you stop talking, plus a spoken "Got it" when talk-back is on.
+      ack: function () {
+        try { if (navigator.vibrate) navigator.vibrate(25); } catch (e) { /* ignore */ }
+        try { var AC = window.AudioContext || window.webkitAudioContext, c = new AC(), o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = 880; g.gain.value = 0.06; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + 0.09); setTimeout(function () { try { c.close(); } catch (e) { /* ignore */ } }, 400); } catch (e) { /* no sound is fine */ }
+        if (get(K1) && ok()) { try { window.speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance('Got it.'); u.lang = navigator.language || 'en-US'; u.rate = 1.15; window.speechSynthesis.speak(u); } catch (e) { /* ignore */ } }
+      },
       reply: function (text) { if (get(K1)) { stop(); say(plain(text)); } },
       confirm: function (msg) { if (get(K2)) say(msg); },
       test: function () { stop(); say('Hi, this is how I will sound.'); }
@@ -895,7 +904,7 @@
       if (m.role === 'assistant') el.appendChild(h('div', { class: 'msg assistant' + (m.via === 'error' ? ' bad' : '') }, md(m.text), (m.via && m.via !== 'error') ? h('div', { class: 'via', text: m.via === 'quick command' ? 'Quick command' : 'Vyqil Assistant' }) : null, (m.via && m.via !== 'error' && m.via !== 'quick command' && String(m.text).length > 120) ? h('button', { class: 'small ghost savebtn', text: 'Save', onclick: function (ev) { var b = ev.currentTarget; saveAnswer(m.text).then(function () { b.textContent = 'Saved'; b.disabled = true; }, function () { b.textContent = 'Could not save'; }); } }) : null));
       else el.appendChild(h('div', { class: 'msg user', text: m.text }));
     });
-    if (S.busy) el.appendChild(h('div', { class: 'msg assistant' }, h('div', { class: 'typing' }, h('i'), h('i'), h('i')), h('button', { class: 'small ghost stopreq', text: 'Stop', onclick: function () { TALK.stop(); if (S.ctl) { try { S.ctl.abort(); } catch (e) { /* ignore */ } } } })));
+    if (S.busy) el.appendChild(h('div', { class: 'msg assistant' }, h('div', { class: 'typing' }, h('i'), h('i'), h('i')), h('div', { class: 'mute fine', text: 'Got it. Working on it...' }), h('button', { class: 'small ghost stopreq', text: 'Stop', onclick: function () { TALK.stop(); if (S.ctl) { try { S.ctl.abort(); } catch (e) { /* ignore */ } } } })));
     if (list.length >= 2 && !S.busy) {
       el.appendChild(h('div', { class: 'newrow' },
         h('button', { class: 'small', text: 'Save & start new conversation', onclick: function () { newChat(true); } }),
