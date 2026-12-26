@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#05070A">
+<meta name="robots" content="noindex">
+<title>Alert check - Vyqil</title>
+<link rel="stylesheet" href="css/net.css">
+</head><body><div class="wrap">
+<div class="top"><a class="brand" href="account.html">&larr; ACCOUNT</a></div>
+<h1>Owner alert check</h1>
+<div class="note">For the owner only. It shows why a VyqilPay sponsor-wallet alert did or did not reach your phone. Use the same account you set as ALERT_UID.</div>
+<div class="note err" id="err"></div>
+<div class="card">
+<button class="btn" id="chk" type="button">Check now</button>
+<button class="btn ghost" id="snd" type="button">Check and send a test alert</button>
+<button class="btn ghost" id="rst" type="button">Clear alert waiting times and check</button>
+<div id="out"></div>
+</div>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
+<script src="shared/firebase-config.js"></script><script src="js/net-config.js"></script><script src="js/net.js"></script>
+<script>
+var $=function(i){return document.getElementById(i)}, U;
+function base(){ return String(window.VYQIL_PUSH_URL||'https://vyqil-push.dusterman225.workers.dev').replace(/\/$/,''); }
+function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+vnet.requireAuth(async function(u){
+  U=u;
+  var tl=document.createElement('script'); tl.src='shared/tfa.js'; document.head.appendChild(tl);
+  async function run(body){
+    $('err').textContent=''; $('out').innerHTML='Checking…';
+    try{
+      var t=await U.getIdToken();
+      var r=await fetch(base()+'/alert-check',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+t},body:JSON.stringify(body)});
+      var d=await r.json().catch(function(){return {};});
+      if(d.error==='2fa-required'){ $('out').innerHTML=''; $('err').textContent='Two-step sign-in: open the Account page, enter your code there, then come back here.'; return; }
+      if(d.error){ $('out').innerHTML=''; $('err').textContent=(d.detail||d.error); return; }
+      $('out').innerHTML=(d.checks||[]).map(function(c){ return '<div class="note '+(c.ok?'ok':'err')+'" style="display:block;margin-top:8px"><b>'+(c.ok?'OK: ':'PROBLEM: ')+esc(c.name)+'</b><br>'+esc(c.detail)+'</div>'; }).join('')+'<div class="note" style="margin-top:10px">'+(d.allGood?'Everything checks out.':'Fix the PROBLEM lines above, then check again.')+'</div>';
+    }catch(e){ $('out').innerHTML=''; $('err').textContent='Could not reach the alert service: '+(e&&e.message||e); }
+  }
+  $('chk').onclick=function(){ run({}); };
+  $('snd').onclick=function(){ run({send:true}); };
+  $('rst').onclick=function(){ run({reset:true}); };
+});
+</script>
+</div></body></html>
