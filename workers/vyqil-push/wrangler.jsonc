@@ -4,7 +4,7 @@
   "main": "worker.js",
   "compatibility_date": "2025-01-01",
   "vars": {
-  "GAS_ALERT_LAMPORTS": "99000000000",
+  "GAS_ALERT_LAMPORTS": "50000000",
       "ALERT_UID": "JZvwCsOyPQTG0Cg6WZ99gTmyLpW2",
     // The Firebase project that signs people in (used to check who is asking).
     "FIREBASE_PROJECT_ID": "vyrocontractor",
