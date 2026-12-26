@@ -83,6 +83,7 @@ export default {
         const out = await tfaRoute(env, who, path, body, async function (op, uid, v) { const r = await tfaHub.fetch('https://hub/tfa', { method: 'POST', headers: { 'x-uid': 'tfa' }, body: JSON.stringify({ op: op, uid: uid, v: v }) }); return (await r.json()).v; });
         return reply(env, origin, out.body, out.status);
       }
+      if (path === '/alert-check') { const out = await alertCheck(env, who, body); return reply(env, origin, out.body, out.status); }
       if (path === '/order/new' || path === '/ready/join' || path === '/ready/send') { const out = await orderRoute(env, who, path, body, hub); return reply(env, origin, out.body, out.status); }
       if (['/sync', '/off', '/test', '/join', '/notify', '/cnotify', '/community'].indexOf(path) < 0) return reply(env, origin, { error: 'not-found' }, 404);
       if (path === '/join') {
@@ -400,15 +401,21 @@ export class Hub {
       if (b.set != null) { this.sql.exec('INSERT OR REPLACE INTO kv VALUES (?, ?)', k, String(b.set)); return this.out({ ok: true }); }
       const row = this.sql.exec('SELECT v FROM kv WHERE k=?', k).toArray()[0]; return this.out({ v: row ? row.v : null });
     }
+    if (path === '/devcount') {   // how many phones are registered for this sign-in id, and how many in total (no personal details)
+      const mine = this.sql.exec('SELECT COUNT(*) c FROM devices WHERE uid=?', String(b.uid || '')).toArray()[0].c;
+      const all = this.sql.exec('SELECT COUNT(*) c FROM devices').toArray()[0].c;
+      return this.out({ mine: mine, all: all });
+    }
     if (path === '/alert') {   // push to every phone this person turned alerts on for
       const to = String(b.uid || ''); if (!to) return this.out({ ok: false, sent: 0 });
       const rows = this.sql.exec('SELECT endpoint, sub FROM devices WHERE uid=? LIMIT 12', to).toArray();
-      const vapid = rows.length ? await this.vapid() : null; let sent = 0;
+      const vapid = rows.length ? await this.vapid() : null; let sent = 0; const codes = [];
       for (const r of rows) {
         let st = 0; try { st = await sendPush(JSON.parse(r.sub), { t: String(b.t || '').slice(0, 80), b: String(b.b || '').slice(0, 160), u: '/pay/' }, vapid, SUBJECT, { ttl: 3600, urgency: 'high' }); } catch (e) { st = 0; }
+        codes.push(st);
         if (st >= 200 && st < 300) sent++; else if (st === 404 || st === 410) this.drop(r.endpoint);
       }
-      return this.out({ ok: true, sent: sent });
+      return this.out({ ok: true, sent: sent, devices: rows.length, codes: codes });
     }
     if (path === '/notify') return this.notify(uid, b);
     if (path === '/biz') return this.bizPush(uid, b);
@@ -824,6 +831,34 @@ async function edGenerate() {
 }
 async function edSign(pkcs8, msg) {
   const k = await edImport('priv', 'pkcs8', pkcs8, 'sign'); try { return new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, k, msg)); } catch (e) { return new Uint8Array(await crypto.subtle.sign('NODE-ED25519', k, msg)); }
+}
+
+// ---- owner alert check: tells the owner exactly why a sponsor-wallet alert did or did not reach their phone ----
+// Only the account whose sign-in id equals the ALERT_UID secret can use it. Body: { send: true } sends a real test alert; { reset: true } clears the "already told you" waiting times.
+async function alertCheck(env, who, b) {
+  const out = function (body, status) { return { body: body, status: status || 200 }; };
+  if (!env.ALERT_UID) return out({ error: 'no-alert-uid', detail: 'The ALERT_UID secret is not set on the vyqil-push worker, so no alerts can be sent. Your sign-in id is ' + who.uid + '. Add it as a Secret named ALERT_UID.', yourUid: who.uid }, 400);
+  if (who.uid !== env.ALERT_UID) return out({ error: 'different-account', detail: 'You are signed in with a different account than the one set in ALERT_UID. Alerts go to ALERT_UID only. Your sign-in id is ' + who.uid + '. Either sign in with the ALERT_UID account here, or change the ALERT_UID secret to this id.', yourUid: who.uid }, 403);
+  b = b || {};
+  const main = env.HUB.get(env.HUB.idFromName('main')), sh = statsHub(env), r = { ok: true, checks: [] }, add = function (name, ok, detail) { r.checks.push({ name: name, ok: ok, detail: detail }); };
+  add('ALERT_UID matches this account', true, 'Alerts are addressed to this account.');
+  const dc = await hubJson(main, '/devcount', { uid: who.uid });
+  add('Phones registered for alerts on this account', dc.mine > 0, dc.mine > 0 ? dc.mine + ' phone(s) or browser(s) registered.' : 'None. ' + (dc.all > 0 ? dc.all + ' device(s) are registered for OTHER accounts, so alerts were turned on while signed in as someone else.' : 'Nobody has turned alerts on yet.') + ' Open a Vyqil app on your phone, signed in with this account, and turn phone alerts on.');
+  add('Solana connection (SOLANA_RPC)', !!env.SOLANA_RPC, env.SOLANA_RPC ? 'Set.' : 'Not set. The watcher cannot read the sponsor wallet balance, so it never sends alerts.');
+  if (env.SOLANA_RPC) {
+    try { const gas = GAS.pub || (GAS.pub = (await hubJson(main, '/gas/pub')).pub), x = await rpcCall(env, 'getBalance', [gas, { commitment: 'confirmed' }]); add('Sponsor wallet balance readable', typeof (x && x.value) === 'number', typeof (x && x.value) === 'number' ? (x.value / 1e9).toFixed(4) + ' SOL (alert below ' + ((Number(env.GAS_ALERT_LAMPORTS) > 0 ? Number(env.GAS_ALERT_LAMPORTS) : 50000000) / 1e9).toFixed(3) + ' SOL).' : 'The balance came back empty.'); }
+    catch (e) { add('Sponsor wallet balance readable', false, 'The balance check failed: ' + String(e && e.message || e).slice(0, 120)); }
+  }
+  const la = (await hubJson(sh, '/kv', { k: 'lastalert' })).v; let lj = null; try { lj = la ? JSON.parse(la) : null; } catch (e) { lj = null; }
+  add('Last alert the watcher tried to send', true, lj ? lj.kind + ' at ' + new Date(lj.at).toISOString() + '.' : 'None yet (the watcher has not found anything to warn about).');
+  if (b.reset) { for (const k of ['critical', 'low', 'spike', 'rejects', 'drop']) await hubJson(sh, '/kv', { k: 'al:' + k, set: 0 }); add('Waiting times cleared', true, 'The watcher can send each kind of alert again at its next 5-minute check.'); }
+  if (b.send) {
+    const a = await hubJson(main, '/alert', { uid: who.uid, t: 'VyqilPay test alert', b: 'If you can read this, sponsor-wallet alerts will reach this phone.' });
+    const codes = (a.codes || []).join(', ');
+    add('Test alert sent', a.sent > 0, a.sent > 0 ? 'Sent to ' + a.sent + ' of ' + a.devices + ' phone(s). It should appear within a minute.' : (a.devices ? 'The phone service refused it (codes: ' + codes + '). Turn alerts off and on again in the app. Codes 404/410 mean the phone registration expired and was removed.' : 'No phone to send to.'));
+  }
+  r.allGood = r.checks.every(function (c) { return c.ok; });
+  return out(r);
 }
 
 // ---- watcher: runs every 5 minutes (a Cloudflare cron). Warns the owner's phone about a low sponsor wallet and unusual activity. ----
