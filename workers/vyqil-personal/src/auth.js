@@ -28,5 +28,5 @@ export async function whoIs(req, env, fetchFn) {
   const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
   const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, d64(p[2]), enc.encode(p[0] + '.' + p[1]));
   if (!ok) lastFail = 'bad-signature';
-  return ok ? { uid: claims.sub, verified: claims.email_verified === true } : null;
+  return ok ? { uid: claims.sub, email: String(claims.email || '').toLowerCase(), verified: claims.email_verified === true } : null;
 }

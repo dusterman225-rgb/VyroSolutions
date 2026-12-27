@@ -4,6 +4,7 @@ import { configured, PRICES_VERSION } from './providers.js';
 import { meterState, meterAdd, voiceUsed, voiceAdd } from './meter.js';
 import { transcribe, MAX_SECONDS, cleanLang, cleanHint } from './stt.js';
 import { scan, scanReady, MAX_IMAGE_B64 } from './scan.js';
+import { tfaRoute, checkProof } from './tfa.js';
 
 const SAFE = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 function out(obj, status, extra) { return new Response(JSON.stringify(obj), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json' }, SAFE, extra || {}) }); }
@@ -33,13 +34,26 @@ async function takeDaily(env, uid, now) {
   return true;
 }
 
+// Two-step sign-in (authenticator app). Records live in the alert database (the HUB Durable Object).
+function tfaStore(env) {
+  const hub = env.HUB.get(env.HUB.idFromName('tfa'));
+  return async function (op, uid, v) { const r = await hub.fetch('https://hub/tfa', { method: 'POST', headers: { 'x-uid': 'tfa' }, body: JSON.stringify({ op: op, uid: uid, v: v }) }); return (await r.json()).v; };
+}
+// True when this person has two-step sign-in on and the request does not carry a valid proof.
+async function tfaLocked(env, me, req) {
+  if (!env.TFA_MASTER_KEY || !env.HUB) return false;   // not switched on for the server: nobody is locked out
+  const rec = await tfaStore(env)('get', me.uid);
+  return !!(rec && rec.on && !(await checkProof(env, me.uid, req.headers.get('X-Vq-2fa'))));
+}
+const LOCKED_REPLY = { error: '2fa-required', detail: 'Enter your two-step code again.' };
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS ? env.ASSETS.fetch(req) : new Response('Not found', { status: 404 });
     if (req.method === 'OPTIONS') {
       const o = req.headers.get('Origin');
-      return new Response(null, { status: 204, headers: originOk(req, env, url) && o ? { 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Vary': 'Origin' } : {} });
+      return new Response(null, { status: 204, headers: originOk(req, env, url) && o ? { 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Vq-2fa', 'Vary': 'Origin' } : {} });
     }
     if (!originOk(req, env, url)) return out({ error: 'origin' }, 403);
     const cors = req.headers.get('Origin') && req.headers.get('Origin') !== url.origin ? { 'Access-Control-Allow-Origin': req.headers.get('Origin'), 'Vary': 'Origin' } : {};
@@ -50,6 +64,7 @@ export default {
     if (url.pathname === '/api/chat' && req.method === 'POST') {
       const me = await whoIs(req, env);
       if (!me) return out({ error: 'sign-in', why: lastFail }, 401, cors);
+      if (await tfaLocked(env, me, req)) return out(LOCKED_REPLY, 401, cors);
       const now = Date.now();
       if (!perMinuteOk(me.uid, now)) return out({ error: 'slow-down', message: 'Slow down a little and try again in a minute.' }, 429, cors);
       if (Number(req.headers.get('Content-Length') || 0) > 40000) return out({ error: 'too-big' }, 413, cors);
@@ -66,6 +81,7 @@ export default {
       if (!env.AI) return out({ error: 'stt-not-set-up', message: 'Voice typing is not set up on the server yet.' }, 503, cors);
       const me = await whoIs(req, env);
       if (!me) return out({ error: 'sign-in', why: lastFail }, 401, cors);
+      if (await tfaLocked(env, me, req)) return out(LOCKED_REPLY, 401, cors);
       const now = Date.now();
       if (!perMinuteOk('v:' + me.uid, now)) return out({ error: 'slow-down', message: 'Slow down a little and try again in a minute.' }, 429, cors);
       if (Number(req.headers.get('Content-Length') || 0) > 4200000) return out({ error: 'too-big' }, 413, cors);
@@ -80,6 +96,7 @@ export default {
     if (url.pathname === '/api/scan' && req.method === 'POST') {
       const me = await whoIs(req, env);
       if (!me) return out({ error: 'sign-in', why: lastFail }, 401, cors);
+      if (await tfaLocked(env, me, req)) return out(LOCKED_REPLY, 401, cors);
       if (!scanReady(env)) return out({ error: 'scan-not-set-up', message: 'Photo reading is not set up on the server yet. You can still type the details in.' }, 503, cors);
       const now = Date.now();
       if (!perMinuteOk('s:' + me.uid, now)) return out({ error: 'slow-down', message: 'Slow down a little and try again in a minute.' }, 429, cors);
@@ -97,7 +114,17 @@ export default {
     if (url.pathname === '/api/usage' && req.method === 'GET') {
       const me = await whoIs(req, env);
       if (!me) return out({ error: 'sign-in', why: lastFail }, 401, cors);
+      if (await tfaLocked(env, me, req)) return out(LOCKED_REPLY, 401, cors);
       return out({ ok: true, tokens: env.METER ? await meterState(env, me.uid, Date.now()) : null }, 200, cors);
+    }
+    if (['/api/2fa/status', '/api/2fa/begin', '/api/2fa/enable', '/api/2fa/verify', '/api/2fa/disable'].indexOf(url.pathname) >= 0 && req.method === 'POST') {
+      if (!env.HUB) return out({ error: 'not-set-up', detail: 'Two-step sign-in is not set up on the server yet.' }, 503, cors);
+      const me = await whoIs(req, env);
+      if (!me) return out({ error: 'sign-in', why: lastFail }, 401, cors);
+      if (Number(req.headers.get('Content-Length') || 0) > 2000) return out({ error: 'too-big' }, 413, cors);
+      let body; try { body = await req.json(); } catch (e) { return out({ error: 'bad-request' }, 400, cors); }
+      const o2 = await tfaRoute(env, me, url.pathname.replace('/api', ''), body && typeof body === 'object' ? body : {}, tfaStore(env));
+      return out(o2.body, o2.status, cors);
     }
     if (url.pathname === '/api/push/vapid' && req.method === 'GET') {
       if (!env.HUB) return out({ error: 'push-not-set-up', message: 'Phone alerts are not set up on the server yet.' }, 503, cors);
@@ -108,6 +135,7 @@ export default {
       if (!env.HUB) return out({ error: 'push-not-set-up', message: 'Phone alerts are not set up on the server yet.' }, 503, cors);
       const me = await whoIs(req, env);
       if (!me) return out({ error: 'sign-in', why: lastFail }, 401, cors);
+      if (await tfaLocked(env, me, req)) return out(LOCKED_REPLY, 401, cors);
       if (Number(req.headers.get('Content-Length') || 0) > 60000) return out({ error: 'too-big' }, 413, cors);
       const text = await req.text(); if (text.length > 60000) return out({ error: 'too-big' }, 413, cors);
       const r = await env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub' + url.pathname.replace('/api/push', ''), { method: 'POST', headers: { 'x-uid': me.uid }, body: text });
