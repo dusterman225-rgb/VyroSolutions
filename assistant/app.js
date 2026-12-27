@@ -1130,7 +1130,7 @@
   }
   function viewLock() {
     if (S.locked === 'offline') return h('div', { class: 'auth' }, h('div', { class: 'wbadge' }, icon('ai')), h('h1', { class: 'center', text: 'Could not check your privacy setting' }), h('p', { class: 'center mute', text: 'Your data stays closed until the app can check whether encryption is on. Check your connection and try again.' }),
-      h('div', { class: 'card stack' }, h('button', { text: 'Try again', onclick: function () { bootData(S.user); } }), h('button', { class: 'linkbtn', text: 'Sign out', onclick: function () { E2E.forget(S.user.uid); auth.signOut(); } })));
+      h('div', { class: 'card stack' }, h('button', { text: 'Try again', onclick: function () { bootData(S.user); } }), h('button', { class: 'linkbtn', text: 'Sign out', onclick: function () { E2E.forget(S.user.uid); try { if (window.VQ2FA && S.user) window.VQ2FA.clear(S.user); } catch (e0) { /* ignore */ } auth.signOut(); } })));
     var rec = S.lockMode === 'rec', msg = h('p', { class: 'err', text: '' }), pw = rec ? h('input', { placeholder: 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX', autocomplete: 'off', autocapitalize: 'characters', 'aria-label': 'Recovery key' }) : inputPw('Your passphrase', 'current-password');
     var go2 = h('button', { text: 'Unlock', 'data-t': 'Unlock', onclick: function () { if (!pw.value.trim()) return; go2.disabled = true; go2.textContent = 'Unlocking...'; msg.textContent = ''; (rec ? E2E.unlockCode(pw.value) : E2E.unlockPass(pw.value)).then(function (ok) { finishUnlock(ok, msg, go2); }); } });
     pw.addEventListener('keydown', function (e) { if (e.key === 'Enter') go2.click(); });
@@ -1139,7 +1139,7 @@
       h('div', { class: 'card stack' }, pw, msg, go2,
         h('button', { class: 'linkbtn', text: rec ? 'Use my passphrase instead' : 'I forgot my passphrase: use my recovery key', onclick: function () { S.lockMode = rec ? '' : 'rec'; render(); } }),
         h('button', { class: 'linkbtn', text: 'I lost both: erase my data and start over', onclick: eraseAndStartOver }),
-        h('button', { class: 'linkbtn', text: 'Sign out', onclick: function () { E2E.forget(S.user.uid); auth.signOut(); } })));
+        h('button', { class: 'linkbtn', text: 'Sign out', onclick: function () { E2E.forget(S.user.uid); try { if (window.VQ2FA && S.user) window.VQ2FA.clear(S.user); } catch (e0) { /* ignore */ } auth.signOut(); } })));
   }
   async function eraseAndStartOver() {
     if (prompt('Without your passphrase or recovery key your saved data cannot be opened by anyone. This ERASES all of it (notes, tasks, bills, chat, Vault) and turns encryption off so you can start fresh. Type ERASE to confirm.') !== 'ERASE') return;
@@ -1300,7 +1300,7 @@
     el.appendChild(encCard());
     el.appendChild(h('div', { class: 'card' }, h('h2', { text: 'Your data and privacy' }),
       h('p', { class: 'mute', text: 'Your notes, tasks, bills, spending, chat and history are stored in your own private area of Firebase. The database rules let only your account read or change them. They are encrypted in transit and at rest by Google. Unless you turn on end-to-end encryption above, Google can technically access stored data; with it on, only scrambled text is stored. When you use the AI, your message plus a small part of your memory, notes and open tasks is sent to the AI company that answers it. Before that, emails, phone numbers, card-style numbers and similar details are replaced with placeholders, but names and details written in normal sentences are not hidden. If you use the microphone, the speech service built into your browser turns your voice into text first. Quick commands such as "add task" are handled on our server and are not sent to an AI company. Nothing is sold or used for ads.' }),
-      h('div', { class: 'stack' }, h('button', { class: 'ghost', text: 'Download all my data', onclick: exportAll }), h('button', { class: 'danger', text: 'Delete all my data and account', onclick: wipe }), h('button', { class: 'ghost', text: 'Sign out', onclick: function () { PUSH.disable().catch(function () { }).then(function () { return E2E.forget(S.user.uid); }).then(function () { auth.signOut(); }); } }))));
+      h('div', { class: 'stack' }, h('button', { class: 'ghost', text: 'Download all my data', onclick: exportAll }), h('button', { class: 'danger', text: 'Delete all my data and account', onclick: wipe }), h('button', { class: 'ghost', text: 'Sign out', onclick: function () { PUSH.disable().catch(function () { }).then(function () { return E2E.forget(S.user.uid); }).then(function () { try { if (window.VQ2FA && S.user) window.VQ2FA.clear(S.user); } catch (e0) { /* ignore */ } auth.signOut(); }); } }))));
     return el;
   }
   async function loadHealth() { try { var r = await fetch(API + '/api/health'); S.health = await r.json(); } catch (e) { S.health = { error: 'Could not reach the assistant server.' }; } if (S.tab === 'settings') render(); }
@@ -1322,7 +1322,7 @@
       await PUSH.disable().catch(function () { });
       await wipeCollections(); await E2E.forget(S.user.uid);
       try { await S.user.delete(); } catch (e) { alert('Your data is deleted. To remove the account itself, sign out, sign in again and tap this button once more.'); }
-      auth.signOut();
+      try { if (window.VQ2FA && S.user) window.VQ2FA.clear(S.user); } catch (e0) { /* ignore */ } auth.signOut();
     } catch (e) { S.notice = nice(e); render(); }
   }
 
