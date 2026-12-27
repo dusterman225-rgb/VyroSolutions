@@ -102,7 +102,16 @@
       area.appendChild(btn('Copy codes', true, function () { try { navigator.clipboard.writeText(list.join('\n')); } catch (e) { /* press and hold instead */ } }));
       area.appendChild(btn('I saved them', false, paint));
     }
+    box.appendChild(mk('p', 'New-device alert: when your account is signed in on a device that has not been used before, your phone gets an alert. This needs payment alerts turned on, and it only works on a phone or browser that has them on.', 'color:var(--text-muted,#8B96A3);font-size:.85rem;margin-top:14px'));
     paint();
   }
-  window.VQ2FA = { gate: gate, card: card, clear: clearProof };
+  // New-device sign-in alert: tell the server which device this is (a random id kept on this device). Fire and forget; never blocks anything.
+  var pinged = {};
+  function ping(u) {
+    if (!u || !u.uid || pinged[u.uid]) return; pinged[u.uid] = 1;
+    var id = ''; try { id = localStorage.getItem('vqpay_dev') || ''; if (!/^[A-Za-z0-9_-]{16,64}$/.test(id)) { var a = new Uint8Array(16); crypto.getRandomValues(a); id = btoa(String.fromCharCode.apply(null, a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); localStorage.setItem('vqpay_dev', id); } } catch (e) { return; }
+    try { call(u, '/signin/ping', { device: id }).then(function () { }, function () { }); } catch (e) { /* ignore */ }
+  }
+  function gateAndPing(u, done) { gate(u, function (x) { try { done(x); } finally { setTimeout(function () { ping(u); }, 2000); } }); }
+  window.VQ2FA = { gate: gateAndPing, card: card, clear: clearProof };
 })();
