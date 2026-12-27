@@ -68,10 +68,10 @@
     function btn(t, ghost, fn) { var b = mk('button', t); b.type = 'button'; b.className = ghost ? 'secondary-button' : 'primary-button'; b.onclick = fn; return b; }
     function fieldCode(ph) { var i = mk('input'); i.placeholder = ph; i.setAttribute('inputmode', 'text'); i.setAttribute('autocomplete', 'one-time-code'); i.maxLength = 12; return i; }
     function paint() {
-      area.textContent = ''; err.textContent = ''; note.textContent = 'Checking...';
+      area.textContent = ''; err.textContent = '';
       call(u, '/2fa/status', {}).then(function (s) {
         if (s._status === 503) { note.textContent = 'Two-step sign-in is not switched on for the site yet.'; return; }
-        if (s._status !== 200) { note.textContent = 'Could not check right now. Try again in a moment. (Server answered ' + s._status + (s.error ? ': ' + s.error : '') + (s.detail ? ' - ' + s.detail : '') + ')'; return; }
+        if (s._status !== 200) { note.textContent = 'Could not check right now. Try again in a moment.'; return; }
         if (s.enrolled) {
           note.textContent = 'Two-step sign-in is ON. You will be asked for a code from your authenticator app when you sign in.';
           var c = fieldCode('Code or backup code to turn it off'); area.appendChild(c);
@@ -80,7 +80,7 @@
           note.textContent = 'Add a second step: after your password, sign-in also asks for a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, Authy and others). No text messages are used.';
           area.appendChild(btn('Set up authenticator app', false, begin));
         }
-      }, function () { note.textContent = 'No connection. Try again.'; }).catch(function (e) { note.textContent = 'Could not show this: ' + (e && e.message ? e.message : e); });
+      }, function () { note.textContent = 'No connection. Try again.'; });
     }
     function begin() {
       area.textContent = ''; err.textContent = '';
