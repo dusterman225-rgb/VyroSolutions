@@ -150,7 +150,7 @@
     // Some wallet apps (Trust Wallet especially) check the user's own SOL balance before signing, even though Vyqil pays the network fee.
     function walletFeeHint(msg) {
         return /\bsol\b|network fee|gas|fee payer|insufficient (funds|balance)/i.test(String(msg || ""))
-            ? msg + " (Vyqil pays the network fee for this payment. This message came from your wallet app, which checks your SOL balance anyway. Try Phantom or Solflare, or put about $0.50 of SOL in this wallet.)"
+            ? msg + " (Vyqil pays the network fee for this payment. This message came from your wallet app, which checks your SOL balance anyway. Try Phantom or Solflare, or put about $0.50 of SOL in this wallet. Bitget Wallet may also refuse until it holds a little SOL.)"
             : msg;
     }
 
