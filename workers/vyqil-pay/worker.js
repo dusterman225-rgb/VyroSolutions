@@ -203,7 +203,7 @@ export default {
           if (!env.HUB) return reply(env, origin, { error: 'push-not-set-up', detail: 'Payment alerts are not set up on the server yet.' }, 503);
           return reply(env, origin, await (await env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub/vapid')).json());
         }
-        return reply(env, origin, { ok: true, service: 'vyqil-pay', configured: !!env.PAY_MASTER_KEY, alerts: !!env.HUB, twoStep: { code: true, ready: !!env.TFA_MASTER_KEY } });
+        return reply(env, origin, { ok: true, service: 'vyqil-pay', configured: !!env.PAY_MASTER_KEY, alerts: !!env.HUB });
       }
       if (req.method !== 'POST') return reply(env, origin, { error: 'POST only' }, 405);
       if (origins(env).indexOf(origin) < 0) return reply(env, origin, { error: 'origin-not-allowed' }, 403);

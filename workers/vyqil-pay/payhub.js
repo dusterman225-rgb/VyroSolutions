@@ -31,6 +31,12 @@ export class PayHub {
     const uid = req.headers.get('x-uid'); if (!uid) return this.out({ error: 'signin' }, 401);
     let b; try { b = await req.json(); } catch (e) { return this.out({ error: 'bad-json' }, 400); }
 
+    if (path === '/tfa') {   // two-step sign-in records (the secret is already encrypted before it gets here)
+      const k = 'tfa:' + String(b.uid || '').slice(0, 128);
+      if (b.op === 'set') { this.sql.exec('INSERT OR REPLACE INTO kv VALUES (?, ?)', k, JSON.stringify(b.v || {})); return this.out({ ok: true }); }
+      if (b.op === 'del') { this.sql.exec('DELETE FROM kv WHERE k=?', k); return this.out({ ok: true }); }
+      const row = this.sql.exec('SELECT v FROM kv WHERE k=?', k).toArray()[0]; return this.out({ v: row ? JSON.parse(row.v) : null });
+    }
     if (path === '/off') {
       this.sql.exec('DELETE FROM devices WHERE endpoint=? AND uid=?', String(b.endpoint || ''), uid);
       return this.out({ ok: true });
