@@ -71,7 +71,7 @@
       area.textContent = ''; err.textContent = ''; note.textContent = 'Checking...';
       call(u, '/2fa/status', {}).then(function (s) {
         if (s._status === 503) { note.textContent = 'Two-step sign-in is not switched on for the site yet.'; return; }
-        if (s._status !== 200) { note.textContent = 'Could not check right now. Try again in a moment.'; return; }
+        if (s._status !== 200) { note.textContent = 'Could not check right now. Try again in a moment. (Server answered ' + s._status + (s.error ? ': ' + s.error : '') + (s.detail ? ' - ' + s.detail : '') + ')'; return; }
         if (s.enrolled) {
           note.textContent = 'Two-step sign-in is ON. You will be asked for a code from your authenticator app when you sign in.';
           var c = fieldCode('Code or backup code to turn it off'); area.appendChild(c);
