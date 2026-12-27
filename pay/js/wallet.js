@@ -479,7 +479,6 @@
         // TokenPocket lists its website as its "universal" link, which opens a web page instead of the app. Use its app link.
         if (meta && /token\s*pocket/i.test(meta.name || "")) {
             // Just open the app (no action), so it comes to the front and shows the waiting request. An action link with empty details gives "wrong params".
-            if (/android/i.test(navigator.userAgent || "")) return "intent:#Intent;package=vip.mytokenpocket;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;end";
             return "tpoutside://";
         }
         // Prefer the wallet's own app link. A plain website address is not a way into the app, so it is ignored.
