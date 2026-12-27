@@ -476,7 +476,13 @@
         const r = meta && meta.redirect;
         // Trust Wallet: its app link ("trust://") opens the app on the waiting request. Its web link opens a download page.
         if (meta && /trust/i.test(meta.name || "")) return trustLink();
-        if (r && (r.universal || r.native)) return r.universal || r.native;
+        // TokenPocket lists its website as its "universal" link, which opens a web page instead of the app. Use its app link.
+        if (meta && /token\s*pocket/i.test(meta.name || "")) return "tpoutside://pull.activity?param=" + encodeURIComponent("{}");
+        // Prefer the wallet's own app link. A plain website address is not a way into the app, so it is ignored.
+        if (r && r.native) return r.native;
+        if (r && r.universal) {
+            try { const u = new URL(r.universal); if (!/^https?:$/.test(u.protocol) || (u.pathname && u.pathname.length > 1) || u.search) return r.universal; } catch (e) { /* not a web address */ return r.universal; }
+        }
         return null;
     }
 
