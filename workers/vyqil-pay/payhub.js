@@ -37,6 +37,28 @@ export class PayHub {
       if (b.op === 'del') { this.sql.exec('DELETE FROM kv WHERE k=?', k); return this.out({ ok: true }); }
       const row = this.sql.exec('SELECT v FROM kv WHERE k=?', k).toArray()[0]; return this.out({ v: row ? JSON.parse(row.v) : null });
     }
+    if (path === '/signin') {   // new-device sign-in alert: only a short fingerprint of each device that has signed in is kept
+      const id = String(b.device || '');
+      if (!/^[A-Za-z0-9_-]{16,64}$/.test(id)) return this.out({ ok: true, fresh: false });
+      const dig = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(uid + '|' + id)));
+      const h = Array.from(dig).slice(0, 12).map(function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+      const k = 'sd:' + uid, row = this.sql.exec('SELECT v FROM kv WHERE k=?', k).toArray()[0];
+      let list = null; try { list = row ? JSON.parse(row.v) : null; } catch (e) { list = null; }
+      if (!Array.isArray(list)) { this.sql.exec('INSERT OR REPLACE INTO kv VALUES (?, ?)', k, JSON.stringify([h])); return this.out({ ok: true, first: true }); }   // the first device is the starting point: no alert
+      if (list.indexOf(h) >= 0) return this.out({ ok: true, fresh: false });
+      list.push(h); if (list.length > 40) list = list.slice(-40);
+      this.sql.exec('INSERT OR REPLACE INTO kv VALUES (?, ?)', k, JSON.stringify(list));
+      const ak = 'sa:' + uid, now = Date.now(), last = +((this.sql.exec('SELECT v FROM kv WHERE k=?', ak).toArray()[0] || {}).v || 0);
+      if (now - last < 600000) return this.out({ ok: true, fresh: true, sent: 0 });   // at most one alert every 10 minutes
+      this.sql.exec('INSERT OR REPLACE INTO kv VALUES (?, ?)', ak, String(now));
+      const rows = this.sql.exec('SELECT endpoint, sub FROM devices WHERE uid=? LIMIT 5', uid).toArray();
+      const vapid = rows.length ? await this.vapid() : null; let sent = 0;
+      for (const r of rows) {
+        let st = 0; try { st = await sendPush(JSON.parse(r.sub), { t: 'Your VyqilPay account signed in on a new device', b: 'If this was not you, change your password and turn on two-step sign-in.' }, vapid, SUBJECT, { ttl: 86400, urgency: 'high' }); } catch (e) { st = 0; }
+        if (st >= 200 && st < 300) sent++; else if (st === 404 || st === 410) this.drop(r.endpoint);
+      }
+      return this.out({ ok: true, fresh: true, sent: sent });
+    }
     if (path === '/off') {
       this.sql.exec('DELETE FROM devices WHERE endpoint=? AND uid=?', String(b.endpoint || ''), uid);
       return this.out({ ok: true });

@@ -203,14 +203,14 @@ export default {
           if (!env.HUB) return reply(env, origin, { error: 'push-not-set-up', detail: 'Payment alerts are not set up on the server yet.' }, 503);
           return reply(env, origin, await (await env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub/vapid')).json());
         }
-        return reply(env, origin, { ok: true, service: 'vyqil-pay', configured: !!env.PAY_MASTER_KEY, alerts: !!env.HUB });
+        return reply(env, origin, { ok: true, service: 'vyqil-pay', configured: !!env.PAY_MASTER_KEY, alerts: !!env.HUB, twoStep: { code: true, ready: !!env.TFA_MASTER_KEY } });
       }
       if (req.method !== 'POST') return reply(env, origin, { error: 'POST only' }, 405);
       if (origins(env).indexOf(origin) < 0) return reply(env, origin, { error: 'origin-not-allowed' }, 403);
       const path = new URL(req.url).pathname;
       const PUSHES = ['/push/join', '/push/off', '/push/test'];
       const TFAS = ['/2fa/status', '/2fa/begin', '/2fa/enable', '/2fa/verify', '/2fa/disable'];
-      if (['/save', '/open'].concat(PUSHES, TFAS).indexOf(path) < 0) return reply(env, origin, { error: 'not-found' }, 404);
+      if (['/save', '/open', '/signin/ping'].concat(PUSHES, TFAS).indexOf(path) < 0) return reply(env, origin, { error: 'not-found' }, 404);
       const len = Number(req.headers.get('Content-Length') || 0); if (len > 20000) return reply(env, origin, { error: 'too-large' }, 413);
       const who = await whoIs(req, env); if (!who) return reply(env, origin, { error: 'signin', detail: 'Please sign in again.' }, 401);
       let b; try { b = await req.json(); } catch (e) { return reply(env, origin, { error: 'bad-json' }, 400); }
@@ -221,6 +221,12 @@ export default {
       }
       // An account with two-step sign-in on must show its proof on every request below.
       if (await tfaLocked(env, who, req)) return reply(env, origin, { error: '2fa-required', detail: 'Enter your two-step code again.' }, 401);
+      if (path === '/signin/ping') {   // new-device sign-in alert (never blocks signing in)
+        if (!env.HUB) return reply(env, origin, { ok: true });
+        const sr = await env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub/signin', { method: 'POST', headers: { 'x-uid': who.uid }, body: JSON.stringify({ device: b && b.device }) });
+        let sj = {}; try { sj = await sr.json(); } catch (e) { /* empty */ }
+        return reply(env, origin, sj, sr.status);
+      }
       if (PUSHES.indexOf(path) >= 0) {
         if (!env.HUB) return reply(env, origin, { error: 'push-not-set-up', detail: 'Payment alerts are not set up on the server yet.' }, 503);
         const hr = await env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub' + path.replace('/push', ''), { method: 'POST', headers: { 'x-uid': who.uid }, body: JSON.stringify(b || {}) });
