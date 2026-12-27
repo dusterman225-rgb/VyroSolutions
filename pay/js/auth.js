@@ -289,6 +289,7 @@
     async function logout() {
         try {
             try { if (window.VQPayAlerts && window.VQPayAlerts.on()) await window.VQPayAlerts.disable(); } catch (e) { /* alerts are best effort */ }
+            try { if (window.VQ2FA && firebaseAuth.currentUser) window.VQ2FA.clear(firebaseAuth.currentUser); } catch (e) { /* ignore */ }
             await firebaseAuth.signOut();
             if (window.VYROPayments) VYROPayments.clearPendingPayment();
             if (window.VYROWallet) VYROWallet.setUser(null);

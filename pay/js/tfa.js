@@ -41,21 +41,21 @@
   }
   function screen(u, done) {
     if (document.getElementById('vq2fa')) return;
-    var o = mk('div', '', 'position:fixed;inset:0;z-index:99999;background:#05070a;color:#eef3f8;overflow:auto;font-family:system-ui,Arial,sans-serif'); o.id = 'vq2fa';
+    var o = mk('div', '', 'position:fixed;inset:0;z-index:99999;background:var(--black,#05070a);color:var(--text,#eef3f8);overflow:auto;font-family:inherit'); o.id = 'vq2fa';
     var w = mk('div', '', 'max-width:440px;margin:0 auto;padding:48px 20px;text-align:center'); o.appendChild(w);
-    w.appendChild(mk('h1', 'Enter your code', 'font-size:1.5rem;margin:0 0 10px'));
-    w.appendChild(mk('p', 'Open your authenticator app and type the 6-digit code for Vyqil. Lost your phone? Use one of your backup codes instead.', 'color:#9fb0c4;line-height:1.5'));
-    var inp = mk('input', '', 'width:100%;box-sizing:border-box;padding:14px;border-radius:12px;border:1px solid #27405c;background:#0d141c;color:#eef3f8;font:600 24px system-ui,Arial,sans-serif;text-align:center;letter-spacing:.2em;margin:14px 0');
+    w.appendChild(mk('h1', 'Enter your code', 'font-size:1.6rem;margin:0 0 10px;color:var(--gold-bright,#bfe4fc)'));
+    w.appendChild(mk('p', 'Open your authenticator app and type the 6-digit code for Vyqil. Lost your phone? Use one of your backup codes instead.', 'color:var(--text-muted,#8B96A3);line-height:1.5'));
+    var inp = mk('input', '', 'margin:14px 0'); inp.className = 'auth-input';
     inp.setAttribute('inputmode', 'text'); inp.setAttribute('autocomplete', 'one-time-code'); inp.setAttribute('maxlength', '12'); inp.setAttribute('aria-label', 'Authentication code');
-    var lab = mk('label', '', 'display:flex;gap:10px;align-items:center;justify-content:center;color:#9fb0c4;font-size:.95rem;margin:6px 0'), cb = mk('input'); cb.type = 'checkbox'; lab.appendChild(cb); lab.appendChild(mk('span', 'Trust this phone for 30 days'));
-    var msg = mk('div', '', 'min-height:22px;margin:10px 0;color:#9fd6fb;font-size:.9rem'), ok = mk('button', 'Verify', BS + 'background:#4B9CD3;color:#04121f;border:0'), out = mk('button', 'Sign out', BS + 'background:none;color:#eef3f8;border:1px solid #27405c');
+    var lab = mk('label', '', 'display:flex;gap:10px;align-items:center;justify-content:center;color:var(--text-muted,#8B96A3);font-size:.95rem;margin:6px 0'), cb = mk('input'); cb.type = 'checkbox'; lab.appendChild(cb); lab.appendChild(mk('span', 'Trust this phone for 30 days'));
+    var msg = mk('div', '', 'min-height:22px;margin:10px 0;color:var(--blue,#64bcf7);font-size:.9rem'), ok = mk('button', 'Verify', 'display:block;width:100%;margin:10px 0'), out = mk('button', 'Sign out', 'display:block;width:100%;margin:10px 0'); ok.className = 'primary-button'; out.className = 'secondary-button';
     ok.type = out.type = 'button'; w.appendChild(inp); w.appendChild(lab); w.appendChild(msg); w.appendChild(ok); w.appendChild(out); document.body.appendChild(o); try { inp.focus(); } catch (e) { /* ignore */ }
     function go() {
-      var code = inp.value.trim(); if (!code) return; ok.disabled = true; msg.style.color = '#9fd6fb'; msg.textContent = 'Checking...';
+      var code = inp.value.trim(); if (!code) return; ok.disabled = true; msg.style.color = 'var(--blue,#64bcf7)'; msg.textContent = 'Checking...';
       call(u, '/2fa/verify', { code: code, trust: cb.checked }).then(function (r) {
         if (r && r.ok) { setProof(u, r.proof, r.exp); o.remove(); done(u); return; }
-        ok.disabled = false; msg.style.color = '#ffb4b4'; msg.textContent = (r && r.detail) || 'Could not check the code. Try again.'; inp.value = '';
-      }, function () { ok.disabled = false; msg.style.color = '#ffb4b4'; msg.textContent = 'No connection. Try again.'; });
+        ok.disabled = false; msg.style.color = '#ff8d8d'; msg.textContent = (r && r.detail) || 'Could not check the code. Try again.'; inp.value = '';
+      }, function () { ok.disabled = false; msg.style.color = '#ff8d8d'; msg.textContent = 'No connection. Try again.'; });
     }
     ok.onclick = go; inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
     out.onclick = function () { o.remove(); clearProof(u); try { firebase.auth().signOut(); } catch (e) { /* ignore */ } };
@@ -64,14 +64,14 @@
   // The set-up card for the Account page: shows whether it is on, and turns it on or off.
   function card(box, u) {
     box.textContent = '';
-    var note = mk('div', '', 'color:#9fb0c4;font-size:.9rem;margin:6px 0'), err = mk('div', '', 'color:#ffb4b4;min-height:1.2em;font-size:.9rem'), area = mk('div'); box.appendChild(note); box.appendChild(err); box.appendChild(area);
-    function btn(t, ghost, fn) { var b = mk('button', t); b.type = 'button'; b.className = ghost ? 'secondary-button' : 'primary-button'; b.onclick = fn; return b; }
-    function fieldCode(ph) { var i = mk('input'); i.placeholder = ph; i.setAttribute('inputmode', 'text'); i.setAttribute('autocomplete', 'one-time-code'); i.maxLength = 12; return i; }
+    var note = mk('div', '', 'color:var(--text-muted,#8B96A3);font-size:.9rem;margin:6px 0'), err = mk('div', '', 'color:#ff8d8d;min-height:1.2em;font-size:.9rem'), area = mk('div'); box.appendChild(note); box.appendChild(err); box.appendChild(area);
+    function btn(t, ghost, fn) { var b = mk('button', t); b.type = 'button'; b.className = ghost ? 'secondary-button' : 'primary-button'; b.style.cssText = 'display:block;width:100%;margin-top:12px'; b.onclick = fn; return b; }
+    function fieldCode(ph) { var i = mk('input', '', 'margin:10px 0'); i.className = 'auth-input'; i.placeholder = ph; i.setAttribute('inputmode', 'text'); i.setAttribute('autocomplete', 'one-time-code'); i.maxLength = 12; return i; }
     function paint() {
-      area.textContent = ''; err.textContent = '';
+      area.textContent = ''; err.textContent = ''; note.textContent = 'Checking...';
       call(u, '/2fa/status', {}).then(function (s) {
         if (s._status === 503) { note.textContent = 'Two-step sign-in is not switched on for the site yet.'; return; }
-        if (s._status !== 200) { note.textContent = 'Could not check right now. Try again in a moment.'; return; }
+        if (s._status !== 200) { note.textContent = 'Could not check right now. Try again in a moment. (Server answered ' + s._status + (s.error ? ': ' + s.error : '') + (s.detail ? ' - ' + s.detail : '') + ')'; return; }
         if (s.enrolled) {
           note.textContent = 'Two-step sign-in is ON. You will be asked for a code from your authenticator app when you sign in.';
           var c = fieldCode('Code or backup code to turn it off'); area.appendChild(c);
@@ -80,15 +80,15 @@
           note.textContent = 'Add a second step: after your password, sign-in also asks for a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, Authy and others). No text messages are used.';
           area.appendChild(btn('Set up authenticator app', false, begin));
         }
-      }, function () { note.textContent = 'No connection. Try again.'; });
+      }, function () { note.textContent = 'No connection. Try again.'; }).catch(function (e) { note.textContent = 'Could not show this: ' + (e && e.message ? e.message : e); });
     }
     function begin() {
       area.textContent = ''; err.textContent = '';
       call(u, '/2fa/begin', {}).then(function (r) {
         if (!r.ok) { err.textContent = r.detail || 'Could not start.'; paint(); return; }
         area.appendChild(mk('p', '1. On your phone, tap the button to open your authenticator app. If nothing opens, add an account by hand and type the key below.', 'font-size:.95rem'));
-        var a = mk('a', 'Open authenticator app'); a.href = r.uri; a.className = 'primary-button'; area.appendChild(a);
-        var key = mk('div', r.secret, 'font:600 18px ui-monospace,Menlo,monospace;letter-spacing:.08em;word-break:break-all;padding:12px;border:1px dashed #27405c;border-radius:10px;margin:10px 0;user-select:all'); area.appendChild(key);
+        var a = mk('a', 'Open authenticator app'); a.href = r.uri; a.className = 'primary-button'; a.style.cssText = 'display:flex;align-items:center;justify-content:center;width:100%;margin-top:12px;text-decoration:none'; area.appendChild(a);
+        var key = mk('div', r.secret, 'font:600 18px ui-monospace,Menlo,monospace;letter-spacing:.08em;word-break:break-all;padding:12px;border:1px dashed var(--border,#27405c);border-radius:10px;margin:10px 0;user-select:all'); area.appendChild(key);
         area.appendChild(mk('p', '2. Type the 6-digit code the app shows for Vyqil.', 'font-size:.95rem'));
         var c = fieldCode('6-digit code'); area.appendChild(c);
         area.appendChild(btn('Turn on', false, function () { err.textContent = ''; call(u, '/2fa/enable', { code: c.value.trim() }).then(function (e) { if (e.ok) { setProof(u, e.proof, e.exp); backups(e.backupCodes); } else err.textContent = e.detail || 'Could not turn it on.'; }); }));
@@ -98,11 +98,11 @@
     function backups(list) {
       area.textContent = ''; note.textContent = 'Two-step sign-in is ON.';
       area.appendChild(mk('p', 'Save these backup codes somewhere safe, like a password manager. Each works once if you lose your phone. They are shown only now.', 'font-size:.95rem'));
-      var box2 = mk('div', list.join('\n'), 'white-space:pre;font:600 18px ui-monospace,Menlo,monospace;padding:12px;border:1px dashed #27405c;border-radius:10px;margin:10px 0;user-select:all'); area.appendChild(box2);
+      var box2 = mk('div', list.join('\n'), 'white-space:pre;font:600 18px ui-monospace,Menlo,monospace;padding:12px;border:1px dashed var(--border,#27405c);border-radius:10px;margin:10px 0;user-select:all'); area.appendChild(box2);
       area.appendChild(btn('Copy codes', true, function () { try { navigator.clipboard.writeText(list.join('\n')); } catch (e) { /* press and hold instead */ } }));
       area.appendChild(btn('I saved them', false, paint));
     }
     paint();
   }
-  window.VQ2FA = { gate: gate, card: card };
+  window.VQ2FA = { gate: gate, card: card, clear: clearProof };
 })();
