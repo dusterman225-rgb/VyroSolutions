@@ -186,7 +186,11 @@ function showScreen(screen, options) {
     // Any wallet-connection panel belongs to the screen it was opened from.
     if (window.VYROWalletConnectUI) window.VYROWalletConnectUI.hide();
 
-    if (screen.id === "security-screen" || screen === securityScreen) { loadMyVerificationWord(); }
+    if (screen.id === "security-screen" || screen === securityScreen) {
+        loadMyVerificationWord();
+        const tfaBox = document.getElementById("pay-2fa-box");
+        if (tfaBox && window.VQ2FA && firebaseAuth.currentUser) window.VQ2FA.card(tfaBox, firebaseAuth.currentUser);
+    }
 
     if (screen.id === "home-screen" && typeof window.refreshHomeBalance === "function") {
         window.refreshHomeBalance();
@@ -957,7 +961,7 @@ if (enableTwoFactorButton) {
             // =====================================================
 
             alert(
-                "Two-factor authentication is not available yet. Until it is, your account is protected by your password and verified email."
+                "Two-step sign-in is turned on in Security, after you finish setting up. Open Security from your profile menu any time."
             );
 
         }

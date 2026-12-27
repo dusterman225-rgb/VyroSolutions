@@ -58,6 +58,8 @@
 
     async function routeAuthenticatedUser(user) {
         if (!user) { go("welcome-screen"); return; }
+        // Two-step sign-in: if it is on for this account, ask for the code before anything else loads.
+        if (window.VQ2FA) await new Promise(function (resolve) { try { window.VQ2FA.gate(user, function () { resolve(); }); } catch (e) { resolve(); } });
         await user.reload();
         const current = firebaseAuth.currentUser;
         if (!current) return;
