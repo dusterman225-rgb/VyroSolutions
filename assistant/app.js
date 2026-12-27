@@ -1147,6 +1147,19 @@
   }
   function copyText(t, btn) { try { navigator.clipboard.writeText(t).then(function () { btn.textContent = 'Copied'; }, function () { btn.textContent = 'Copy failed: select it by hand'; }); } catch (e) { btn.textContent = 'Copy failed: select it by hand'; } }
   function saveFile(name, text) { var a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/plain' })), download: name }); document.body.appendChild(a); a.click(); a.remove(); }
+  // Two-step sign-in (authenticator app). Protects the AI, voice and alert services; the card is drawn by tfa.js.
+  function tfaCard() {
+    var c = h('div', { class: 'card stack' }, h('h2', { text: 'Two-step sign-in' }));
+    // One box is kept between screen redraws, so a setup in progress is not wiped when the screen refreshes.
+    if (!S.tfaBox || S.tfaUid !== (S.user && S.user.uid)) {
+      S.tfaBox = h('div', { class: 'stack' }); S.tfaUid = S.user && S.user.uid;
+      if (window.VQ2FA && S.user) { try { window.VQ2FA.card(S.tfaBox, S.user); } catch (e) { S.tfaBox.appendChild(h('p', { class: 'mute', text: 'Could not load this right now.' })); } }
+      else S.tfaBox.appendChild(h('p', { class: 'mute', text: 'Sign in to set this up.' }));
+    }
+    c.appendChild(S.tfaBox);
+    c.appendChild(h('p', { class: 'mute', text: 'With this on, the AI, voice and phone-alert features each need a code from your authenticator app, even if someone knows your password. It does not hide data already stored in your database; the end-to-end encryption card below does that.' }));
+    return c;
+  }
   function encCard() {
     var c = h('div', { class: 'card stack' }, h('h2', { text: 'Encryption (end to end)' }));
     if (!E2E.supported()) { c.appendChild(h('p', { class: 'mute', text: 'This browser cannot do encryption. Try Chrome on Android or Safari on iPhone.' })); return c; }
@@ -1283,6 +1296,7 @@
     var nc = h('div', { class: 'card' }, h('h2', { text: 'Reminders' }), h('p', { class: 'mute', text: 'Reminders also show on Home, and pop up as a notification while the app is open.' }));
     nc.appendChild(h('button', { class: 'ghost', text: ('Notification' in window) ? (Notification.permission === 'granted' ? 'Notifications are on' : 'Turn on notifications') : 'Notifications not supported here', disabled: !('Notification' in window) || Notification.permission === 'granted', onclick: function () { Notification.requestPermission().then(render); } }));
     el.appendChild(nc);
+    el.appendChild(tfaCard());
     el.appendChild(encCard());
     el.appendChild(h('div', { class: 'card' }, h('h2', { text: 'Your data and privacy' }),
       h('p', { class: 'mute', text: 'Your notes, tasks, bills, spending, chat and history are stored in your own private area of Firebase. The database rules let only your account read or change them. They are encrypted in transit and at rest by Google. Unless you turn on end-to-end encryption above, Google can technically access stored data; with it on, only scrambled text is stored. When you use the AI, your message plus a small part of your memory, notes and open tasks is sent to the AI company that answers it. Before that, emails, phone numbers, card-style numbers and similar details are replaced with placeholders, but names and details written in normal sentences are not hidden. If you use the microphone, the speech service built into your browser turns your voice into text first. Quick commands such as "add task" are handled on our server and are not sent to an AI company. Nothing is sold or used for ads.' }),
@@ -1412,9 +1426,10 @@
     return done;
   }
   auth.onAuthStateChanged(function (u) {
-    S.unsubs.forEach(function (f) { f(); }); S.unsubs = []; S.tokens = null; S.user = u; if (u) setTimeout(loadTokens, 0); S.tasks = S.notes = S.vault = S.memories = S.history = S.chats = S.approvals = S.usage = S.bills = S.expenses = S.saved = []; S.budget = 0; S.tab = 'home'; if (u) S.welcome = false; S.health = null;
+    S.unsubs.forEach(function (f) { f(); }); S.unsubs = []; S.tokens = null; S.user = u; S.tfaBox = null; S.tasks = S.notes = S.vault = S.memories = S.history = S.chats = S.approvals = S.usage = S.bills = S.expenses = S.saved = []; S.budget = 0; S.tab = 'home'; if (u) S.welcome = false; S.health = null;
     S.locked = false; S.encUi = ''; S.encCode = ''; E2E.reset();
-    if (u) bootData(u);
+    // Two-step sign-in: if it is on, the code screen comes first; nothing is read or sent until it passes.
+    if (u) { var go1 = function () { if (!S.user || S.user.uid !== u.uid) return; setTimeout(loadTokens, 0); bootData(u); }; if (window.VQ2FA) { try { window.VQ2FA.gate(u, go1); } catch (e) { go1(); } } else go1(); }
     render();
   });
   render();
