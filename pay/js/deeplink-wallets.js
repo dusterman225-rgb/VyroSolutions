@@ -98,11 +98,17 @@
 
     // ---------- the wallet sends the person back here ----------
     async function handleReturn() {
-        const params = new URLSearchParams(window.location.search), kind = params.get("vyro_dl"), key = params.get("w");
-        if (!kind || !supported(key)) return;
+        // Some wallets add their answer to our link with a second "?" instead of "&". Read it either way.
+        const params = new URLSearchParams(String(window.location.search || "").replace(/\?/g, "&").replace(/^&/, "?"));
         const pend = load("pending");
+        const answered = params.has("nonce") || params.has("errorCode") || params.has("errorMessage");
+        // If the wallet dropped our own marks from the link, fall back to the request this browser started.
+        let kind = params.get("vyro_dl"), key = params.get("w");
+        if (!kind && answered && pend && supported(pend.wallet)) { kind = pend.kind; key = pend.wallet; }
+        if (!kind) return;
         const fail = function (m) { cleanUrl(); store("pending", null); banner(m, false); };
-        if (!pend || pend.wallet !== key || Date.now() - pend.at > MAX_AGE) return fail("That wallet request is too old or was not started here. Please start again in VYQIL.");
+        if (!supported(key)) return fail("The wallet sent you back, but VYQIL could not tell which wallet it was. Please start again.");
+        if (!pend || pend.wallet !== key || Date.now() - pend.at > MAX_AGE) return fail("The wallet sent you back to a page that did not start this request. This happens when the wallet opens a different browser from the one you started in. Open VYQIL in the same browser you used to tap Connect, or start again, and approve once without switching browsers. (If it is too old, start again too.)");
         try {
             need();
             if (kind === "connect") {
