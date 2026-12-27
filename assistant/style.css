@@ -144,3 +144,6 @@ button.xbtn{margin-top:18px;width:54px;height:54px;border-radius:50%;background:
 .tripcard{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#f7f9fc;display:flex;flex-direction:column;gap:8px}
 .triplinks{display:flex;flex-wrap:wrap;gap:8px}
 .tripbtn{display:inline-block;padding:10px 14px;border-radius:10px;background:var(--acc);color:#fff;text-decoration:none;font-weight:600;font-size:15px}
+
+.recov{font:600 1.15rem/1.6 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-align:center;word-break:break-all;padding:14px 10px;border:2px dashed var(--acc);border-radius:12px;background:var(--card,#fff);user-select:all}
+.honest{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.honest p{margin:6px 0}

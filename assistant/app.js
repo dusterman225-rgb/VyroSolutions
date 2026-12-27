@@ -39,38 +39,78 @@
   firebase.initializeApp(cfg);
   var auth = firebase.auth(), db = firebase.firestore(), SV = function () { return firebase.firestore.FieldValue.serverTimestamp(); };
 
-  var S = { saved: [], user: null, tab: 'home', tasks: [], notes: [], vault: [], vq: '', vedit: null, noteQ: '', editNote: null, memories: [], history: [], chats: [], approvals: [], usage: [], unsubs: [], busy: false, notice: '', health: null, draft: { chat: '', task: '', due: '', mem: '', nt: '', ntx: '' }, authMsg: '', editMem: null, notified: {}, bills: [], expenses: [], budget: 0, sub: '', from: null, pl: 'tasks', tf: 'all', fin: 'bills', cal: { y: new Date().getFullYear(), m: new Date().getMonth() }, calSel: 0, focusTask: false, welcome: true, authMode: 'in' };
+  var S = { locked: false, lockMode: '', encUi: '', encCode: '', encMsg: '', encProg: '', badCount: 0, saved: [], user: null, tab: 'home', tasks: [], notes: [], vault: [], vq: '', vedit: null, noteQ: '', editNote: null, memories: [], history: [], chats: [], approvals: [], usage: [], unsubs: [], busy: false, notice: '', health: null, draft: { chat: '', task: '', due: '', mem: '', nt: '', ntx: '' }, authMsg: '', editMem: null, notified: {}, bills: [], expenses: [], budget: 0, sub: '', from: null, pl: 'tasks', tf: 'all', fin: 'bills', cal: { y: new Date().getFullYear(), m: new Date().getMonth() }, calSel: 0, focusTask: false, welcome: true, authMode: 'in' };
   var NAV = [['home', 'Home', 'home'], ['planner', 'Planner', 'planner'], ['chat', 'AI', 'ai'], ['finance', 'Finance', 'finance'], ['more', 'More', 'more']];
   var MORE_TABS = ['notes', 'memory', 'history', 'settings', 'timer', 'calc', 'focus', 'vault'];
 
   function col(n) { return db.collection('users').doc(S.user.uid).collection(n); }
 
+  // ---------- end-to-end encryption: every save and read of personal data goes through these (see e2e.js) ----------
+  var SECRET_COLS = ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'bills', 'expenses', 'saved', 'vault'];   // usage (token counts only) stays readable
+  function isStamp(v) { return !!v && typeof v === 'object' && !v.toMillis && !Array.isArray(v) && !!(v._methodName || (v.constructor && /FieldValue/i.test(v.constructor.name))); }
+  function plainKey(name, k) { return k === 'createdAt' || k === 'updatedAt' || (name === 'approvals' && k === 'status'); }   // times (to sort) and the approval status stay readable
+  function aadOf(name, id) { return S.user.uid + '|' + name + '|' + id; }
+  function guardLocked() { if (E2E.on() && !E2E.ready()) throw new Error('Your data is locked. Unlock it first.'); }
+  async function pack(name, id, obj) {
+    guardLocked(); if (!E2E.on()) return obj;
+    var plain = {}, sec = {};
+    Object.keys(obj).forEach(function (k) { var v = obj[k]; if (plainKey(name, k)) plain[k] = v; else sec[k] = isStamp(v) ? Date.now() : (v && v.toMillis ? v.toMillis() : v); });
+    plain.enc = await E2E.enc(sec, aadOf(name, id)); return plain;
+  }
+  async function wAdd(name, obj) { var ref = col(name).doc(); await ref.set(await pack(name, ref.id, obj)); return ref; }
+  async function wPatch(name, id, patch) {
+    if (!E2E.on()) return col(name).doc(id).update(patch);
+    guardLocked();
+    var plain = {}, sec = {}, hasSec = false;
+    Object.keys(patch).forEach(function (k) { if (plainKey(name, k)) plain[k] = patch[k]; else { sec[k] = isStamp(patch[k]) ? Date.now() : patch[k]; hasSec = true; } });
+    if (!hasSec) return col(name).doc(id).update(plain);
+    var cur = (S[name] || []).filter(function (x) { return x.id === id; })[0];
+    if (!cur || !cur._e) throw new Error('This item is still being protected. Try again in a moment.');
+    var body = {}; Object.keys(cur).forEach(function (k) { if (k !== 'id' && k !== '_e' && k !== '_bad' && !plainKey(name, k)) body[k] = cur[k]; });
+    Object.keys(sec).forEach(function (k) { body[k] = sec[k]; });
+    plain.enc = await E2E.enc(body, aadOf(name, id));
+    return col(name).doc(id).update(plain);
+  }
+  var BAD = { title: '(could not unlock)', text: '', name: '(could not unlock)', label: '(could not unlock)', summary: '(could not unlock)', item: '(could not unlock)', store: '', warranty: '', returns: '', role: 'assistant', amount: 0, price: 0, kind: 'bill', repeat: 'once', dueAt: 0, paidThrough: 0, done: false, cat: 'Other' };
+  async function openDoc(name, d) {
+    if (d.exists === false) return null;
+    var o = d.data(); o.id = d.id; if (o.createdAt === null) o.createdAt = Date.now();
+    if (typeof o.enc === 'string') {
+      try { var inner = await E2E.dec(o.enc, aadOf(name, d.id)); delete o.enc; Object.keys(inner).forEach(function (k) { o[k] = inner[k]; }); o._e = 1; }
+      catch (e) { delete o.enc; Object.keys(BAD).forEach(function (k) { if (o[k] === undefined) o[k] = BAD[k]; }); o._bad = 1; S.badCount = (S.badCount || 0) + 1; }
+    }
+    return o;
+  }
+  async function readBack(name, ref) { return openDoc(name, await ref.get({ source: 'server' })); }
+  function keysRef() { return db.collection('users').doc(S.user.uid).collection('keys').doc('main'); }
+  function finRef() { return db.collection('users').doc(S.user.uid).collection('settings').doc('finance'); }
+
   // ---------- the action pipeline: do it, read it back from the server, then write it to the history ----------
   async function record(type, summary, status, via) {
-    try { await col('history').add({ type: type, summary: String(summary).slice(0, 300), status: status, via: String(via || 'you').slice(0, 30), createdAt: SV() }); } catch (e) { /* history is best effort */ }
+    try { await wAdd('history', { type: type, summary: String(summary).slice(0, 300), status: status, via: String(via || 'you').slice(0, 30), createdAt: SV() }); } catch (e) { /* history is best effort */ }
   }
   async function perform(a, via) {
     var g = a.args || {};
     try {
       if (a.type === 'task.create') {
-        var ref = await col('tasks').add({ title: g.title, done: false, dueAt: g.dueAt || null, remindAt: g.remindAt || null, reminded: false, source: String(via).slice(0, 30), createdAt: SV() });
-        var back = await ref.get({ source: 'server' });
-        if (!back.exists || back.data().title !== g.title) throw new Error('could not confirm');
+        var ref = await wAdd('tasks', { title: g.title, done: false, dueAt: g.dueAt || null, remindAt: g.remindAt || null, reminded: false, source: String(via).slice(0, 30), createdAt: SV() });
+        var back = await readBack('tasks', ref);
+        if (!back || back.title !== g.title) throw new Error('could not confirm');
         await record(a.type, 'Created task: ' + g.title + (g.remindAt ? ' (reminder ' + fmt(g.remindAt) + ')' : g.dueAt ? ' (due ' + fmt(g.dueAt) + ')' : ''), 'verified', via);
         if (via !== 'quick command') TALK.confirm('Task added: ' + g.title + (g.remindAt ? '. Reminder set.' : '.'));
       } else if (a.type === 'task.complete') {
-        var tr = col('tasks').doc(g.id); await tr.update({ done: true, doneAt: SV() });
-        var tb = await tr.get({ source: 'server' }); if (!tb.exists || tb.data().done !== true) throw new Error('could not confirm');
-        await record(a.type, 'Completed task: ' + tb.data().title, 'verified', via);
+        await wPatch('tasks', g.id, { done: true, doneAt: SV() });
+        var tb = await readBack('tasks', col('tasks').doc(g.id)); if (!tb || tb.done !== true) throw new Error('could not confirm');
+        await record(a.type, 'Completed task: ' + tb.title, 'verified', via);
         if (via !== 'quick command') TALK.confirm('Task completed.');
       } else if (a.type === 'note.create') {
-        var nref = await col('notes').add({ title: g.title || '', text: g.text, source: String(via).slice(0, 30), createdAt: SV() });
-        var nb = await nref.get({ source: 'server' });
-        if (!nb.exists || nb.data().text !== g.text) throw new Error('could not confirm');
+        var nref = await wAdd('notes', { title: g.title || '', text: g.text, source: String(via).slice(0, 30), createdAt: SV() });
+        var nb = await readBack('notes', nref);
+        if (!nb || nb.text !== g.text) throw new Error('could not confirm');
         await record(a.type, 'Saved a note: ' + g.text.slice(0, 80), 'verified', via);
         if (via !== 'quick command') TALK.confirm('Note added.');
       } else if (a.type === 'memory.propose') {
-        await col('approvals').add({ text: g.text, status: 'pending', via: String(via).slice(0, 30), createdAt: SV() });
+        await wAdd('approvals', { text: g.text, status: 'pending', via: String(via).slice(0, 30), createdAt: SV() });
         await record(a.type, 'Waiting for your approval to remember: ' + g.text, 'pending', via);
         if (via !== 'quick command') TALK.confirm('I need your approval to remember that.');
       }
@@ -79,23 +119,23 @@
   }
   async function approve(ap) {
     try {
-      var ref = await col('memories').add({ text: ap.text, source: 'approved', createdAt: SV() });
+      var ref = await wAdd('memories', { text: ap.text, source: 'approved', createdAt: SV() });
       var back = await ref.get({ source: 'server' }); if (!back.exists) throw new Error('could not confirm');
-      await col('approvals').doc(ap.id).update({ status: 'approved' });
+      await wPatch('approvals', ap.id, { status: 'approved' });
       await record('memory.save', 'Saved to memory: ' + ap.text, 'verified', 'you');
     } catch (e) { S.notice = nice(e); render(); }
   }
   async function reject(ap) {
-    try { await col('approvals').doc(ap.id).update({ status: 'rejected' }); await record('memory.save', 'You said no to remembering: ' + ap.text, 'rejected', 'you'); } catch (e) { S.notice = nice(e); render(); }
+    try { await wPatch('approvals', ap.id, { status: 'rejected' }); await record('memory.save', 'You said no to remembering: ' + ap.text, 'rejected', 'you'); } catch (e) { S.notice = nice(e); render(); }
   }
 
   // ---------- chat ----------
   async function sendChat(text) {
-    text = text.trim(); if (!text || S.busy) return;
+    text = text.trim(); if (!text || S.busy || S.locked) return;
     var vox = !!S.vox; S.vox = false;
     S.busy = true; S.draft.chat = ''; S.notice = ''; render();
     var relNotes = relevantNotes(text), recent = S.chats.slice(0, 8).reverse().map(function (c) { return { role: c.role, text: c.text }; });
-    col('chats').add({ role: 'user', text: text.slice(0, 2000), createdAt: SV() }).catch(function (e) { S.notice = nice(e); render(); });
+    wAdd('chats', { role: 'user', text: text.slice(0, 2000), createdAt: SV() }).catch(function (e) { S.notice = nice(e); render(); });
     var out, status = 0, ctl = ('AbortController' in window) ? new AbortController() : null; S.ctl = ctl;
     try {
       var tok = await S.user.getIdToken();
@@ -110,14 +150,14 @@
     (out.spent || []).forEach(function (u) { col('usage').add({ provider: String(u.provider).slice(0, 20), model: String(u.model || '').slice(0, 60), inTok: u.inTok | 0, outTok: u.outTok | 0, costUsd: +u.costUsd || 0, createdAt: SV() }).catch(function () { }); });
     if (out.error || !out.reply) {
       var why = status === 401 ? 'The server refused your sign-in' + (out.why ? ' (' + out.why + ')' : '') + '. Sign out and back in; if it keeps happening, send this message to support.' : (out.message || 'Something went wrong. Try again.');
-      col('chats').add({ role: 'assistant', text: why, via: 'error', createdAt: SV() }).catch(function () { /* ignore */ });
+      wAdd('chats', { role: 'assistant', text: why, via: 'error', createdAt: SV() }).catch(function () { /* ignore */ });
     } else {
       var via = out.via && out.via.local ? 'quick command' : (out.via && out.via.provider) || 'ai';
       if (via === 'quick command') TALK.confirm(String(out.reply)); else TALK.reply(String(out.reply));
       var trip = (out.actions || []).filter(function (a) { return a.type === 'trip.search'; })[0];
       var doc = { role: 'assistant', text: String(out.reply).slice(0, 7500), via: via, createdAt: SV() };
       if (trip && tripCard(trip.args)) doc.trip = trip.args;
-      col('chats').add(doc).catch(function () { /* ignore */ });
+      wAdd('chats', doc).catch(function () { /* ignore */ });
       S.busy = false; render();
       if (doc.trip && autoTrip()) { try { window.open(tripLinks(doc.trip)[0][1], '_blank', 'noopener'); } catch (e) { /* the buttons are still there */ } }
       for (var i = 0; i < (out.actions || []).length; i++) { if (out.actions[i].type !== 'trip.search') await perform(out.actions[i], via); }
@@ -180,7 +220,7 @@
         if (!pol && !item.value.trim()) { S.notice = 'Add what you bought.'; render(); return; }
         var rec = { kind: pol ? 'policy' : 'purchase', item: pol ? '' : item.value.trim().slice(0, 80), store: st, boughtAt: (!pol && dt.value) ? new Date(dt.value + 'T12:00:00').getTime() : 0, price: pol ? 0 : Math.max(0, +pr.value || 0), warranty: pol ? '' : wa.value.trim().slice(0, 3000), returns: rt.value.trim().slice(0, 3000) };
         try {
-          if (ed) { rec.createdAt = ed.createdAt; rec.updatedAt = SV(); await col('vault').doc(ed.id).set(rec); } else { rec.createdAt = SV(); await col('vault').add(rec); }
+          if (ed) { rec.updatedAt = SV(); await wPatch('vault', ed.id, rec); } else { rec.createdAt = SV(); await wAdd('vault', rec); }
           S.vedit = null; S.vkind = null; S.vpre = null; S.notice = 'Saved to your Vault.';
         } catch (e) { S.notice = nice(e); }
         render();
@@ -281,10 +321,11 @@
       return S.user.getIdToken().then(function (tok) { return fetch(API + '/api/push' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok }, body: JSON.stringify(body || {}) }); })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.message || ('The alerts service said no (' + (j.error || r.status) + ').')); return j; }); });
     }
+    function pushPriv() { return !!(window.E2E && E2E.on()) && localStorage.getItem('vqa_pushdetail') !== '1'; }
     function build() {
       var now = Date.now() + 20000, to = Date.now() + 14 * 86400000;
-      var billItems = []; S.bills.forEach(function (b) { var d = nextDue(b); if (!d) return; var amt = ' ' + cash(b.amount); [[d - 86400000, 'Bill due tomorrow'], [d, 'Bill due today']].forEach(function (p, k) { if (p[0] > now && p[0] < to) billItems.push({ id: 'bill|' + b.id + '|' + d + '|' + k, at: p[0], title: b.kind === 'subscription' ? p[1].replace('Bill', 'Renewal') : p[1], body: String(b.name).slice(0, 120) + amt }); }); });
-      return billItems.concat(S.tasks.filter(function (t) { return !t.done && t.remindAt && t.remindAt > now && t.remindAt < to; }).map(function (t) { return { id: t.id + '|' + t.remindAt, at: t.remindAt, title: 'Reminder', body: String(t.title).slice(0, 160) }; })).slice(0, 100);
+      var billItems = []; S.bills.forEach(function (b) { var d = nextDue(b); if (!d) return; var amt = ' ' + cash(b.amount); [[d - 86400000, 'Bill due tomorrow'], [d, 'Bill due today']].forEach(function (p, k) { if (p[0] > now && p[0] < to) billItems.push({ id: 'bill|' + b.id + '|' + d + '|' + k, at: p[0], title: b.kind === 'subscription' ? p[1].replace('Bill', 'Renewal') : p[1], body: pushPriv() ? 'A bill is due' : String(b.name).slice(0, 120) + amt }); }); });
+      return billItems.concat(S.tasks.filter(function (t) { return !t.done && t.remindAt && t.remindAt > now && t.remindAt < to; }).map(function (t) { return { id: t.id + '|' + t.remindAt, at: t.remindAt, title: 'Reminder', body: pushPriv() ? 'You have a reminder' : String(t.title).slice(0, 160) }; })).slice(0, 100);
     }
     function sync(force) {
       if (!flag() || !supported() || Notification.permission !== 'granted' || !S.user) return Promise.resolve(false);
@@ -415,6 +456,29 @@
   function pauseKey() { try { var k = localStorage.getItem('vqa_vpause'); return PAUSES.some(function (p) { return p[0] === k; }) ? k : 'short'; } catch (e) { return 'short'; } }
   function pauseMs() { var k = pauseKey(); return PAUSES.filter(function (p) { return p[0] === k; })[0][2]; }
   function setPause(k) { try { localStorage.setItem('vqa_vpause', k); } catch (e) { /* ignore */ } }
+  // accuracy settings (saved on this phone only)
+  var VLANGS = [['phone', 'Same as my phone'], ['en', 'English'], ['es', 'Spanish'], ['auto', 'Detect']], KNOWN_LANGS = ['en', 'es', 'fr', 'de', 'pt', 'it'];
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
+  function langKey() { var k = lsGet('vqa_vlang'); return VLANGS.some(function (x) { return x[0] === k; }) ? k : 'phone'; }
+  function langCode() {   // '' lets the speech model detect the language
+    var k = langKey(); if (k === 'auto') return '';
+    if (k !== 'phone') return k;
+    var c = String(navigator.language || 'en').slice(0, 2).toLowerCase(); return KNOWN_LANGS.indexOf(c) >= 0 ? c : '';
+  }
+  function hintOn() { var v = lsGet('vqa_vhint'); return v === null ? !(window.E2E && E2E.on()) : v === '1'; }
+  function reviewOn() { return lsGet('vqa_vreview') === '1'; }
+  // a short list of your own words (store, bill and task names) so the speech model spells them right
+  function voiceHint() {
+    if (!hintOn()) return '';
+    var seen = {}, out = [], len = 0;
+    function add(w) { w = String(w || '').replace(/[\r\n,]+/g, ' ').trim().slice(0, 40); var k = w.toLowerCase(); if (!w || seen[k] || len + w.length + 2 > 200) return; seen[k] = 1; out.push(w); len += w.length + 2; }
+    add('Vyqil'); add('VyqilPay');
+    (S.bills || []).slice(0, 12).forEach(function (b) { add(b.name); });
+    (S.vault || []).slice(0, 12).forEach(function (v) { add(v.store); add(v.item); });
+    (S.tasks || []).filter(function (t) { return !t.done; }).slice(0, 8).forEach(function (t) { add(t.title); });
+    return out.join(', ');
+  }
   function voice(onText0) {
     var onText = function (t) { S.vox = true; onText0(t); };
     if (STT.ok === false || !canRecord()) { voiceBrowser(onText); return; }
@@ -425,6 +489,9 @@
   function toWav(chunks, rate) {
     var n = 0, i, j; for (i = 0; i < chunks.length; i++) n += chunks[i].length;
     var all = new Float32Array(n), o = 0; for (i = 0; i < chunks.length; i++) { all.set(chunks[i], o); o += chunks[i].length; }
+    var peak = 0; for (i = 0; i < n; i += 7) { var av = all[i] < 0 ? -all[i] : all[i]; if (av > peak) peak = av; }
+    var gain = (peak > 0.004 && peak < 0.6) ? Math.min(6, 0.7 / peak) : 1;   // lifts a quiet voice, never past clipping
+    if (gain !== 1) for (i = 0; i < n; i++) all[i] *= gain;
     var ratio = rate / STT.rate, len = Math.floor(n / ratio), pcm = new Int16Array(len);
     for (i = 0; i < len; i++) {
       var a = Math.floor(i * ratio), b = Math.min(n, Math.max(a + 1, Math.floor((i + 1) * ratio))), sum = 0;
@@ -441,12 +508,12 @@
   function voiceServer(onText) {
     HF.pause('voice'); TALK.stop();
     var AC = window.AudioContext || window.webkitAudioContext, PAUSE = pauseMs(), MAXMS = 90000, NOSPEECH = 9000;
-    var ctx = null, stream = null, src = null, proc = null, chunks = [], rate = 48000, done = false, heard = false, silentMs = 0, totalMs = 0, calMs = 0, calSum = 0, calN = 0, floor = 0.01;
+    var ctx = null, stream = null, src = null, proc = null, chunks = [], rate = 48000, done = false, heard = false, firstLoud = -1, lastLoud = -1, silentMs = 0, totalMs = 0, calMs = 0, calSum = 0, calN = 0, floor = 0.01;
     var vt = h('div', { class: 'vtitle', text: 'Listening...' }), live = h('div', { class: 'live', text: 'Speak when you are ready.' });
     var mic = h('div', { class: 'mic' }, h('div', { class: 'ring' }), h('div', { class: 'ring r2' }), h('span', { class: 'micico' }, icon('mic')));
     var doneBtn = h('button', { class: 'vdone', text: 'Done', onclick: function () { finish(true); } });
     var ov = h('div', { class: 'voice', role: 'dialog', 'aria-label': 'Listening' }, vt, live, mic, doneBtn,
-      h('p', { class: 'vnote', text: 'Take your time. A short pause will not cut you off; it sends after about ' + (PAUSE / 1000).toFixed(1) + ' seconds of quiet, or when you tap Done. Your recording is sent to Cloudflare\'s speech-to-text to become words. Vyqil does not keep the audio.' }),
+      h('p', { class: 'vnote', text: 'Take your time. A short pause will not cut you off; it sends after about ' + (PAUSE / 1000).toFixed(1) + ' seconds of quiet, or when you tap Done. Your recording (and, if you allow it in Settings, a short list of your own words like store and bill names) is sent to Cloudflare\'s speech-to-text to become words. Vyqil does not keep the audio.' }),
       h('button', { class: 'xbtn', 'aria-label': 'Cancel', text: '\u00d7', onclick: function () { finish(false); } }));
     document.body.appendChild(ov);
     function release() {
@@ -462,12 +529,16 @@
       if (!send || !chunks.length || !heard) { leave(send && !heard ? 'I did not hear anything. Try again.' : ''); return; }
       TALK.ack();
       vt.textContent = 'Turning your voice into text...'; live.textContent = ''; doneBtn.remove(); mic.style.transform = '';
-      var wav = toWav(chunks, rate); chunks = [];
+      // keep a little room before and after the speech: long silent tails make speech models invent words
+      var from = firstLoud > 12 ? firstLoud - 6 : 0, to = Math.min(chunks.length, (lastLoud < 0 ? chunks.length : lastLoud + 8));
+      var wav = toWav(chunks.slice(from, to), rate); chunks = [];
+      var qs = '', lg = langCode(), hn = voiceHint(); if (lg) qs += (qs ? '&' : '?') + 'lang=' + lg; if (hn) qs += (qs ? '&' : '?') + 'hint=' + encodeURIComponent(hn);
       S.user.getIdToken().then(function (tok) {
-        return fetch(API + '/api/transcribe', { method: 'POST', headers: { 'Content-Type': 'audio/wav', 'Authorization': 'Bearer ' + tok }, body: wav });
+        return fetch(API + '/api/transcribe' + qs, { method: 'POST', headers: { 'Content-Type': 'audio/wav', 'Authorization': 'Bearer ' + tok }, body: wav });
       }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { s: r.status, j: j }; }); })
         .then(function (x) {
           if (x.s === 200 && x.j.ok) { var t = String(x.j.text || '').trim(); leave(t ? '' : 'I could not make out any words. Try again, a little closer to the microphone.'); if (t) onText(t); return; }
+          if (x.j.error === 'no-speech') { leave('I could not hear any speech. Try again, a little closer to the microphone.'); return; }
           if (x.j.error === 'stt-not-set-up') { STT.ok = false; leave('Voice typing is not set up on the server yet, so the browser\'s own speech will be used. Tap the microphone again.'); return; }
           leave(x.j.message || (x.j.error === 'sign-in' ? 'Please sign in again.' : 'Could not turn your voice into text. Try again.'));
         }, function () { leave('Could not reach the server. Check your connection and try again.'); });
@@ -481,7 +552,7 @@
       if (calMs < 600) { calMs += ms; calSum += rms; calN++; floor = Math.min(0.03, calSum / calN); }   // learns the room noise in the first moments
       var thr = Math.max(0.014, floor * 2.6);
       mic.style.transform = 'scale(' + (1 + Math.min(1, rms * 9) * 0.22).toFixed(2) + ')';
-      if (calMs >= 600 && rms > thr) { if (!heard) { heard = true; live.textContent = 'I am listening...'; } silentMs = 0; }
+      if (calMs >= 600 && rms > thr) { if (!heard) { heard = true; firstLoud = chunks.length - 1; live.textContent = 'I am listening...'; } lastLoud = chunks.length - 1; silentMs = 0; }
       else if (heard) { silentMs += ms; }
       if (heard && silentMs >= PAUSE) finish(true);
       else if (!heard && totalMs > NOSPEECH) finish(true);
@@ -676,15 +747,15 @@
     el.appendChild(h('p', { class: 'sub', text: 'How can I help you today?' }));
     var ask = h('input', { placeholder: 'Ask me anything...', maxlength: 2000, 'aria-label': 'Ask Vyqil' });
     ask.addEventListener('keydown', function (e) { if (e.key === 'Enter' && ask.value.trim()) openChat(ask.value.trim()); });
-    var mic = h('button', { class: 'micbtn', 'aria-label': 'Speak', onclick: function () { voice(function (t) { openChat(t); }); } }, icon('mic'));
+    var mic = h('button', { class: 'micbtn', 'aria-label': 'Speak', onclick: function () { voice(function (t) { if (reviewOn()) { S.vox = false; S.draft.chat = t; openChat(''); } else openChat(t); }); } }, icon('mic'));
     el.appendChild(h('div', { class: 'askbar' }, ask, mic));
     if (S.notice) el.appendChild(h('p', { class: 'err', text: S.notice }));
     dueReminders().forEach(function (t) {
       el.appendChild(h('div', { class: 'banner' }, h('b', { text: 'Reminder: ' + t.title }), h('div', { class: 'mute', text: 'Was due ' + fmt(t.remindAt) }),
         h('div', { class: 'row', style: 'margin-top:8px' },
-          h('button', { class: 'small', text: 'Done', onclick: function () { col('tasks').doc(t.id).update({ done: true, doneAt: SV(), reminded: true }); } }),
-          h('button', { class: 'small ghost', text: 'Snooze 10 min', onclick: function () { delete S.notified[t.id]; col('tasks').doc(t.id).update({ remindAt: Date.now() + 600000 }); } }),
-          h('button', { class: 'small ghost', text: 'Got it', onclick: function () { col('tasks').doc(t.id).update({ reminded: true }); } }))));
+          h('button', { class: 'small', text: 'Done', onclick: function () { wPatch('tasks', t.id, { done: true, doneAt: SV(), reminded: true }).catch(function (e) { S.notice = nice(e); render(); }); } }),
+          h('button', { class: 'small ghost', text: 'Snooze 10 min', onclick: function () { delete S.notified[t.id]; wPatch('tasks', t.id, { remindAt: Date.now() + 600000 }).catch(function (e) { S.notice = nice(e); render(); }); } }),
+          h('button', { class: 'small ghost', text: 'Got it', onclick: function () { wPatch('tasks', t.id, { reminded: true }).catch(function (e) { S.notice = nice(e); render(); }); } }))));
     });
     if (S.approvals.length) {
       var c = h('div', { class: 'card' }, h('h2', { text: 'Needs your approval' }));
@@ -790,7 +861,7 @@
     el.appendChild(h('div', { class: 'card stack' }, h('h2', { text: 'Add a bill or subscription' }), nm, h('div', { class: 'row' }, am, kd), rp, h('div', { class: 'mute', text: 'Next due date:' }), dt, msg, h('button', { text: 'Save', onclick: async function () {
       var name = nm.value.trim(), amt = parseFloat(am.value), when = dt.value ? new Date(dt.value + 'T09:00:00').getTime() : 0;
       if (!name) { msg.textContent = 'Give it a name.'; return; } if (!(amt >= 0)) { msg.textContent = 'Enter an amount.'; return; } if (!when || !isFinite(when)) { msg.textContent = 'Pick the next due date.'; return; }
-      try { var r = await col('bills').add({ name: name.slice(0, 80), amount: Math.round(amt * 100) / 100, kind: kd.value, repeat: rp.value, dueAt: when, paidThrough: 0, createdAt: SV() }); var b = await r.get({ source: 'server' }); await record('bill.create', 'Added ' + kd.value + ': ' + name + ' ' + cash(amt), b.exists ? 'verified' : 'failed', 'you'); nm.value = ''; am.value = ''; dt.value = ''; msg.textContent = ''; PUSH.soon(); TALK.confirm('Added ' + name + '.'); }
+      try { var r = await wAdd('bills', { name: name.slice(0, 80), amount: Math.round(amt * 100) / 100, kind: kd.value, repeat: rp.value, dueAt: when, paidThrough: 0, createdAt: SV() }); var b = await r.get({ source: 'server' }); await record('bill.create', 'Added ' + kd.value + ': ' + name + ' ' + cash(amt), b.exists ? 'verified' : 'failed', 'you'); nm.value = ''; am.value = ''; dt.value = ''; msg.textContent = ''; PUSH.soon(); TALK.confirm('Added ' + name + '.'); }
       catch (e) { msg.textContent = nice(e); }
     } })));
     var c = h('div', { class: 'card' }, h('h2', { text: 'Coming up (' + items.length + ')' }));
@@ -800,7 +871,7 @@
       c.appendChild(h('div', { class: 'item bill' }, h('span', { class: 'bico' + (b.kind === 'subscription' ? ' sub' : '') }, icon('finance')),
         h('div', { class: 'grow' }, h('div', { class: 't', text: b.name }), h('div', { class: 'mute' + (late ? ' err' : ''), text: (b.kind === 'subscription' ? 'Subscription' : 'Bill') + ' · ' + (x.d ? (b.kind === 'subscription' ? 'Renews ' + dstr(x.d) : dueLabel(x.d)) : 'Paid') + (b.repeat && b.repeat !== 'once' ? ' · ' + b.repeat : '') })),
         h('div', { class: 'stack end' }, h('b', { text: cash(b.amount) }),
-          (b.kind !== 'subscription' && x.d) ? h('button', { class: 'small', text: 'Mark paid', onclick: function () { col('bills').doc(b.id).update({ paidThrough: x.d }).then(function () { PUSH.soon(); return record('bill.paid', 'Marked paid: ' + b.name + ' ' + cash(b.amount), 'verified', 'you').then(function () { TALK.confirm('Marked paid: ' + b.name + '.'); }); }).catch(function (e) { S.notice = nice(e); render(); }); } }) : null,
+          (b.kind !== 'subscription' && x.d) ? h('button', { class: 'small', text: 'Mark paid', onclick: function () { wPatch('bills', b.id, { paidThrough: x.d }).then(function () { PUSH.soon(); return record('bill.paid', 'Marked paid: ' + b.name + ' ' + cash(b.amount), 'verified', 'you').then(function () { TALK.confirm('Marked paid: ' + b.name + '.'); }); }).catch(function (e) { S.notice = nice(e); render(); }); } }) : null,
           h('button', { class: 'small ghost', text: 'Delete', onclick: function () { if (confirm('Delete ' + b.name + '?')) col('bills').doc(b.id).delete().then(function () { PUSH.soon(); return record('bill.delete', 'Deleted: ' + b.name, 'verified', 'you'); }); } }))));
     });
     el.appendChild(c); return el;
@@ -812,13 +883,13 @@
     var bc = h('div', { class: 'card' }, h('h2', { text: 'This month' }), h('div', { class: 'sv', text: cash(spent) + (bud ? ' of ' + cash(bud) : '') }));
     if (bud) { bc.appendChild(h('div', { class: 'bar' + (spent > bud ? ' over' : '') }, h('i', { style: 'width:' + pct + '%' }))); bc.appendChild(h('div', { class: 'mute' + (spent > bud ? ' err' : ''), text: spent > bud ? 'Over budget by ' + cash(spent - bud) : cash(bud - spent) + ' left' })); }
     var bi = h('input', { type: 'number', inputmode: 'decimal', min: 0, placeholder: 'Monthly budget', 'aria-label': 'Monthly budget' }); if (bud) bi.value = bud;
-    bc.appendChild(h('div', { class: 'row', style: 'margin-top:10px' }, bi, h('button', { class: 'small fit', text: 'Set budget', onclick: function () { var v = parseFloat(bi.value); if (!(v >= 0)) return; db.collection('users').doc(S.user.uid).collection('settings').doc('finance').set({ budget: Math.round(v * 100) / 100 }).catch(function (e) { S.notice = nice(e); render(); }); } })));
+    bc.appendChild(h('div', { class: 'row', style: 'margin-top:10px' }, bi, h('button', { class: 'small fit', text: 'Set budget', onclick: function () { var v = parseFloat(bi.value); if (!(v >= 0)) return; pack('settings', 'finance', { budget: Math.round(v * 100) / 100 }).then(function (d) { return finRef().set(d); }).catch(function (e) { S.notice = nice(e); render(); }); } })));
     el.appendChild(bc);
     var lb = h('input', { placeholder: 'What was it? (e.g. Groceries)', maxlength: 80, 'aria-label': 'Expense' }), am = h('input', { type: 'number', inputmode: 'decimal', min: 0, step: '0.01', placeholder: 'Amount', 'aria-label': 'Amount' });
     var ct = h('select', { 'aria-label': 'Category' }, CATS.map(function (c) { return h('option', { value: c, text: c }); })), msg = h('p', { class: 'err' });
     el.appendChild(h('div', { class: 'card stack' }, h('h2', { text: 'Add an expense' }), lb, h('div', { class: 'row' }, am, ct), msg, h('button', { text: 'Add expense', onclick: async function () {
       var l = lb.value.trim(), a = parseFloat(am.value); if (!l) { msg.textContent = 'Say what it was.'; return; } if (!(a >= 0)) { msg.textContent = 'Enter an amount.'; return; }
-      try { await col('expenses').add({ label: l.slice(0, 80), amount: Math.round(a * 100) / 100, cat: ct.value, createdAt: SV() }); lb.value = ''; am.value = ''; msg.textContent = ''; } catch (e) { msg.textContent = nice(e); }
+      try { await wAdd('expenses', { label: l.slice(0, 80), amount: Math.round(a * 100) / 100, cat: ct.value, createdAt: SV() }); lb.value = ''; am.value = ''; msg.textContent = ''; } catch (e) { msg.textContent = nice(e); }
     } })));
     var by = {}; S.expenses.forEach(function (x) { by[x.cat || 'Other'] = (by[x.cat || 'Other'] || 0) + (x.amount || 0); });
     var c = h('div', { class: 'card' }, h('h2', { text: 'Expenses this month (' + S.expenses.length + ')' }));
@@ -863,7 +934,7 @@
   }
   function taskRow(t) {
     return h('div', { class: 'item' + (t.done ? ' done' : '') },
-      h('input', { type: 'checkbox', checked: t.done ? true : false, 'aria-label': 'Done', onchange: function (e) { col('tasks').doc(t.id).update(e.target.checked ? { done: true, doneAt: SV() } : { done: false, reminded: false }).then(function () { if (e.target.checked) TALK.confirm('Task completed.'); }).catch(function (x) { S.notice = nice(x); render(); }); } }),
+      h('input', { type: 'checkbox', checked: t.done ? true : false, 'aria-label': 'Done', onchange: function (e) { wPatch('tasks', t.id, e.target.checked ? { done: true, doneAt: SV() } : { done: false, reminded: false }).then(function () { if (e.target.checked) TALK.confirm('Task completed.'); }).catch(function (x) { S.notice = nice(x); render(); }); } }),
       h('div', { class: 'grow' }, h('div', { class: 't', text: t.title }), (t.dueAt ? h('div', { class: 'mute', text: (t.remindAt ? 'Reminder ' : 'Due ') + fmt(t.dueAt) }) : null)),
       h('button', { class: 'small ghost fit', text: 'Delete', onclick: function () { if (confirm('Delete this task?')) col('tasks').doc(t.id).delete().then(function () { return record('task.delete', 'Deleted task: ' + t.title, 'verified', 'you'); }); } }));
   }
@@ -945,7 +1016,7 @@
     ta.addEventListener('input', function () { S.draft.chat = ta.value; grow(); });
     ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(ta.value); } });
     var sb = h('button', { class: 'sendbtn', 'aria-label': 'Send', disabled: S.busy, onclick: function () { sendChat(ta.value); } }); sb.appendChild(icon('send'));
-    var mb = h('button', { class: 'micbtn', 'aria-label': 'Speak', onclick: function () { voice(function (t) { sendChat(t); }); } }, icon('mic'));
+    var mb = h('button', { class: 'micbtn', 'aria-label': 'Speak', onclick: function () { voice(function (t) { if (reviewOn()) { S.vox = false; S.draft.chat = ((S.draft.chat || '') + ' ' + t).trim(); render(); } else sendChat(t); }); } }, icon('mic'));
     el.appendChild(h('div', { class: 'composer' }, h('div', { class: 'composer-in' }, mb, ta, sb)));
     setTimeout(grow, 0);
     el.appendChild(h('p', { class: 'mute fine', text: 'Do not type passwords, bank logins or card numbers. Quick commands like "add task" stay on our server. Other messages are sent to an AI company to be answered. Emails, phone numbers and card-style numbers are hidden from the AI first, but names and details written in normal sentences are not.' }));
@@ -964,12 +1035,12 @@
   }
   async function newChat(save) {
     try {
-      var snap = await col('chats').orderBy('createdAt').get(), msgs = snap.docs.map(function (d) { return d.data(); });
+      var snap = await col('chats').orderBy('createdAt').get(), msgs = await Promise.all(snap.docs.map(function (d) { return openDoc('chats', d); }));
       if (save && msgs.length) {
         var tx = msgs.map(function (m) { return (m.role === 'user' ? '**You:** ' : '**Assistant:** ') + String(m.text).replace(/\n{3,}/g, '\n\n'); }).join('\n\n');
         if (tx.length > 7400) tx = '(Earlier part left out, saved the most recent part.)\n\n' + tx.slice(tx.length - 7300);
         var first = msgs.filter(function (m) { return m.role === 'user'; })[0];
-        await col('saved').add({ title: ('Chat: ' + (first ? first.text : 'conversation')).replace(/[*_`#|\n]/g, ' ').slice(0, 80), text: tx, createdAt: SV() });
+        await wAdd('saved', { title: ('Chat: ' + (first ? first.text : 'conversation')).replace(/[*_`#|\n]/g, ' ').slice(0, 80), text: tx, createdAt: SV() });
       }
       for (var i = 0; i < snap.docs.length; i += 400) { var b = db.batch(); snap.docs.slice(i, i + 400).forEach(function (d) { b.delete(d.ref); }); await b.commit(); }
       TALK.stop(); S.notice = save ? 'Saved in More, Saved. New conversation started.' : 'Conversation discarded. New conversation started.';
@@ -978,7 +1049,7 @@
   }
   function saveAnswer(text) {
     var t = String(text), m = /^\s*#{1,4}\s+(.*)$/m.exec(t), ttl = (m ? m[1] : t.split('\n')[0]).replace(/[*_`#|]/g, '').trim().slice(0, 80) || 'Saved answer';
-    return col('saved').add({ title: ttl, text: t.slice(0, 7500), createdAt: SV() });
+    return wAdd('saved', { title: ttl, text: t.slice(0, 7500), createdAt: SV() });
   }
   function viewSaved() {
     var el = h('div', {}, h('h1', { text: 'Saved' }), h('p', { class: 'mute', text: 'Itineraries and answers you saved from the chat. Tables scroll sideways on small screens.' }));
@@ -1011,7 +1082,7 @@
       if (S.editNote === n.id) {
         var et = h('input', { maxlength: 100 }), ex = h('textarea', { maxlength: 4000, rows: 4 }); et.value = n.title || ''; ex.value = n.text;
         c.appendChild(h('div', { class: 'item' }, h('div', { class: 'grow stack' }, et, ex), h('div', { class: 'stack' },
-          h('button', { class: 'small fit', text: 'Save', onclick: function () { var v = ex.value.trim(); if (!v) return; col('notes').doc(n.id).update({ title: et.value.trim().slice(0, 100), text: v.slice(0, 4000), updatedAt: SV() }).then(function () { S.editNote = null; return record('note.edit', 'Changed a note', 'verified', 'you'); }).catch(function (e) { S.notice = nice(e); render(); }); } }),
+          h('button', { class: 'small fit', text: 'Save', onclick: function () { var v = ex.value.trim(); if (!v) return; wPatch('notes', n.id, { title: et.value.trim().slice(0, 100), text: v.slice(0, 4000), updatedAt: SV() }).then(function () { S.editNote = null; return record('note.edit', 'Changed a note', 'verified', 'you'); }).catch(function (e) { S.notice = nice(e); render(); }); } }),
           h('button', { class: 'small ghost fit', text: 'Cancel', onclick: function () { S.editNote = null; render(); } }))));
       } else c.appendChild(h('div', { class: 'item' }, h('div', { class: 'grow' }, n.title ? h('div', { class: 't', text: n.title }) : null, h('div', { style: 'white-space:pre-wrap;word-break:break-word', text: n.text }), h('div', { class: 'mute', text: fmt(ms(n.createdAt)) })),
         h('div', { class: 'stack' }, h('button', { class: 'small ghost fit', text: 'Edit', onclick: function () { S.editNote = n.id; render(); } }),
@@ -1024,7 +1095,7 @@
     var min = h('input', { placeholder: 'Add something to remember', maxlength: 300, 'aria-label': 'New memory' }); min.value = S.draft.mem; min.addEventListener('input', function () { S.draft.mem = min.value; });
     el.appendChild(h('div', { class: 'card' }, min, h('button', { text: 'Save', onclick: async function () {
       var t = min.value.trim(); if (!t) return; S.draft.mem = '';
-      try { var r = await col('memories').add({ text: t.slice(0, 300), source: 'you', createdAt: SV() }); var b = await r.get({ source: 'server' }); await record('memory.save', 'Saved to memory: ' + t, b.exists ? 'verified' : 'failed', 'you'); } catch (e) { S.notice = nice(e); }
+      try { var r = await wAdd('memories', { text: t.slice(0, 300), source: 'you', createdAt: SV() }); var b = await r.get({ source: 'server' }); await record('memory.save', 'Saved to memory: ' + t, b.exists ? 'verified' : 'failed', 'you'); } catch (e) { S.notice = nice(e); }
       render();
     } })));
     var c = h('div', { class: 'card' }, h('h2', { text: 'Saved (' + S.memories.length + ')' }));
@@ -1032,7 +1103,7 @@
     S.memories.forEach(function (m) {
       if (S.editMem === m.id) {
         var inp = h('input', { maxlength: 300 }); inp.value = m.text;
-        c.appendChild(h('div', { class: 'item' }, h('div', { class: 'grow' }, inp), h('button', { class: 'small fit', text: 'Save', onclick: function () { var v = inp.value.trim(); if (!v) return; col('memories').doc(m.id).update({ text: v.slice(0, 300) }).then(function () { S.editMem = null; return record('memory.edit', 'Changed a memory: ' + v, 'verified', 'you'); }); } }), h('button', { class: 'small ghost fit', text: 'Cancel', onclick: function () { S.editMem = null; render(); } })));
+        c.appendChild(h('div', { class: 'item' }, h('div', { class: 'grow' }, inp), h('button', { class: 'small fit', text: 'Save', onclick: function () { var v = inp.value.trim(); if (!v) return; wPatch('memories', m.id, { text: v.slice(0, 300) }).then(function () { S.editMem = null; return record('memory.edit', 'Changed a memory: ' + v, 'verified', 'you'); }); } }), h('button', { class: 'small ghost fit', text: 'Cancel', onclick: function () { S.editMem = null; render(); } })));
       } else c.appendChild(h('div', { class: 'item' }, h('div', { class: 'grow', text: m.text }),
         h('button', { class: 'small ghost fit', text: 'Edit', onclick: function () { S.editMem = m.id; render(); } }),
         h('button', { class: 'small ghost fit', text: 'Delete', onclick: function () { if (confirm('Delete this memory?')) col('memories').doc(m.id).delete().then(function () { return record('memory.delete', 'Deleted a memory', 'verified', 'you'); }); } })));
@@ -1048,6 +1119,101 @@
       c.appendChild(h('div', { class: 'item' }, h('div', { class: 'grow' }, h('div', { text: x.summary }), h('div', { class: 'mute', text: fmt(ms(x.createdAt)) + ' · ' + (x.via || 'you') })), h('span', { class: 'badge ' + x.status, text: label })));
     });
     el.appendChild(c); return el;
+  }
+  // ---------- lock screen and encryption settings ----------
+  function stayOn() { return lsGet('vqa_e2e_stay') !== '0'; }
+  function pushDetail() { return lsGet('vqa_pushdetail') === '1'; }
+  function inputPw(ph, ac) { return h('input', { type: 'password', placeholder: ph, autocomplete: ac || 'off', 'aria-label': ph }); }
+  function finishUnlock(ok, msg, busyBtn) {
+    if (!ok) { msg.textContent = 'That did not match. Check it and try again.'; busyBtn.disabled = false; busyBtn.textContent = busyBtn.dataset.t; return; }
+    (stayOn() ? E2E.remember(S.user.uid) : E2E.forget(S.user.uid)).then(function () { S.locked = false; startListeners(S.user); afterUnlock(); render(); });
+  }
+  function viewLock() {
+    if (S.locked === 'offline') return h('div', { class: 'auth' }, h('div', { class: 'wbadge' }, icon('ai')), h('h1', { class: 'center', text: 'Could not check your privacy setting' }), h('p', { class: 'center mute', text: 'Your data stays closed until the app can check whether encryption is on. Check your connection and try again.' }),
+      h('div', { class: 'card stack' }, h('button', { text: 'Try again', onclick: function () { bootData(S.user); } }), h('button', { class: 'linkbtn', text: 'Sign out', onclick: function () { E2E.forget(S.user.uid); auth.signOut(); } })));
+    var rec = S.lockMode === 'rec', msg = h('p', { class: 'err', text: '' }), pw = rec ? h('input', { placeholder: 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX', autocomplete: 'off', autocapitalize: 'characters', 'aria-label': 'Recovery key' }) : inputPw('Your passphrase', 'current-password');
+    var go2 = h('button', { text: 'Unlock', 'data-t': 'Unlock', onclick: function () { if (!pw.value.trim()) return; go2.disabled = true; go2.textContent = 'Unlocking...'; msg.textContent = ''; (rec ? E2E.unlockCode(pw.value) : E2E.unlockPass(pw.value)).then(function (ok) { finishUnlock(ok, msg, go2); }); } });
+    pw.addEventListener('keydown', function (e) { if (e.key === 'Enter') go2.click(); });
+    return h('div', { class: 'auth' }, h('div', { class: 'wbadge' }, icon('ai')), h('h1', { class: 'center', text: 'Your data is locked' }),
+      h('p', { class: 'center mute', text: rec ? 'Type the recovery key you saved when you turned encryption on.' : 'Type your encryption passphrase. It never leaves this phone, and nobody at Vyqil can reset it.' }),
+      h('div', { class: 'card stack' }, pw, msg, go2,
+        h('button', { class: 'linkbtn', text: rec ? 'Use my passphrase instead' : 'I forgot my passphrase: use my recovery key', onclick: function () { S.lockMode = rec ? '' : 'rec'; render(); } }),
+        h('button', { class: 'linkbtn', text: 'I lost both: erase my data and start over', onclick: eraseAndStartOver }),
+        h('button', { class: 'linkbtn', text: 'Sign out', onclick: function () { E2E.forget(S.user.uid); auth.signOut(); } })));
+  }
+  async function eraseAndStartOver() {
+    if (prompt('Without your passphrase or recovery key your saved data cannot be opened by anyone. This ERASES all of it (notes, tasks, bills, chat, Vault) and turns encryption off so you can start fresh. Type ERASE to confirm.') !== 'ERASE') return;
+    try { await wipeCollections(); await E2E.forget(S.user.uid); E2E.reset(); S.locked = false; S.lockMode = ''; startListeners(S.user); render(); } catch (e) { alert(nice(e)); }
+  }
+  function copyText(t, btn) { try { navigator.clipboard.writeText(t).then(function () { btn.textContent = 'Copied'; }, function () { btn.textContent = 'Copy failed: select it by hand'; }); } catch (e) { btn.textContent = 'Copy failed: select it by hand'; } }
+  function saveFile(name, text) { var a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/plain' })), download: name }); document.body.appendChild(a); a.click(); a.remove(); }
+  function encCard() {
+    var c = h('div', { class: 'card stack' }, h('h2', { text: 'Encryption (end to end)' }));
+    if (!E2E.supported()) { c.appendChild(h('p', { class: 'mute', text: 'This browser cannot do encryption. Try Chrome on Android or Safari on iPhone.' })); return c; }
+    var msg = h('p', { class: 'err', text: S.encMsg || '' });
+    if (S.encUi === 'code') {
+      var codeConf = h('input', { placeholder: 'Last 4 characters', maxlength: 4, autocomplete: 'off', autocapitalize: 'characters', 'aria-label': 'Last 4 characters of the recovery key' }), cb = h('button', { class: 'small', text: 'Copy' });
+      cb.onclick = function () { copyText(S.encCode, cb); };
+      c.appendChild(h('p', { text: 'Encryption is on. This is your recovery key. It is shown ONE time. If you forget your passphrase it is the only other way in.' }));
+      c.appendChild(h('div', { class: 'recov', text: S.encCode }));
+      c.appendChild(h('div', { class: 'row' }, cb, h('button', { class: 'small ghost', text: 'Download as a file', onclick: function () { saveFile('vyqil-recovery-key.txt', 'Vyqil Assistant recovery key\n\n' + S.encCode + '\n\nKeep this somewhere safe and private. Anyone with it and your account can read your data.\n'); } })));
+      c.appendChild(h('p', { class: 'mute', text: 'Save it in a password manager or print it. Do not keep it only in this phone\'s notes next to your passphrase. To check you saved it, type the last 4 characters.' }));
+      c.appendChild(codeConf);
+      var cont = h('button', { text: 'I saved it', onclick: function () { if (codeConf.value.trim().toUpperCase() !== S.encCode.replace(/-/g, '').slice(-4)) { msg.textContent = 'Those are not the last 4 characters of the key above.'; return; } S.encCode = ''; S.encUi = ''; S.encMsg = ''; render(); } });
+      c.appendChild(msg); c.appendChild(cont);
+      c.appendChild(h('p', { class: 'mute', text: S.encProg || '' }));
+      return c;
+    }
+    if (!E2E.on()) {
+      c.appendChild(h('p', { class: 'mute', text: 'Right now your notes, tasks, bills, spending, chat, history and Vault are stored in your private area of the database, protected by Google but readable by Google and by Vyqil\'s database administrators if they ever looked.' }));
+      c.appendChild(h('p', { class: 'mute', text: 'Turning this on scrambles all of it on this phone before it is saved, with a key only your passphrase can open. Then nobody at Google or Vyqil can read what is stored.' }));
+      if (S.encUi === 'setup') {
+        var p1 = inputPw('New passphrase (10+ characters)', 'new-password'), p2 = inputPw('Type it again', 'new-password'), ack = h('input', { type: 'checkbox', 'aria-label': 'I understand' }), go2 = h('button', { text: 'Turn on encryption' });
+        go2.onclick = async function () {
+          msg.textContent = ''; var pr = E2E.passwordProblem(p1.value); if (pr) { msg.textContent = pr; return; } if (p1.value !== p2.value) { msg.textContent = 'The two passphrases do not match.'; return; } if (!ack.checked) { msg.textContent = 'Please tick the box to confirm you understand.'; return; }
+          go2.disabled = true; go2.textContent = 'Setting up... (a few seconds)';
+          try {
+            var made = await E2E.create(p1.value), rec = Object.assign({}, made.meta, { migrated: false });
+            await keysRef().set(rec); E2E.setMeta(rec);
+            if (stayOn()) await E2E.remember(S.user.uid); else await E2E.forget(S.user.uid);
+            S.encCode = made.code; S.encUi = 'code'; S.encProg = 'Encrypting your existing data...'; render();
+            migrateAll(function (n) { S.encProg = 'Encrypting your existing data... ' + n + ' items'; }).then(function (n) { S.encProg = 'Done: ' + n + ' existing items are now encrypted.'; if (S.tab === 'settings') render(); }, function (e) { S.encProg = 'Part of your data is not encrypted yet (' + nice(e) + '). Open the app again and it will finish.'; if (S.tab === 'settings') render(); });
+          } catch (e) { E2E.reset(); msg.textContent = nice(e); go2.disabled = false; go2.textContent = 'Turn on encryption'; }
+        };
+        c.appendChild(p1); c.appendChild(p2);
+        c.appendChild(h('label', { class: 'swrow' }, h('span', { class: 'swtxt' }, h('small', { text: 'I understand: if I forget my passphrase AND lose my recovery key, my saved data cannot be recovered by anyone, including Vyqil.' })), h('span', {}, ack)));
+        c.appendChild(msg); c.appendChild(go2); c.appendChild(h('button', { class: 'linkbtn', text: 'Cancel', onclick: function () { S.encUi = ''; render(); } }));
+      } else c.appendChild(h('button', { text: 'Set up encryption', onclick: function () { S.encUi = 'setup'; S.encMsg = ''; render(); } }));
+      c.appendChild(encHonest()); return c;
+    }
+    // encryption is on
+    c.appendChild(h('p', { class: 'ok', text: E2E.ready() ? 'On. Your data is encrypted and unlocked on this phone.' : 'On, but locked.' }));
+    if (S.encProg) c.appendChild(h('p', { class: 'mute', text: S.encProg }));
+    if (S.badCount) c.appendChild(h('p', { class: 'err', text: S.badCount + ' item(s) could not be opened with this key. They may have been saved under an older recovery key or changed by something else.' }));
+    function sw2(title, note, on, fn) { var inp = h('input', { type: 'checkbox', role: 'switch', 'aria-label': title }); inp.checked = on; inp.addEventListener('change', function () { fn(inp.checked); }); return h('label', { class: 'swrow' }, h('span', { class: 'swtxt' }, h('b', { text: title }), h('small', { text: note })), h('span', { class: 'sw' }, inp, h('i'))); }
+    c.appendChild(sw2('Stay unlocked on this phone', 'Keeps the key in this browser\'s private storage so you do not retype the passphrase each time. If someone could use this unlocked phone, they could read your data. Turn off to type the passphrase every time.', stayOn(), function (v) { lsSet('vqa_e2e_stay', v ? '1' : '0'); (v ? E2E.remember(S.user.uid) : E2E.forget(S.user.uid)); }));
+    c.appendChild(sw2('Show details in phone alerts', 'Alerts (reminders, bills due) are sent through our alert service so they can reach a closed app, which means their text is readable there. Off: alerts say only "You have a reminder" or "A bill is due", with no names or amounts.', pushDetail(), function (v) { lsSet('vqa_pushdetail', v ? '1' : '0'); PUSH.soon(); }));
+    var form = null;
+    if (S.encUi === 'pass') {
+      var o = inputPw('Current passphrase', 'current-password'), n1 = inputPw('New passphrase (10+ characters)', 'new-password'), n2 = inputPw('Type the new one again', 'new-password'), gb = h('button', { text: 'Change passphrase' });
+      gb.onclick = async function () { msg.textContent = ''; var pr = E2E.passwordProblem(n1.value); if (pr) { msg.textContent = pr; return; } if (n1.value !== n2.value) { msg.textContent = 'The two new passphrases do not match.'; return; } gb.disabled = true; gb.textContent = 'Working...'; var f = await E2E.changePass(o.value, n1.value); if (!f) { msg.textContent = 'The current passphrase is not right.'; gb.disabled = false; gb.textContent = 'Change passphrase'; return; } try { await keysRef().update(f); S.encUi = ''; S.encMsg = ''; S.notice = 'Passphrase changed. Your recovery key still works.'; render(); } catch (e) { msg.textContent = nice(e); gb.disabled = false; gb.textContent = 'Change passphrase'; } };
+      form = h('div', { class: 'stack' }, o, n1, n2, msg, gb, h('button', { class: 'linkbtn', text: 'Cancel', onclick: function () { S.encUi = ''; render(); } }));
+    } else if (S.encUi === 'newrec') {
+      var o2 = inputPw('Your passphrase', 'current-password'), gb2 = h('button', { text: 'Make a new recovery key' });
+      gb2.onclick = async function () { msg.textContent = ''; gb2.disabled = true; gb2.textContent = 'Working...'; var r = await E2E.newRecovery(o2.value); if (!r) { msg.textContent = 'That passphrase is not right.'; gb2.disabled = false; gb2.textContent = 'Make a new recovery key'; return; } try { await keysRef().update(r.fields); S.encCode = r.code; S.encUi = 'code'; S.encProg = 'The old recovery key no longer works.'; render(); } catch (e) { msg.textContent = nice(e); gb2.disabled = false; gb2.textContent = 'Make a new recovery key'; } };
+      form = h('div', { class: 'stack' }, h('p', { class: 'mute', text: 'The old recovery key will stop working.' }), o2, msg, gb2, h('button', { class: 'linkbtn', text: 'Cancel', onclick: function () { S.encUi = ''; render(); } }));
+    }
+    if (form) c.appendChild(form);
+    else c.appendChild(h('div', { class: 'stack' },
+      h('button', { class: 'ghost', text: 'Lock now', onclick: function () { E2E.forget(S.user.uid).then(function () { E2E.lock(); S.unsubs.forEach(function (f) { f(); }); S.unsubs = []; S.tasks = S.notes = S.vault = S.memories = S.history = S.chats = S.approvals = S.bills = S.expenses = S.saved = []; S.budget = 0; S.locked = true; S.lockMode = ''; render(); }); } }),
+      h('button', { class: 'ghost', text: 'Change passphrase', onclick: function () { S.encUi = 'pass'; S.encMsg = ''; render(); } }),
+      h('button', { class: 'ghost', text: 'Make a new recovery key', onclick: function () { S.encUi = 'newrec'; S.encMsg = ''; render(); } })));
+    c.appendChild(encHonest()); return c;
+  }
+  function encHonest() {
+    return h('div', { class: 'honest' }, h('b', { text: 'What this does and does not do' }),
+      h('p', { class: 'mute', text: 'Protected: the contents of your notes, tasks, reminders, bills, spending, chat, history, saved items, memory, budget and Vault are scrambled on your phone before they are saved. The database, Google and Vyqil hold only scrambled text.' }),
+      h('p', { class: 'mute', text: 'Not protected: (1) When you ask the AI something, that message and a small part of your notes, tasks and memory are sent in readable form to the AI company so it can answer. Emails, phone numbers and card-style numbers are hidden first; photos cannot be. (2) Voice recordings go to Cloudflare to become text. (3) Phone alerts go through our alert service (see the switch above). (4) When items were created, how many you have, and how large they are stay visible, and so does your AI token usage. (5) The app itself is served from vyqil.com, so you trust that the app code is not changed. (6) If you forget your passphrase and lose your recovery key, your data is gone for good.' }));
   }
   function viewSettings() {
     var el = h('div', {}, h('h1', { text: 'Settings' }), h('div', { class: 'card profile' }, h('div', { class: 'avatar big', text: ((S.user.displayName || S.user.email || 'V').charAt(0)).toUpperCase() }), h('div', {}, h('b', { text: S.user.displayName || (S.user.email || '').split('@')[0] }), h('div', { class: 'mute', text: S.user.email || '' }))));
@@ -1073,9 +1239,14 @@
       tc.appendChild(h('button', { class: 'small', disabled: true, text: 'Buy 1,000,000 more tokens for $1 (coming soon)' }));
     } else tc.appendChild(h('p', { class: 'mute', text: 'The token counter appears once the assistant server has the new update.' }));
     el.appendChild(tc);
+    function vsw(title, note, on, fn) { var inp = h('input', { type: 'checkbox', role: 'switch', 'aria-label': title }); inp.checked = on; inp.addEventListener('change', function () { fn(inp.checked); }); return h('label', { class: 'swrow' }, h('span', { class: 'swtxt' }, h('b', { text: title }), h('small', { text: note })), h('span', { class: 'sw' }, inp, h('i'))); }
     var vc = h('div', { class: 'card stack' }, h('h2', { text: 'Voice typing' }),
       h('p', { class: 'mute', text: 'How long you can pause while talking before it sends. A longer pause means it never cuts you off mid-thought. You can always tap Done to send sooner.' }),
       seg(PAUSES.map(function (p) { return [p[0], p[1] + ' (' + (p[2] / 1000).toFixed(1) + 's)']; }), pauseKey(), function (k) { setPause(k); render(); }),
+      h('p', { class: 'mute', text: 'Language you speak. Choosing it (instead of Detect) is the biggest single boost to accuracy, because short clips are easy to mistake for another language.' }),
+      seg(VLANGS, langKey(), function (k) { lsSet('vqa_vlang', k); render(); }),
+      vsw('Help it spell my words', 'Sends a short list of your own words (store, bill and task names, up to about 200 characters) with the recording to Cloudflare so names come out right. Off if you would rather it never sees them.', hintOn(), function (v) { lsSet('vqa_vhint', v ? '1' : '0'); }),
+      vsw('Show what I said before sending', 'The words are put in the message box so you can fix them first. Applies to the microphone buttons on Home and in the chat, not to hands-free.', reviewOn(), function (v) { lsSet('vqa_vreview', v ? '1' : '0'); }),
       h('p', { class: 'mute', text: STT.ok ? 'Voice typing is on: your recording is sent to Cloudflare\'s speech-to-text to become words, and Vyqil does not save the audio.' : 'The server does not have the new voice typing yet, so the browser\'s own speech service is used.' }));
     el.appendChild(vc);
     var tk = h('div', { class: 'card stack' }, h('h2', { text: 'Talk back' }));
@@ -1112,24 +1283,30 @@
     var nc = h('div', { class: 'card' }, h('h2', { text: 'Reminders' }), h('p', { class: 'mute', text: 'Reminders also show on Home, and pop up as a notification while the app is open.' }));
     nc.appendChild(h('button', { class: 'ghost', text: ('Notification' in window) ? (Notification.permission === 'granted' ? 'Notifications are on' : 'Turn on notifications') : 'Notifications not supported here', disabled: !('Notification' in window) || Notification.permission === 'granted', onclick: function () { Notification.requestPermission().then(render); } }));
     el.appendChild(nc);
+    el.appendChild(encCard());
     el.appendChild(h('div', { class: 'card' }, h('h2', { text: 'Your data and privacy' }),
-      h('p', { class: 'mute', text: 'Your notes, tasks, bills, spending, chat and history are stored in your own private area of Firebase. The database rules let only your account read or change them. They are encrypted in transit and at rest by Google, but they are not end-to-end encrypted, so Google can technically access stored data. When you use the AI, your message plus a small part of your memory, notes and open tasks is sent to the AI company that answers it. Before that, emails, phone numbers, card-style numbers and similar details are replaced with placeholders, but names and details written in normal sentences are not hidden. If you use the microphone, the speech service built into your browser turns your voice into text first. Quick commands such as "add task" are handled on our server and are not sent to an AI company. Nothing is sold or used for ads.' }),
-      h('div', { class: 'stack' }, h('button', { class: 'ghost', text: 'Download all my data', onclick: exportAll }), h('button', { class: 'danger', text: 'Delete all my data and account', onclick: wipe }), h('button', { class: 'ghost', text: 'Sign out', onclick: function () { PUSH.disable().catch(function () { }).then(function () { auth.signOut(); }); } }))));
+      h('p', { class: 'mute', text: 'Your notes, tasks, bills, spending, chat and history are stored in your own private area of Firebase. The database rules let only your account read or change them. They are encrypted in transit and at rest by Google. Unless you turn on end-to-end encryption above, Google can technically access stored data; with it on, only scrambled text is stored. When you use the AI, your message plus a small part of your memory, notes and open tasks is sent to the AI company that answers it. Before that, emails, phone numbers, card-style numbers and similar details are replaced with placeholders, but names and details written in normal sentences are not hidden. If you use the microphone, the speech service built into your browser turns your voice into text first. Quick commands such as "add task" are handled on our server and are not sent to an AI company. Nothing is sold or used for ads.' }),
+      h('div', { class: 'stack' }, h('button', { class: 'ghost', text: 'Download all my data', onclick: exportAll }), h('button', { class: 'danger', text: 'Delete all my data and account', onclick: wipe }), h('button', { class: 'ghost', text: 'Sign out', onclick: function () { PUSH.disable().catch(function () { }).then(function () { return E2E.forget(S.user.uid); }).then(function () { auth.signOut(); }); } }))));
     return el;
   }
   async function loadHealth() { try { var r = await fetch(API + '/api/health'); S.health = await r.json(); } catch (e) { S.health = { error: 'Could not reach the assistant server.' }; } if (S.tab === 'settings') render(); }
   async function exportAll() {
     try {
       var out = { exportedAt: new Date().toISOString(), email: S.user.email };
-      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses', 'saved', 'vault']) { var s = await col(n).get(); out[n] = s.docs.map(function (d) { var o = d.data(); Object.keys(o).forEach(function (k) { if (o[k] && o[k].toMillis) o[k] = new Date(o[k].toMillis()).toISOString(); }); o.id = d.id; return o; }); }
+      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses', 'saved', 'vault']) { var s = await col(n).get(); out[n] = (await Promise.all(s.docs.map(function (d) { return openDoc(n, d); }))).map(function (o) { delete o._e; delete o._bad; Object.keys(o).forEach(function (k) { if (o[k] && o[k].toMillis) o[k] = new Date(o[k].toMillis()).toISOString(); }); return o; }); }
       var a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' })), download: 'vyqil-assistant-data.json' }); document.body.appendChild(a); a.click(); a.remove();
     } catch (e) { S.notice = nice(e); render(); }
+  }
+  async function wipeCollections() {   // deletes everything stored for this person, including the encryption key record
+    for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses', 'saved', 'vault']) { var again = true; while (again) { var s = await col(n).limit(400).get(); again = !s.empty; var b = db.batch(); s.docs.forEach(function (d) { b.delete(d.ref); }); if (again) await b.commit(); } }
+    try { await finRef().delete(); } catch (e) { /* none */ }
+    try { await keysRef().delete(); } catch (e) { /* none */ }
   }
   async function wipe() {
     if (prompt('This permanently deletes everything and your account. Type DELETE to confirm.') !== 'DELETE') return;
     try {
       await PUSH.disable().catch(function () { });
-      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses', 'saved', 'vault']) { var again = true; while (again) { var s = await col(n).limit(400).get(); again = !s.empty; var b = db.batch(); s.docs.forEach(function (d) { b.delete(d.ref); }); if (again) await b.commit(); } }
+      await wipeCollections(); await E2E.forget(S.user.uid);
       try { await S.user.delete(); } catch (e) { alert('Your data is deleted. To remove the account itself, sign out, sign in again and tap this button once more.'); }
       auth.signOut();
     } catch (e) { S.notice = nice(e); render(); }
@@ -1160,6 +1337,7 @@
   function render() {
     var keepScroll = window.scrollY; clear(root);
     if (!S.user) { root.appendChild(S.welcome ? viewWelcome() : viewAuth()); return; }
+    if (S.locked) { root.appendChild(viewLock()); return; }
     var v = { home: viewHome, planner: viewPlanner, chat: viewChat, finance: viewFinance, more: viewMore, notes: viewNotes, vault: viewVault, saved: viewSaved, memory: viewMemory, history: viewHistory, settings: viewSettings, timer: function () { return viewTimer(false); }, focus: function () { return viewTimer(true); }, calc: viewCalc }[S.tab]();
     if (['notes', 'vault', 'saved', 'memory', 'history', 'settings'].indexOf(S.tab) >= 0) v.insertBefore(h('button', { class: 'backlink', onclick: function () { go('more'); } }, icon('back'), h('span', { text: 'More' })), v.firstChild);
     root.appendChild(v);
@@ -1176,27 +1354,67 @@
 
   // ---------- live data ----------
   function listen(name, q, key) {
-    return q.onSnapshot(function (s) { S[key] = s.docs.map(function (d) { var o = d.data(); o.id = d.id; if (o.createdAt === null) o.createdAt = Date.now(); return o; }); if (key === 'tasks' || key === 'bills') PUSH.soon(); render(); }, function (e) { S.notice = nice(e); render(); });
+    var seq = 0;
+    return q.onSnapshot(function (s) { var my = ++seq; Promise.all(s.docs.map(function (d) { return openDoc(name, d); })).then(function (arr) { if (my !== seq || !S.user) return; S[key] = arr; if (key === 'tasks' || key === 'bills') PUSH.soon(); render(); }); }, function (e) { S.notice = nice(e); render(); });
+  }
+  function startListeners(u) {
+    var ms0 = new Date(); ms0.setDate(1); ms0.setHours(0, 0, 0, 0);
+    S.unsubs.forEach(function (f) { f(); });
+    var finSeq = 0;
+    S.unsubs = [
+      listen('tasks', col('tasks').orderBy('createdAt', 'desc').limit(200), 'tasks'),
+      listen('notes', col('notes').orderBy('createdAt', 'desc').limit(300), 'notes'),
+      listen('memories', col('memories').orderBy('createdAt', 'desc').limit(200), 'memories'),
+      listen('history', col('history').orderBy('createdAt', 'desc').limit(60), 'history'),
+      listen('chats', col('chats').orderBy('createdAt', 'desc').limit(30), 'chats'),
+      listen('approvals', col('approvals').where('status', '==', 'pending').limit(20), 'approvals'),
+      listen('usage', col('usage').where('createdAt', '>=', ms0).limit(1000), 'usage'),
+      listen('vault', col('vault').orderBy('createdAt', 'desc').limit(200), 'vault'),
+      listen('saved', col('saved').orderBy('createdAt', 'desc').limit(100), 'saved'),
+      listen('bills', col('bills').orderBy('createdAt', 'desc').limit(200), 'bills'),
+      listen('expenses', col('expenses').where('createdAt', '>=', ms0).limit(500), 'expenses'),
+      db.collection('users').doc(u.uid).collection('settings').doc('finance').onSnapshot(function (d) { var my = ++finSeq; openDoc('settings', d).then(function (o) { if (my !== finSeq || !S.user) return; S.budget = o ? (+o.budget || 0) : 0; render(); }); }, function () { /* optional */ })
+    ];
+  }
+  // Finds out whether this account has encryption on. If it does and this phone does not hold the key, the lock screen appears and nothing is read.
+  async function bootData(u) {
+    var uid = u.uid; S.locked = false; S.badCount = 0;
+    try {
+      var kd = await db.collection('users').doc(uid).collection('keys').doc('main').get();
+      if (!S.user || S.user.uid !== uid) return;
+      E2E.reset();
+      if (kd.exists) {
+        E2E.setMeta(kd.data());
+        var got = await E2E.recall(uid); if (got && !(await E2E.verify())) { E2E.lock(); await E2E.forget(uid); got = false; }
+        if (!got) { S.locked = true; render(); return; }
+      }
+    } catch (e) {
+      if (!S.user || S.user.uid !== uid) return;
+      if (e && e.code === 'permission-denied') E2E.reset();   // the database rules do not know about encryption yet: carry on without it
+      else { S.locked = 'offline'; render(); return; }
+    }
+    startListeners(u); afterUnlock();
+  }
+  // If a setup was interrupted, finish encrypting what is left (once, quietly).
+  function afterUnlock() { var m = E2E.meta(); if (E2E.on() && E2E.ready() && m && m.migrated === false) migrateAll(function () { }).catch(function () { /* tried again next time */ }); }
+  async function migrateAll(progress) {
+    guardLocked(); var done = 0, uid = S.user.uid;
+    for (var ni = 0; ni < SECRET_COLS.length; ni++) {
+      var name = SECRET_COLS[ni], snap = await col(name).get(), todo = snap.docs.filter(function (d) { return typeof d.data().enc !== 'string'; });
+      for (var i = 0; i < todo.length; i += 100) {
+        var b = db.batch(), part = todo.slice(i, i + 100);
+        for (var k = 0; k < part.length; k++) b.set(part[k].ref, await pack(name, part[k].id, part[k].data()));
+        await b.commit(); done += part.length; progress(done);
+      }
+    }
+    var fs = await finRef().get(); if (fs.exists && typeof fs.data().enc !== 'string') { await finRef().set(await pack('settings', 'finance', fs.data())); done++; progress(done); }
+    await keysRef().update({ migrated: true }); var m = E2E.meta(); if (m) m.migrated = true;
+    return done;
   }
   auth.onAuthStateChanged(function (u) {
     S.unsubs.forEach(function (f) { f(); }); S.unsubs = []; S.tokens = null; S.user = u; if (u) setTimeout(loadTokens, 0); S.tasks = S.notes = S.vault = S.memories = S.history = S.chats = S.approvals = S.usage = S.bills = S.expenses = S.saved = []; S.budget = 0; S.tab = 'home'; if (u) S.welcome = false; S.health = null;
-    if (u) {
-      var ms0 = new Date(); ms0.setDate(1); ms0.setHours(0, 0, 0, 0);
-      S.unsubs = [
-        listen('tasks', col('tasks').orderBy('createdAt', 'desc').limit(200), 'tasks'),
-        listen('notes', col('notes').orderBy('createdAt', 'desc').limit(300), 'notes'),
-        listen('memories', col('memories').orderBy('createdAt', 'desc').limit(200), 'memories'),
-        listen('history', col('history').orderBy('createdAt', 'desc').limit(60), 'history'),
-        listen('chats', col('chats').orderBy('createdAt', 'desc').limit(30), 'chats'),
-        listen('approvals', col('approvals').where('status', '==', 'pending').limit(20), 'approvals'),
-        listen('usage', col('usage').where('createdAt', '>=', ms0).limit(1000), 'usage'),
-        listen('vault', col('vault').orderBy('createdAt', 'desc').limit(200), 'vault'),
-        listen('saved', col('saved').orderBy('createdAt', 'desc').limit(100), 'saved'),
-        listen('bills', col('bills').orderBy('createdAt', 'desc').limit(200), 'bills'),
-        listen('expenses', col('expenses').where('createdAt', '>=', ms0).limit(500), 'expenses'),
-        db.collection('users').doc(u.uid).collection('settings').doc('finance').onSnapshot(function (d) { S.budget = d.exists ? (+d.data().budget || 0) : 0; render(); }, function () { /* optional */ })
-      ];
-    }
+    S.locked = false; S.encUi = ''; S.encCode = ''; E2E.reset();
+    if (u) bootData(u);
     render();
   });
   render();
