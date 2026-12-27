@@ -57,10 +57,8 @@
     const DOWNLOADS = {
         "Backpack": "https://backpack.app/download",
         "Exodus": "https://www.exodus.com/download/",
-        "OKX Wallet": "https://www.okx.com/download",
         "Bitget Wallet": "https://web3.bitget.com/en/wallet-download",
         "TokenPocket": "https://www.tokenpocket.pro/en/download/app",
-        "OneKey": "https://onekey.so/download/",
         "Trust Wallet": "https://trustwallet.com/download"
     };
 
