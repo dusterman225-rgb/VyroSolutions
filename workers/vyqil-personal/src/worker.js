@@ -59,7 +59,7 @@ export default {
     const cors = req.headers.get('Origin') && req.headers.get('Origin') !== url.origin ? { 'Access-Control-Allow-Origin': req.headers.get('Origin'), 'Vary': 'Origin' } : {};
 
     if (url.pathname === '/api/health' && req.method === 'GET')
-      return out({ ok: true, service: 'vyqil-personal', projectSet: !!env.FIREBASE_PROJECT_ID && !/^REPLACE/.test(env.FIREBASE_PROJECT_ID), projectId: String(env.FIREBASE_PROJECT_ID || '').slice(0, 60), models: configured(env), pricesVersion: PRICES_VERSION, stt: !!env.AI }, 200, cors);
+      return out({ ok: true, service: 'vyqil-personal', twoStep: { code: true, ready: !!env.TFA_MASTER_KEY }, projectSet: !!env.FIREBASE_PROJECT_ID && !/^REPLACE/.test(env.FIREBASE_PROJECT_ID), projectId: String(env.FIREBASE_PROJECT_ID || '').slice(0, 60), models: configured(env), pricesVersion: PRICES_VERSION, stt: !!env.AI }, 200, cors);
 
     if (url.pathname === '/api/chat' && req.method === 'POST') {
       const me = await whoIs(req, env);
@@ -139,6 +139,16 @@ export default {
       if (Number(req.headers.get('Content-Length') || 0) > 60000) return out({ error: 'too-big' }, 413, cors);
       const text = await req.text(); if (text.length > 60000) return out({ error: 'too-big' }, 413, cors);
       const r = await env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub' + url.pathname.replace('/api/push', ''), { method: 'POST', headers: { 'x-uid': me.uid }, body: text });
+      let j = {}; try { j = await r.json(); } catch (e) { /* empty */ }
+      return out(j, r.status, cors);
+    }
+    if (url.pathname === '/api/signin/ping' && req.method === 'POST') {   // new-device sign-in alert (never blocks signing in)
+      if (!env.HUB) return out({ ok: true }, 200, cors);
+      const me = await whoIs(req, env);
+      if (!me) return out({ error: 'sign-in', why: lastFail }, 401, cors);
+      if (await tfaLocked(env, me, req)) return out(LOCKED_REPLY, 401, cors);
+      let body = {}; try { if (Number(req.headers.get('Content-Length') || 0) < 2000) body = await req.json(); } catch (e) { body = {}; }
+      const r = await env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub/signin', { method: 'POST', headers: { 'x-uid': me.uid }, body: JSON.stringify({ device: body && body.device }) });
       let j = {}; try { j = await r.json(); } catch (e) { /* empty */ }
       return out(j, r.status, cors);
     }
