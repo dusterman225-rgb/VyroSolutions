@@ -189,7 +189,11 @@ function showScreen(screen, options) {
     if (screen.id === "security-screen" || screen === securityScreen) {
         loadMyVerificationWord();
         const tfaBox = document.getElementById("pay-2fa-box");
-        if (tfaBox && window.VQ2FA && firebaseAuth.currentUser) window.VQ2FA.card(tfaBox, firebaseAuth.currentUser);
+        if (tfaBox) {
+            if (!window.VQ2FA) tfaBox.textContent = "The two-step sign-in code did not load (tfa.js). Fully close and reopen VyqilPay.";
+            else if (!firebaseAuth.currentUser) tfaBox.textContent = "Please sign in again to manage two-step sign-in.";
+            else { try { window.VQ2FA.card(tfaBox, firebaseAuth.currentUser); } catch (e) { tfaBox.textContent = "Could not load two-step sign-in: " + (e && e.message ? e.message : e); } }
+        }
     }
 
     if (screen.id === "home-screen" && typeof window.refreshHomeBalance === "function") {
