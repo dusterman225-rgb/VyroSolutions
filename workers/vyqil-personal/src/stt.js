@@ -39,14 +39,44 @@ export function pieces(pcm, rate) {
   return out;
 }
 
-export async function transcribe(env, wav) {
+// ---- accuracy helpers ----
+export const LANGS = ['en', 'es', 'fr', 'de', 'pt', 'it'];
+export function cleanLang(v) { v = String(v || '').toLowerCase().slice(0, 5); return LANGS.indexOf(v) >= 0 ? v : ''; }   // '' = let the model detect the language
+export function cleanHint(v) { return String(v || '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220); }
+export function rmsOf(pcm) {   // loudness of a 16-bit recording, 0 (silence) to 1 (full scale)
+  const dv = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength - (pcm.byteLength % 2)), n = dv.byteLength / 2; if (!n) return 0;
+  let sum = 0; for (let i = 0; i < n; i++) { const v = dv.getInt16(i * 2, true) / 32768; sum += v * v; }
+  return Math.sqrt(sum / n);
+}
+export const SILENT = 0.0025;   // below this the clip is treated as silence and is not sent to the model at all
+// Speech models invent stock phrases when they are fed silence or room noise. A clip that is quiet and comes back as only one of these is dropped.
+const PHANTOM = /^(?:\W*(?:thank you(?: so much)?(?: for watching)?|thanks(?: for watching)?|thanks for listening|you|bye(?:-bye)?|okay|ok|yeah|uh|um|hmm|so|please subscribe(?: to (?:my|the) channel)?|subtitles by .*|www\..*))?\W*$/i;
+export function tidy(text, level) {
+  let t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  if (level < 0.02 && PHANTOM.test(t)) return '';
+  t = t.replace(/\b(\w+(?:\s+\w+){0,3}?)(?:[\s,.]+\1\b){3,}/gi, '$1');   // "the the the the" or a looping phrase becomes one
+  t = t.replace(/\bvyqil\s*pay\b/gi, 'VyqilPay').replace(/\b(?:vick?[ie]l|vy?k[iey]l|vi[ck]?[kq]u?[iey]l|vyquil|vyqel|viquil|vikil|vikal|vickel|vickal|bikil)(?=\b)/gi, 'Vyqil').replace(/\bvyqilpay\b/gi, 'VyqilPay');
+  return t.trim();
+}
+async function runModel(env, wavB64, opts) {
+  const base = { audio: wavB64, vad_filter: true }, extra = {};
+  if (opts && opts.lang) extra.language = opts.lang;
+  if (opts && opts.hint) extra.initial_prompt = opts.hint;
+  if (Object.keys(extra).length) { try { return await env.AI.run(MODEL, Object.assign({}, base, extra)); } catch (e) { /* the model did not accept the extras: try again plain */ } }
+  return env.AI.run(MODEL, base);
+}
+
+export async function transcribe(env, wav, opts) {
   const w = parseWav(wav); if (!w) return { error: 'bad-audio' };
   if (w.seconds < 0.3) return { error: 'too-short' };
   if (w.seconds > MAX_SECONDS + 2) return { error: 'too-long' };
+  if (rmsOf(w.pcm) < SILENT) return { error: 'no-speech' };
   const texts = [];
   for (const p of pieces(w.pcm, w.rate)) {
-    const r = await env.AI.run(MODEL, { audio: b64(wavFrom(p, w.rate)), vad_filter: true });
-    const t = r && typeof r.text === 'string' ? r.text.trim() : '';
+    const level = rmsOf(p); if (level < SILENT) continue;
+    const r = await runModel(env, b64(wavFrom(p, w.rate)), opts);
+    const t = tidy(r && typeof r.text === 'string' ? r.text : '', level);
     if (t) texts.push(t);
   }
   return { text: texts.join(' ').replace(/\s+/g, ' ').trim().slice(0, 4000), seconds: w.seconds };

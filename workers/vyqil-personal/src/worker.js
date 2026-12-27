@@ -2,7 +2,7 @@ import { whoIs, lastFail } from './auth.js';
 import { chat } from './gateway.js';
 import { configured, PRICES_VERSION } from './providers.js';
 import { meterState, meterAdd, voiceUsed, voiceAdd } from './meter.js';
-import { transcribe, MAX_SECONDS } from './stt.js';
+import { transcribe, MAX_SECONDS, cleanLang, cleanHint } from './stt.js';
 import { scan, scanReady, MAX_IMAGE_B64 } from './scan.js';
 
 const SAFE = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
@@ -72,7 +72,7 @@ export default {
       const buf = await req.arrayBuffer(); if (buf.byteLength > 4200000) return out({ error: 'too-big' }, 413, cors);
       const cap = Math.max(60, +env.VOICE_DAILY_SECONDS || 1800);
       if ((await voiceUsed(env, me.uid, now)) >= cap) return out({ error: 'voice-limit', message: 'You have used today\'s voice typing. It resets tomorrow; you can still type.' }, 429, cors);
-      let r; try { r = await transcribe(env, buf); } catch (e) { return out({ error: 'stt-failed' }, 502, cors); }
+      let r; try { r = await transcribe(env, buf, { lang: cleanLang(url.searchParams.get('lang')), hint: cleanHint(url.searchParams.get('hint')) }); } catch (e) { return out({ error: 'stt-failed' }, 502, cors); }
       if (r.error) return out({ error: r.error }, r.error === 'bad-audio' ? 400 : 422, cors);
       await voiceAdd(env, me.uid, now, r.seconds);
       return out({ ok: true, text: r.text, seconds: Math.round(r.seconds * 10) / 10 }, 200, cors);
