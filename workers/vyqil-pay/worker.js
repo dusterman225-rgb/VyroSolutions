@@ -1,3 +1,4 @@
+import { tfaRoute, checkProof } from './tfa.js';
 // VyqilPay receipts, encrypted. Backend only: the app sends each payment receipt and payment request here instead of writing it to the database directly.
 //
 // What this worker does
@@ -34,7 +35,7 @@ const COLS = {
 function origins(env) { return String(env.ALLOWED_ORIGIN || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
 function cors(env, origin) {
   const ok = origins(env).indexOf(origin) >= 0;
-  return { 'Access-Control-Allow-Origin': ok ? origin : (origins(env)[0] || ''), 'Access-Control-Allow-Methods': 'POST, GET, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Vary': 'Origin' };
+  return { 'Access-Control-Allow-Origin': ok ? origin : (origins(env)[0] || ''), 'Access-Control-Allow-Methods': 'POST, GET, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Vq-2fa', 'Vary': 'Origin' };
 }
 const SAFE = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 function reply(env, origin, obj, status) { return new Response(JSON.stringify(obj), { status: status || 200, headers: Object.assign({ 'Content-Type': 'application/json' }, SAFE, cors(env, origin)) }); }
@@ -89,7 +90,7 @@ async function whoIs(req, env) {
   const jwk = (await keys()).filter(function (k) { return k.kid === head.kid; })[0]; if (!jwk) return null;
   const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
   const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, d64(p[2]), enc.encode(p[0] + '.' + p[1]));
-  return ok ? { uid: claims.sub, verified: claims.email_verified === true, token: t } : null;
+  return ok ? { uid: claims.sub, email: String(claims.email || '').toLowerCase(), verified: claims.email_verified === true, token: t } : null;
 }
 
 // ---- Firestore (REST), always AS the person asking, so the database rules apply to every read and write ----
@@ -202,16 +203,24 @@ export default {
           if (!env.HUB) return reply(env, origin, { error: 'push-not-set-up', detail: 'Payment alerts are not set up on the server yet.' }, 503);
           return reply(env, origin, await (await env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub/vapid')).json());
         }
-        return reply(env, origin, { ok: true, service: 'vyqil-pay', configured: !!env.PAY_MASTER_KEY, alerts: !!env.HUB });
+        return reply(env, origin, { ok: true, service: 'vyqil-pay', configured: !!env.PAY_MASTER_KEY, alerts: !!env.HUB, twoStep: { code: true, ready: !!env.TFA_MASTER_KEY } });
       }
       if (req.method !== 'POST') return reply(env, origin, { error: 'POST only' }, 405);
       if (origins(env).indexOf(origin) < 0) return reply(env, origin, { error: 'origin-not-allowed' }, 403);
       const path = new URL(req.url).pathname;
       const PUSHES = ['/push/join', '/push/off', '/push/test'];
-      if (['/save', '/open'].concat(PUSHES).indexOf(path) < 0) return reply(env, origin, { error: 'not-found' }, 404);
+      const TFAS = ['/2fa/status', '/2fa/begin', '/2fa/enable', '/2fa/verify', '/2fa/disable'];
+      if (['/save', '/open'].concat(PUSHES, TFAS).indexOf(path) < 0) return reply(env, origin, { error: 'not-found' }, 404);
       const len = Number(req.headers.get('Content-Length') || 0); if (len > 20000) return reply(env, origin, { error: 'too-large' }, 413);
       const who = await whoIs(req, env); if (!who) return reply(env, origin, { error: 'signin', detail: 'Please sign in again.' }, 401);
       let b; try { b = await req.json(); } catch (e) { return reply(env, origin, { error: 'bad-json' }, 400); }
+      if (TFAS.indexOf(path) >= 0) {
+        if (!env.HUB) return reply(env, origin, { error: 'not-set-up', detail: 'Two-step sign-in is not set up on the server yet.' }, 503);
+        const o2 = await tfaRoute(env, who, path, b || {}, tfaStore(env));
+        return reply(env, origin, o2.body, o2.status);
+      }
+      // An account with two-step sign-in on must show its proof on every request below.
+      if (await tfaLocked(env, who, req)) return reply(env, origin, { error: '2fa-required', detail: 'Enter your two-step code again.' }, 401);
       if (PUSHES.indexOf(path) >= 0) {
         if (!env.HUB) return reply(env, origin, { error: 'push-not-set-up', detail: 'Payment alerts are not set up on the server yet.' }, 503);
         const hr = await env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub' + path.replace('/push', ''), { method: 'POST', headers: { 'x-uid': who.uid }, body: JSON.stringify(b || {}) });
@@ -232,5 +241,15 @@ export default {
     }
   }
 };
+// ---- two-step sign-in (authenticator app). Records live in the alert database (the HUB Durable Object). ----
+function tfaStore(env) {
+  const hub = env.HUB.get(env.HUB.idFromName('tfa'));
+  return async function (op, uid, v) { const r = await hub.fetch('https://hub/tfa', { method: 'POST', headers: { 'x-uid': 'tfa' }, body: JSON.stringify({ op: op, uid: uid, v: v }) }); return (await r.json()).v; };
+}
+async function tfaLocked(env, who, req) {
+  if (!env.TFA_MASTER_KEY || !env.HUB) return false;   // not switched on for the server: nobody is locked out
+  const rec = await tfaStore(env)('get', who.uid);
+  return !!(rec && rec.on && !(await checkProof(env, who.uid, req.headers.get('X-Vq-2fa'))));
+}
 export { seal, open };
 export { PayHub } from './payhub.js';
