@@ -580,11 +580,13 @@
         list.sort(function (a, b) { return b.time - a.time; });
         const recent = list.slice(0, 50);
 
-        await refreshStatuses(recent, me.uid);
-        await Promise.all(recent.filter(function (r) { return r.direction === "received" && r.status !== "Failed"; }).map(async function (r) {
+        // The sender's own payments: update from the chain. Payments you RECEIVED are never trusted from the stored label
+        // (the sender can write it); they show Confirmed only after this device checks the transfer itself on the chain.
+        await refreshStatuses(recent.filter(function (r) { return r.direction === "sent"; }), me.uid);
+        await Promise.all(recent.filter(function (r) { return r.direction === "received"; }).map(async function (r) {
             const v = await verifyReceived(r);
-            if (v === "Unverified" || v === "Failed") r.status = v;
-            else if (v === "Confirmed" && r.status === "Submitted") r.status = "Confirmed";
+            if (v === "Unverified" || v === "Failed" || v === "Confirmed") r.status = v;
+            else r.status = "Submitted";   // could not check yet: show as waiting, never as Confirmed
         }));
         return recent;
     }
