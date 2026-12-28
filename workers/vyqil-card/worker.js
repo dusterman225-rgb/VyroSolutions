@@ -94,7 +94,8 @@ const OWNER_LEVEL = ['owner', 'gm'];
 
 
 // Two-step sign-in lock: if this person turned on authenticator-app codes, the request must carry the proof the code screen gave them.
-// Asks vyqil-push (service binding PUSH). If PUSH is missing or cannot be reached the request goes through, so an outage never locks a business out.
+// Asks vyqil-push (service binding PUSH). If PUSH is not connected at all, 2FA is not set up for this worker and requests go through.
+// If PUSH is connected but cannot answer, the request is refused ('2fa-unavailable') rather than letting it through unchecked.
 const tfaSeen = {};
 async function tfaOk(req, env, token, origin) {
   if (!env.PUSH) return true;
@@ -102,11 +103,15 @@ async function tfaOk(req, env, token, origin) {
   if (hit && hit > Date.now()) return true;
   try {
     const r = await env.PUSH.fetch('https://push/2fa/status', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Origin: origin }, body: JSON.stringify({ proof: proof }) });
-    if (r.status !== 200) return true;
+    if (r.status !== 200) {
+      if (r.status < 500) return true;   // 4xx: the request itself was not a valid sign-in; the worker's own checks decide
+      let e0 = {}; try { e0 = await r.json(); } catch (x) { /* empty */ }
+      return e0.error === 'not-set-up' ? true : 'down';   // two-step not switched on at the alert worker: nobody has it on yet
+    }
     const j = await r.json();
     if (!j.enrolled || j.proofOk) { tfaSeen[ck] = Date.now() + 60000; const ks = Object.keys(tfaSeen); if (ks.length > 500) delete tfaSeen[ks[0]]; return true; }
     return false;
-  } catch (e) { return true; }
+  } catch (e) { return 'down'; }
 }
 
 // ---------------- the router ----------------
@@ -135,7 +140,9 @@ export default {
       const bizId = String(body.bizId || ''); if (!BIZ_RE.test(bizId)) return reply(env, origin, { error: 'bad-business' }, 400);
       const who = await verifyToken((req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''), env);
       if (!who) return reply(env, origin, { error: 'signin', detail: 'Please sign in again.' }, 401);
-      if (!(await tfaOk(req, env, who.token, origin))) return reply(env, origin, { error: '2fa-required', detail: 'Enter your two-step code again.' }, 401);
+      const tf = await tfaOk(req, env, who.token, origin);
+      if (tf === 'down') return reply(env, origin, { error: '2fa-unavailable', detail: 'The two-step check is not answering. Try again in a minute.' }, 503);
+      if (!tf) return reply(env, origin, { error: '2fa-required', detail: 'Enter your two-step code again.' }, 401);
       const role = await roleOf(env, bizId, who);
       if (!role) return reply(env, origin, { error: 'not-allowed', detail: 'You are not on this business team.' }, 403);
       const ownerLevel = OWNER_LEVEL.indexOf(role) >= 0;
