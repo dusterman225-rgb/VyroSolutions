@@ -154,9 +154,11 @@ service cloud.firestore {
         && (!('priceUsd' in request.resource.data) || request.resource.data.priceUsd == null || request.resource.data.priceUsd is number);
 
       // Only the sender can update, and only the status (Submitted -> Confirmed / Failed).
+      // Not proof of payment: the person receiving it checks the transfer on the chain themselves and ignores this label.
       allow update: if signedIn() && resource.data.fromUid == request.auth.uid
+        && resource.data.status == 'Submitted'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-        && request.resource.data.status in ['Submitted', 'Confirmed', 'Failed'];
+        && request.resource.data.status in ['Confirmed', 'Failed'];
 
       allow delete: if false;
     }
