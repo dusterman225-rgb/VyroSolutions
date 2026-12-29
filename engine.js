@@ -128,7 +128,7 @@
   var payLoaded = false;
   function loadPay() {
     if (payLoaded || !C.pay) return; payLoaded = true;
-    function add(src, next, optional) { var sc = document.createElement('script'); sc.src = src; sc.onload = next; sc.onerror = function () { if (optional) next(); else console.error('Could not load ' + src); }; document.head.appendChild(sc); }
+    function add(src, next, optional) { var sc = document.createElement('script'); sc.src = src; if (src.indexOf('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/') === 0) { sc.integrity = 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k'; sc.crossOrigin = 'anonymous'; } sc.onload = next; sc.onerror = function () { if (optional) next(); else console.error('Could not load ' + src); }; document.head.appendChild(sc); }
     add('/shared/chain-config.js', function () { add('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', function () { add('/vertical/pay.js', function () { render(); }); }, true); }, true);
   }
   Q.payMenu = function () { return C.pay ? [{ l: 'Pay with Vyqil setup', run: function () { if (Q.pay) Q.pay.setup(); else toast('Pay with Vyqil is still loading. Try again in a moment.'); } }] : []; };
