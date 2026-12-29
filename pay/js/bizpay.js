@@ -256,7 +256,7 @@
         if (jsqrLoading) return jsqrLoading;
         jsqrLoading = new Promise(function (res, rej) {
             const s = document.createElement("script");
-            s.src = "https://unpkg.com/jsqr@1.4.0/dist/jsQR.js"; s.crossOrigin = "anonymous";
+            s.src = "https://unpkg.com/jsqr@1.4.0/dist/jsQR.js"; s.integrity = "sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx"; s.crossOrigin = "anonymous";
             s.onload = res; s.onerror = function () { rej(new Error("scanner library failed to load")); };
             document.head.appendChild(s);
         });

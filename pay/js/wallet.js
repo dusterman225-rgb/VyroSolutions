@@ -39,7 +39,8 @@
     const adapters = {
         "trust-wallet": { label: "Trust Wallet", get: () => window.trustwallet && window.trustwallet.solana },
         "phantom":      { label: "Phantom",      get: () => window.phantom && window.phantom.solana },
-        "backpack":     { label: "Backpack",     get: () => window.backpack && window.backpack.solana }
+        "backpack":     { label: "Backpack",     get: () => window.backpack && window.backpack.solana },
+        "bitget":       { label: "Bitget Wallet", get: () => window.bitkeep && window.bitkeep.solana }
     };
 
     function isDeepLink(type) { return typeof type === "string" && type.indexOf("deeplink-") === 0; }
@@ -405,7 +406,7 @@
         if (wcLibPromise) return wcLibPromise;
         wcLibPromise = new Promise(function (resolve, reject) {
             const s = document.createElement("script");
-            s.src = WC_SRC; s.crossOrigin = "anonymous"; s.async = true;
+            s.src = WC_SRC; s.integrity = "sha384-4fVcIAQ34ntiuP1SFcIwOcTzeHhUD+g4tO9/7LJO8TefXNhK+Gt1KfJpSKneaaCd"; s.crossOrigin = "anonymous"; s.async = true;
             s.onload = function () { resolve(); };
             s.onerror = function () { wcLibPromise = null; reject(new Error("Could not load the wallet connection library. Check your connection and try again.")); };
             document.head.appendChild(s);
@@ -475,7 +476,16 @@
         const r = meta && meta.redirect;
         // Trust Wallet: its app link ("trust://") opens the app on the waiting request. Its web link opens a download page.
         if (meta && /trust/i.test(meta.name || "")) return trustLink();
-        if (r && (r.universal || r.native)) return r.universal || r.native;
+        // TokenPocket lists its website as its "universal" link, which opens a web page instead of the app. Use its app link.
+        if (meta && /token\s*pocket/i.test(meta.name || "")) {
+            // Just open the app (no action), so it comes to the front and shows the waiting request. An action link with empty details gives "wrong params".
+            return "tpoutside://";
+        }
+        // Prefer the wallet's own app link. A plain website address is not a way into the app, so it is ignored.
+        if (r && r.native) return r.native;
+        if (r && r.universal) {
+            try { const u = new URL(r.universal); if (!/^https?:$/.test(u.protocol) || (u.pathname && u.pathname.length > 1) || u.search) return r.universal; } catch (e) { /* not a web address */ return r.universal; }
+        }
         return null;
     }
 
@@ -697,7 +707,7 @@
 
 
     // ---------- connect (public entry point) ----------
-    // type: "trust-wallet" | "phantom" | "backpack" | "walletconnect"
+    // type: "trust-wallet" | "phantom" | "backpack" | "bitget" | "walletconnect"
     async function connect(type, label) {
         type = type || "trust-wallet";
         setStatus("Connecting…");
@@ -717,6 +727,11 @@
                 return null;
             } else if (injected(type)) {
                 w = await connectInjected(type);
+            } else if (type === "bitget" && isMobile()) {
+                // Bitget does not connect reliably through WalletConnect. Open VYQIL inside the Bitget app instead; there the wallet is built in and connects directly.
+                setStatus("Opening Bitget Wallet…");
+                window.location.href = "https://bkcode.vip?action=dapp&url=" + encodeURIComponent(window.location.origin + window.location.pathname);
+                return null;
             } else if (CFG.walletConnectProjectId) {
                 w = await connectWalletConnect(null, providerName(type));
             } else {
