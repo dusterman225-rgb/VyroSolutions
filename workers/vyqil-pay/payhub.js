@@ -31,6 +31,11 @@ export class PayHub {
     const uid = req.headers.get('x-uid'); if (!uid) return this.out({ error: 'signin' }, 401);
     let b; try { b = await req.json(); } catch (e) { return this.out({ error: 'bad-json' }, 400); }
 
+    if (path === '/backup') {   // every two-step record (secrets are already encrypted). Nothing else is exported.
+      const rows = this.sql.exec("SELECT k, v FROM kv WHERE k LIKE 'tfa:%'").toArray(), tfa = {};
+      rows.forEach(function (r) { try { tfa[r.k.slice(4)] = JSON.parse(r.v); } catch (e) { /* skip */ } });
+      return this.out({ service: 'vyqil-pay', exportedAt: new Date().toISOString(), count: rows.length, tfa: tfa });
+    }
     if (path === '/tfa') {   // two-step sign-in records (the secret is already encrypted before it gets here)
       const k = 'tfa:' + String(b.uid || '').slice(0, 128);
       if (b.op === 'set') { this.sql.exec('INSERT OR REPLACE INTO kv VALUES (?, ?)', k, JSON.stringify(b.v || {})); return this.out({ ok: true }); }
