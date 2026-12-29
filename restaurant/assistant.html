@@ -64,9 +64,9 @@
     <button id="send" type="button" aria-label="Send">&#10148;</button>
   </div>
 
-<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js" integrity="sha384-aUtWR1iCiOCHS8pn1nKNXMZm3I/eDrV63IXWXgE+mHHqJfYTWYV+jGk0sCXz57+U" crossorigin="anonymous"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js" integrity="sha384-ZRqyA8Xkw0A6FmVya9A0Werzt9yjKKAp2TCzqVJjHK1O3oyb0z9jMxpkWPVoFtUm" crossorigin="anonymous"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js" integrity="sha384-jxdN9nS+cvQavyzo/bNcMoHfxvk0kWtPAfPDRq3EQ/wvbCVLNheaVIphKWMD4/g0" crossorigin="anonymous"></script>
 <script src="../shared/firebase-config.js"></script>
 <script>window.__vyroHelpbot = true;</script>
 <script src="../shared/helpbot-config.js"></script>
@@ -77,7 +77,7 @@
 <script>
   vyro.start(async function (ctx) {
     var ok = ctx.role === 'owner' || ctx.role === 'gm';
-    VyroAIT.mount(ctx, { app: 'retail', col: '@retail', name: 'Vyqil Assistant', tips: [{"label": "How were sales this week?", "text": "How were my sales this week day by day?"}, {"label": "Best sellers", "text": "What are my best selling products this week?"}, {"label": "What is out of stock?", "text": "What is out of stock or running low?"}, {"label": "Busiest day", "text": "Which day was my busiest?"}], blocked: ok ? '' : 'The assistant shows sales and stock, so it is only for the owner and the general manager.' });
+    VyroAIT.mount(ctx, { app: 'restaurant', col: '@food', name: 'Vyqil Assistant', tips: [{"label": "How were sales this week?", "text": "How were my sales this week compared with each day?"}, {"label": "Best sellers", "text": "What are my best sellers this week?"}, {"label": "What is running low?", "text": "What supplies are running low?"}, {"label": "Busiest day", "text": "Which day was my busiest and what sold best that day?"}], blocked: ok ? '' : 'The assistant shows sales and stock, so it is only for the owner and the general manager.' });
   });
 </script>
 </body>
