@@ -7,6 +7,8 @@ service cloud.firestore {
     function isMember(b) { return exists(memberPath(b)); }
     function roleOf(b) { return get(memberPath(b)).data.role; }
     function isStaff(b) { return signedIn() && isMember(b) && roleOf(b) in ['owner', 'gm', 'supervisor']; }
+    // A team member who is not the customer kiosk. The kiosk can only place orders, so it never passes this.
+    function notKiosk(b) { return signedIn() && isMember(b) && roleOf(b) != 'kiosk'; }
     function isOwner(b) { return signedIn() && isMember(b) && roleOf(b) == 'owner'; }
     // The owner, or a general manager who has the owner's powers at this one location only.
     // Guests who scan a table QR code sign in anonymously (no account). They may only read the menu and place a held order.
@@ -106,7 +108,7 @@ service cloud.firestore {
 
     // Invitations for people who already have a login (one email can work for several businesses).
     match /invites/{i} {
-      allow read: if signedIn() && (resource.data.email == request.auth.token.email.lower() || isStaff(resource.data.bizId));
+      allow read: if signedIn() && ((resource.data.email == request.auth.token.email.lower() && request.auth.token.email_verified == true) || isStaff(resource.data.bizId));
       // create and update: sending the same person an invitation again just refreshes it.
       allow create, update: if signedIn() && isStaff(request.resource.data.bizId)
         && i == request.resource.data.email + '__' + request.resource.data.bizId
@@ -115,7 +117,7 @@ service cloud.firestore {
           || (request.resource.data.role == 'supervisor' && isOwnerLevel(request.resource.data.bizId))
           || (request.resource.data.role == 'gm' && isOwner(request.resource.data.bizId))
         );
-      allow delete: if signedIn() && (resource.data.email == request.auth.token.email.lower() || isStaff(resource.data.bizId));
+      allow delete: if signedIn() && ((resource.data.email == request.auth.token.email.lower() && request.auth.token.email_verified == true) || isStaff(resource.data.bizId));
     }
 
     match /businesses/{b} {
@@ -155,13 +157,13 @@ service cloud.firestore {
             && request.resource.data.keys().size() <= 40
             && request.resource.data.get('cl', []).size() <= 40;
         }
-        allow read: if signedIn() && isMember(b);
-        allow create, update: if signedIn() && isMember(b) && validRecord();
+        allow read: if signedIn() && notKiosk(b);
+        allow create, update: if signedIn() && notKiosk(b) && validRecord();
         allow delete: if isOwnerLevel(b);
       }
 
       match /members/{m} {
-        allow read: if signedIn() && isMember(b);
+        allow read: if signedIn() && isMember(b) && (roleOf(b) != 'kiosk' || m == request.auth.uid);
         // After the owner permanently deletes the business, their own leftover membership record can be removed.
         allow delete: if signedIn() && m == request.auth.uid && !exists(/databases/$(database)/documents/businesses/$(b));
         allow create: if signedIn() && !isAnon() && m == request.auth.uid
@@ -181,6 +183,7 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/invites/$(request.resource.data.inviteId))
           && get(/databases/$(database)/documents/invites/$(request.resource.data.inviteId)).data.bizId == b
           && get(/databases/$(database)/documents/invites/$(request.resource.data.inviteId)).data.email == request.auth.token.email.lower()
+          && request.auth.token.email_verified == true
           && get(/databases/$(database)/documents/invites/$(request.resource.data.inviteId)).data.role == request.resource.data.role
           && get(/databases/$(database)/documents/invites/$(request.resource.data.inviteId)).data.get('expiresAt', request.time) >= request.time;
         allow update: if isOwnerLevel(b) && m != request.auth.uid
@@ -213,32 +216,32 @@ service cloud.firestore {
       }
 
       match /counters/{name} {
-        allow read: if signedIn() && isMember(b);
-        allow create: if signedIn() && isMember(b)
+        allow read: if signedIn() && notKiosk(b);
+        allow create: if signedIn() && notKiosk(b)
           && name in ['estimate', 'invoice'] && request.resource.data.n == 1;
-        allow update: if signedIn() && isMember(b)
+        allow update: if signedIn() && notKiosk(b)
           && name in ['estimate', 'invoice'] && request.resource.data.n == resource.data.n + 1;
       }
 
       match /customers/{c} {
-        allow read: if signedIn() && isMember(b);
-        allow create: if signedIn() && isMember(b) && validCustomer();
-        allow update: if signedIn() && isMember(b) && validCustomer();
+        allow read: if signedIn() && notKiosk(b);
+        allow create: if signedIn() && notKiosk(b) && validCustomer();
+        allow update: if signedIn() && notKiosk(b) && validCustomer();
         allow delete: if signedIn() && isMember(b) && roleOf(b) in ['owner', 'gm', 'supervisor'];
       }
 
       // Personal calendar dates: only the person who made them can read, change or delete them.
       match /events/{e} {
-        allow read: if signedIn() && isMember(b) && resource.data.ownerUid == request.auth.uid;
-        allow create: if signedIn() && isMember(b)
+        allow read: if signedIn() && notKiosk(b) && resource.data.ownerUid == request.auth.uid;
+        allow create: if signedIn() && notKiosk(b)
           && request.resource.data.ownerUid == request.auth.uid
           && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 100
           && request.resource.data.date is string && request.resource.data.date.size() == 10
           && request.resource.data.get('note', '') is string && request.resource.data.get('note', '').size() <= 300;
-        allow update: if signedIn() && isMember(b) && resource.data.ownerUid == request.auth.uid
+        allow update: if signedIn() && notKiosk(b) && resource.data.ownerUid == request.auth.uid
           && request.resource.data.ownerUid == request.auth.uid
           && request.resource.data.title is string && request.resource.data.title.size() <= 100;
-        allow delete: if signedIn() && isMember(b) && resource.data.ownerUid == request.auth.uid;
+        allow delete: if signedIn() && notKiosk(b) && resource.data.ownerUid == request.auth.uid;
       }
 
       // Change log: any member can add an entry about themselves; only the owner can read it; nobody can edit or delete.
@@ -274,27 +277,27 @@ service cloud.firestore {
 
       // Paid add-ons (Photo Plus, the Vyqil Assistant) and bonus trial days. Members can read them. Only a Vyqil admin can change them
       // (in the Firebase console, or on the admin-feedback.html page); the apps themselves can never switch a plan on.
-      match /aiPlans/{p} { allow read: if signedIn() && isMember(b); allow write: if isAdmin(); }
+      match /aiPlans/{p} { allow read: if signedIn() && notKiosk(b); allow write: if isAdmin(); }
 
       // What the Vyqil Assistant remembers about the business, one document per app (events, landlord ...). Owners and managers can change it.
       match /aiMemory/{d} {
-        allow read: if signedIn() && isMember(b);
+        allow read: if signedIn() && notKiosk(b);
         allow write: if isOwnerLevel(b) && request.resource.data.keys().hasOnly(['profile', 'notes', 'updatedAt'])
           && request.resource.data.get('profile', '').size() <= 3000 && request.resource.data.get('notes', []).size() <= 60;
       }
 
       // Reports, proposals and answers saved from the Vyqil Assistant.
       match /aiDocs/{d} {
-        allow read: if signedIn() && isMember(b);
+        allow read: if signedIn() && notKiosk(b);
         allow create: if isOwnerLevel(b) && request.resource.data.body is string && request.resource.data.body.size() <= 55000
           && request.resource.data.app is string && request.resource.data.title is string;
         allow delete: if isOwnerLevel(b);
         allow update: if false;
       }
       match /usage/{d} {
-        allow read: if signedIn() && isMember(b);
-        allow create: if signedIn() && isMember(b) && request.resource.data.n == 1;
-        allow update: if signedIn() && isMember(b) && request.resource.data.n == resource.data.n + 1;
+        allow read: if signedIn() && notKiosk(b);
+        allow create: if signedIn() && notKiosk(b) && request.resource.data.n == 1;
+        allow update: if signedIn() && notKiosk(b) && request.resource.data.n == resource.data.n + 1;
       }
 
       // Remembered prices for community-job starter estimates, one document per trade.
@@ -307,8 +310,8 @@ service cloud.firestore {
 
       // A second or third app on the same business keeps its records apart: records_landlord, records_services and so on.
       match /{c}/{rid} {
-        allow read: if c.matches('^records_[a-z]{3,20}$') && signedIn() && isMember(b);
-        allow create, update: if c.matches('^records_[a-z]{3,20}$') && signedIn() && isMember(b)
+        allow read: if c.matches('^records_[a-z]{3,20}$') && signedIn() && notKiosk(b);
+        allow create, update: if c.matches('^records_[a-z]{3,20}$') && signedIn() && notKiosk(b)
           && request.resource.data.kind is string && request.resource.data.kind.matches('^[a-z]{2,20}$')
           && request.resource.data.keys().size() <= 40 && request.resource.data.get('cl', []).size() <= 40;
         allow delete: if c.matches('^records_[a-z]{3,20}$') && isOwnerLevel(b);
@@ -331,33 +334,33 @@ service cloud.firestore {
       }
 
       match /leads/{l} {
-        allow read: if signedIn() && isMember(b);
-        allow create: if signedIn() && isMember(b) && validLead();
-        allow update: if signedIn() && isMember(b) && validLead();
+        allow read: if signedIn() && notKiosk(b);
+        allow create: if signedIn() && notKiosk(b) && validLead();
+        allow update: if signedIn() && notKiosk(b) && validLead();
         allow delete: if signedIn() && isMember(b) && roleOf(b) in ['owner', 'gm', 'supervisor'];
       }
 
       match /estimates/{e} {
-        allow read: if signedIn() && isMember(b);
-        allow create: if signedIn() && isMember(b) && validEstimate();
+        allow read: if signedIn() && notKiosk(b);
+        allow create: if signedIn() && notKiosk(b) && validEstimate();
         // Approved or voided estimates can only be changed by an owner or supervisor. The estimate number never changes.
-        allow update: if signedIn() && isMember(b) && validEstimate()
+        allow update: if signedIn() && notKiosk(b) && validEstimate()
           && (resource.data.status in ['Draft', 'Sent', 'Rejected'] || roleOf(b) in ['owner', 'gm', 'supervisor'])
           && resource.data.get('number', null) == request.resource.data.get('number', null);
         allow delete: if signedIn() && isMember(b) && roleOf(b) in ['owner', 'gm', 'supervisor'];
       }
 
       match /jobs/{j} {
-        allow read: if signedIn() && isMember(b);
-        allow create: if signedIn() && isMember(b) && validJob();
+        allow read: if signedIn() && notKiosk(b);
+        allow create: if signedIn() && notKiosk(b) && validJob();
         // Anyone on the team can update a job (status, notes, dates), but only an owner, manager or supervisor can change the contract amount.
-        allow update: if signedIn() && isMember(b) && validJob()
+        allow update: if signedIn() && notKiosk(b) && validJob()
           && (request.resource.data.contractCents == resource.data.contractCents || roleOf(b) in ['owner', 'gm', 'supervisor']);
         allow delete: if signedIn() && isMember(b) && roleOf(b) in ['owner', 'gm', 'supervisor'];
 
         match /updates/{u} {
-          allow read: if signedIn() && isMember(b);
-          allow create: if signedIn() && isMember(b)
+          allow read: if signedIn() && notKiosk(b);
+          allow create: if signedIn() && notKiosk(b)
             && request.resource.data.text is string
             && request.resource.data.text.size() > 0
             && request.resource.data.text.size() <= 1000;
@@ -367,19 +370,19 @@ service cloud.firestore {
 
         // Materials and punch list items on a job. Everyone on the team can tick them off.
         match /tasks/{t} {
-          allow read: if signedIn() && isMember(b);
-          allow create, update: if signedIn() && isMember(b)
+          allow read: if signedIn() && notKiosk(b);
+          allow create, update: if signedIn() && notKiosk(b)
             && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 200
             && request.resource.data.kind in ['material', 'punch']
             && request.resource.data.done is bool;
-          allow delete: if signedIn() && isMember(b);
+          allow delete: if signedIn() && notKiosk(b);
         }
       }
 
       // Hours and mileage. Each person sees their own; owners and supervisors see everyone's.
       match /timelog/{x} {
-        allow read: if isStaff(b) || (signedIn() && isMember(b) && resource.data.uid == request.auth.uid);
-        allow create: if signedIn() && isMember(b)
+        allow read: if isStaff(b) || (signedIn() && notKiosk(b) && resource.data.uid == request.auth.uid);
+        allow create: if signedIn() && notKiosk(b)
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.kind in ['hours', 'miles']
           && request.resource.data.amount is number && request.resource.data.amount > 0 && request.resource.data.amount <= 5000
@@ -429,7 +432,7 @@ service cloud.firestore {
       }
       match /orders/{o} {
         // the customer kiosk cannot read orders; everyone else on the team can
-        allow read: if signedIn() && isMember(b);
+        allow read: if signedIn() && notKiosk(b);
         allow create: if signedIn() && validOrder()
           && request.resource.data.byUid == request.auth.uid
           && (
@@ -453,8 +456,8 @@ service cloud.firestore {
         allow update: if signedIn() && isMember(b) && roleOf(b) == 'kiosk'
           && resource.data.byUid == request.auth.uid && resource.data.get('source', '') == 'kiosk' && resource.data.status == 'Open'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payReq', 'status', 'kitchenStatus', 'method', 'payments', 'paidAt', 'paidBy', 'txSignature', 'payCoin', 'payNet', 'tipCents', 'changeCents', 'updatedAt'])
-          && (request.resource.data.status == 'Open'
-              || (request.resource.data.status == 'Paid' && request.resource.data.method == 'Pay with Vyro' && request.resource.data.kitchenStatus == 'New'));
+          && ((request.resource.data.status == 'Open' && request.resource.data.get('kitchenStatus', '') == resource.data.get('kitchenStatus', ''))
+              || (request.resource.data.status == 'Paid' && request.resource.data.method in ['Pay with Vyro', 'Pay with Vyqil'] && request.resource.data.kitchenStatus == 'New'));
         // the kitchen can move a PAID or saved order along (New, Preparing, Ready, Served) and nothing else
         allow update: if signedIn() && isMember(b) && roleOf(b) != 'kiosk'
           && resource.data.get('kitchenStatus', 'New') != 'Hold'
@@ -490,9 +493,9 @@ service cloud.firestore {
           && request.resource.data.byUid == request.auth.uid && request.resource.data.to is string
           && request.resource.data.text is string && request.resource.data.text.size() <= 200
           && request.resource.data.done == false;
-        allow update: if signedIn() && isMember(b) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'updatedAt'])
+        allow update: if signedIn() && notKiosk(b) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'updatedAt'])
           && (resource.data.to == request.auth.uid || (resource.data.to == 'mgmt' && isStaff(b)));
-        allow delete: if signedIn() && isMember(b) && (resource.data.to == request.auth.uid || isStaff(b));
+        allow delete: if signedIn() && notKiosk(b) && (resource.data.to == request.auth.uid || isStaff(b));
       }
       // Shift swaps: A asks B (same title and hours type); B approves; then a manager decides. Only managers actually move shifts.
       match /swaps/{x} {
@@ -613,10 +616,10 @@ service cloud.firestore {
         allow delete: if isHost(b) || perm(b, 'reservations');
       }
       match /shifts/{x} {
-        allow read: if signedIn() && isMember(b) && (resource.data.uid == request.auth.uid || perm(b, 'timekeeping'));
-        allow create: if signedIn() && isMember(b) && request.resource.data.uid == request.auth.uid
+        allow read: if signedIn() && notKiosk(b) && (resource.data.uid == request.auth.uid || perm(b, 'timekeeping'));
+        allow create: if signedIn() && notKiosk(b) && request.resource.data.uid == request.auth.uid
           && request.resource.data.endMs == 0 && request.resource.data.startMs is number;
-        allow update: if signedIn() && isMember(b) && (
+        allow update: if signedIn() && notKiosk(b) && (
              (resource.data.uid == request.auth.uid && resource.data.endMs == 0
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['endMs', 'updatedAt']))
           || perm(b, 'timekeeping'));
