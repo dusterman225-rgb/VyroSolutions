@@ -29,9 +29,9 @@ nav button.new,.row.new{border:2px solid #4b9cd3!important;box-shadow:0 0 10px r
   <div id="app"></div>
 </div>
 <div id="sticker"></div>
-<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js" integrity="sha384-aUtWR1iCiOCHS8pn1nKNXMZm3I/eDrV63IXWXgE+mHHqJfYTWYV+jGk0sCXz57+U" crossorigin="anonymous"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js" integrity="sha384-ZRqyA8Xkw0A6FmVya9A0Werzt9yjKKAp2TCzqVJjHK1O3oyb0z9jMxpkWPVoFtUm" crossorigin="anonymous"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js" integrity="sha384-jxdN9nS+cvQavyzo/bNcMoHfxvk0kWtPAfPDRq3EQ/wvbCVLNheaVIphKWMD4/g0" crossorigin="anonymous"></script>
 <script src="js/config.js"></script>
 <script src="js/tfa.js?v=20261228a"></script>
 <script>
@@ -110,7 +110,7 @@ nav button.new,.row.new{border:2px solid #4b9cd3!important;box-shadow:0 0 10px r
   function wcLoad() {
     function sc() { var w = window, m = w.SignClient || w['@walletconnect/sign-client'] || w.WalletConnectSignClient; m = m && (m.SignClient || m.default || m); return m && m.init ? m : null; }
     if (sc()) return Promise.resolve(sc());
-    return wcLib || (wcLib = new Promise(function (res, rej) { var t = document.createElement('script'); t.src = WC_SRC; t.crossOrigin = 'anonymous'; t.onload = function () { sc() ? res(sc()) : rej(new Error('Wallet connection library did not start.')); }; t.onerror = function () { wcLib = null; rej(new Error('Could not load the wallet connection library. Check your connection.')); }; document.head.appendChild(t); }));
+    return wcLib || (wcLib = new Promise(function (res, rej) { var t = document.createElement('script'); t.src = WC_SRC; t.integrity = 'sha384-4fVcIAQ34ntiuP1SFcIwOcTzeHhUD+g4tO9/7LJO8TefXNhK+Gt1KfJpSKneaaCd'; t.crossOrigin = 'anonymous'; t.onload = function () { sc() ? res(sc()) : rej(new Error('Wallet connection library did not start.')); }; t.onerror = function () { wcLib = null; rej(new Error('Could not load the wallet connection library. Check your connection.')); }; document.head.appendChild(t); }));
   }
   function wcSign(msg, wallet, panel) {
     // Shares the connection used for refunds, so the wallet is connected once and stays connected.
@@ -270,7 +270,7 @@ nav button.new,.row.new{border:2px solid #4b9cd3!important;box-shadow:0 0 10px r
   }
   // ---- approve a refund in this page: your connected wallet signs, VyqilPay pays the network fee ----
   var LIBS = null, wcInitP = null;
-  function loadScript(src, cors) { return new Promise(function (res, rej) { var t = document.createElement('script'); t.src = src; if (cors) t.crossOrigin = 'anonymous'; t.onload = res; t.onerror = function () { rej(new Error('Could not load part of the payment system. Check your connection.')); }; document.head.appendChild(t); }); }
+  function loadScript(src, cors) { return new Promise(function (res, rej) { var t = document.createElement('script'); t.src = src; if (src === 'https://unpkg.com/@solana/web3.js@1.98.4/lib/index.iife.min.js') t.integrity = 'sha384-I45YF+S0YGWIolUyTksLk9TNtTqaDgZg8e6T1OoBoJvvFmphqYNIPZw3Kl0TkZNN'; if (cors) t.crossOrigin = 'anonymous'; t.onload = res; t.onerror = function () { rej(new Error('Could not load part of the payment system. Check your connection.')); }; document.head.appendChild(t); }); }
   function loadSignLibs() {
     if (LIBS) return LIBS;
     LIBS = (window.solanaWeb3 ? Promise.resolve() : loadScript('https://unpkg.com/@solana/web3.js@1.98.4/lib/index.iife.min.js', true)).then(function () { return window.VYROTransfer ? 0 : loadScript('js/transfer.js'); }).then(function () { return window.VYROSponsor ? 0 : loadScript('js/sponsor.js'); }).catch(function (e) { LIBS = null; throw e; });
@@ -450,7 +450,7 @@ nav button.new,.row.new{border:2px solid #4b9cd3!important;box-shadow:0 0 10px r
   function load() {
     api('/m/me').then(function (j) { M = j.merchant; KEYS = j.keys || []; ROLE = j.role || 'owner'; if (!M || !M.verified) setup(); else main(); }).catch(function (e) { app.textContent = ''; app.appendChild(mk('div', 'c err', e.message)); });
   }
-  var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
+  var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; s.integrity = 'sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1'; s.crossOrigin = 'anonymous';
   s.onload = function () { auth.onAuthStateChanged(function (u) { if (!u) { clearInterval(bgTimer); bgTimer = null; baselined = false; known = {}; LIST = []; if (WANT_SIGNUP) signUp(); else signIn(); } else if (!u.emailVerified) verifyWait(u); else if (window.VQ2FA) { try { window.VQ2FA.gate(u, load); } catch (e) { load(); } } else load(); }); };
   document.head.appendChild(s);
 })();
