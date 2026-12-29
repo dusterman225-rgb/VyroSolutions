@@ -89,20 +89,15 @@
   <div id="wpBox"></div>
 
   <div id="vStart"></div>
-  <div id="vFlow" style="display:none"></div>
-  <div id="vTiles" style="display:none"></div>
 
-  <div class="qa">
-    <a class="btn" href="customers.html">Customers</a>
-    <a class="btn" href="jobs.html">Active jobs</a>
-    <a class="btn" href="estimate.html">New estimate</a>
-    <a class="btn" href="messages.html">Messages</a>
+  <div class="card" id="calSec" style="padding:12px 12px 14px">
+    <div id="calBox"></div>
   </div>
 
-  <details class="sec" id="calSec" open>
-    <summary>Calendar</summary>
-    <div class="in" id="calBox"></div>
-  </details>
+  <div id="vNav"></div>
+
+  <div id="vFlow" style="display:none"></div>
+  <div id="vTiles" style="display:none"></div>
 
   <div class="card" id="acceptedBanner" style="display:none">
     <h2>Accepted online</h2>
@@ -128,6 +123,7 @@
 <script src="js/reminders.js"></script>
 <script src="js/daily.js"></script>
 <script src="js/tiles.js"></script>
+<script src="js/nav.js"></script>
 <script src="js/calendar.js"></script>
 <script src="js/recur.js"></script>
 <script src="js/public.js"></script>
@@ -215,6 +211,7 @@
       if (a) a.addEventListener('click', function (e) { e.preventDefault(); lb(function () { window.vqBeta.about(); }); });
     })();
     getStarted(ctx);
+    try { vnav.tiles(ctx, $('vNav')); } catch (e) { /* tiles are optional; the Menu still works */ }
     if (ctx.biz.product === 'restaurant' && !(ctx.biz.apps && ctx.biz.apps.contractor)) { location.replace('/restaurant/index.html'); return; }
     var canMoney = ctx.role === 'owner' || ctx.role === 'supervisor';
     $('mName').textContent = ctx.biz.name;
@@ -334,6 +331,7 @@
     ]);
 
     if (n.unread) { $('msgBanner').style.display = 'block'; $('msgBannerT').textContent = n.unread + ' new customer message' + (n.unread === 1 ? '' : 's'); $('msgBannerS').textContent = 'Tap to read and reply.'; }
+    try { vnav.badge('messages', n.unread); } catch (e) { /* optional */ }
     if (n.unread) { ['bMsg', 'bMsg2'].forEach(function (id) { $(id).textContent = n.unread; $(id).style.display = 'inline-block'; }); }
 
     // costs logged against each active job (only for jobs that have a price, newest 25 at most)
