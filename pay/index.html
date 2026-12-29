@@ -1736,6 +1736,7 @@ setTimeout(function(){window.vqBootDone();},12000);
             </div>
 
             <div id="pay-2fa-box" class="auth-card-text" style="margin-bottom:18px">Loading...</div>
+            <div id="pay-backup-box" style="margin-bottom:18px"></div>
 
             <div class="auth-card-title">
                 VERIFICATION WORD
@@ -1865,6 +1866,8 @@ setTimeout(function(){window.vqBootDone();},12000);
 
         </div>
 
+        <button id="export-history-btn" class="secondary-button" type="button" style="margin-top:14px">DOWNLOAD MY ACTIVITY (EXCEL)</button>
+        <div id="export-history-msg" class="auth-card-text" style="margin-top:8px"></div>
     </div>
 
 </section>
@@ -2518,6 +2521,8 @@ setTimeout(function(){window.vqBootDone();},12000);
 
 <script src="js/config.js"></script>
 <script src="js/tfa.js?v=20261228a"></script>
+<script src="js/xlsx.js?v=20261228b"></script>
+<script src="js/backup.js?v=20261228b"></script>
 
 
 <!-- Firebase -->
