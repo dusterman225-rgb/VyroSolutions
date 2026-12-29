@@ -89,7 +89,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['text','status','via','createdAt']))
         || (scrambledNew(uid, ['status']) && request.resource.data.status == 'pending'));
       allow update: if me(uid) && ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-        && request.resource.data.status in ['approved','rejected'])
+        && resource.data.status == 'pending' && request.resource.data.status in ['approved','rejected'])
         || (scrambledOnce(uid, ['status']) && request.resource.data.status in ['pending','approved','rejected']));
       allow delete: if me(uid);
     }
