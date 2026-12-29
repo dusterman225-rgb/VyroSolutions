@@ -80,25 +80,21 @@
     </div>
   </div>
 
-  <a class="card" id="msgBanner" href="messages.html" style="display:none;text-decoration:none;border:2px solid #4ba3ff;color:inherit">
-    <h2 id="msgBannerT" style="margin:0 0 4px">New customer messages</h2>
-    <p id="msgBannerS" style="margin:0;opacity:.85"></p>
-  </a>
-
   <div class="tag" id="bizTag" style="margin:22px 0 0">Dashboard</div>
   <div id="wpBox"></div>
 
   <div id="vStart"></div>
 
-  <div class="card" id="calSec" style="padding:12px 12px 14px">
-    <div id="calBox"></div>
-  </div>
+  <details class="sec" id="notifSec" open>
+    <summary>Notifications <small id="notifCount"></small></summary>
+    <div class="in" id="notifIn">
+  <a class="card" id="msgBanner" href="messages.html" style="display:none;text-decoration:none;border:2px solid #4ba3ff;color:inherit">
+    <h2 id="msgBannerT" style="margin:0 0 4px">New customer messages</h2>
+    <p id="msgBannerS" style="margin:0;opacity:.85"></p>
+  </a>
 
-  <div id="vNav"></div>
-
-  <div id="vFlow" style="display:none"></div>
-  <div id="vTiles" style="display:none"></div>
-
+      <div id="vFlow" style="display:none"></div>
+      <div id="vTiles" style="display:none"></div>
   <div class="card" id="acceptedBanner" style="display:none">
     <h2>Accepted online</h2>
     <p id="acceptedText"></p>
@@ -109,6 +105,15 @@
     <h2>Needs your attention</h2>
     <div id="attBody"><div class="ok">Loading...</div></div>
   </div>
+    </div>
+  </details>
+
+  <details class="sec" id="calSec" open>
+    <summary>Calendar</summary>
+    <div class="in"><div id="calBox"></div></div>
+  </details>
+
+  <div id="vNav"></div>
 
   <div class="note err" id="err"></div>
 </div>
@@ -200,6 +205,23 @@
     }));
     return out;
   }
+
+  // Notifications and Calendar can be folded away; the choice is remembered on this phone.
+  (function () {
+    ['notifSec', 'calSec'].forEach(function (id) {
+      var d = $(id), k = 'vq_fold_' + id; if (!d) return;
+      try { if (localStorage.getItem(k) === 'closed') d.removeAttribute('open'); } catch (e) { /* ignore */ }
+      d.addEventListener('toggle', function () { try { localStorage.setItem(k, d.open ? 'open' : 'closed'); } catch (e) { /* ignore */ } });
+    });
+    function count() {
+      var n = document.querySelectorAll('#notifIn .arow, #notifIn .vt, #notifIn .vq-note, #vFlow a').length;
+      ['msgBanner', 'acceptedBanner'].forEach(function (id) { var e = $(id); if (e && e.style.display !== 'none') n++; });
+      Array.prototype.forEach.call(document.querySelectorAll('#notifIn > a.card'), function (e) { if (e.id !== 'msgBanner' && e.style.display !== 'none') n++; });
+      var c = $('notifCount'); if (c) c.textContent = n ? n + ' new' : 'all caught up';
+    }
+    try { new MutationObserver(count).observe($('notifIn'), { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] }); } catch (e) { /* ignore */ }
+    count();
+  })();
 
   vyro.start(async function (ctx) {
     (function () {
