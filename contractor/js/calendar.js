@@ -115,6 +115,7 @@
             kinds.forEach(function (k) { var dot = el('i'); dot.style.background = TYPES[k].color; dots.appendChild(dot); });
             c.appendChild(dots);
           }
+          if (key === today) { try { window.vcalTodayGlow = kinds.length ? glow(kinds) : ''; window.dispatchEvent(new Event('vcal-today')); } catch (e) { /* optional */ } }
           c.setAttribute('aria-label', nice(key) + (list.length ? ', ' + list.length + ' item' + (list.length === 1 ? '' : 's') : ''));
           c.addEventListener('click', function () { selected = key; render(); });
           grid.appendChild(c);
