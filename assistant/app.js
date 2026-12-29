@@ -1300,10 +1300,22 @@
     el.appendChild(encCard());
     el.appendChild(h('div', { class: 'card' }, h('h2', { text: 'Your data and privacy' }),
       h('p', { class: 'mute', text: 'Your notes, tasks, bills, spending, chat and history are stored in your own private area of Firebase. The database rules let only your account read or change them. They are encrypted in transit and at rest by Google. Unless you turn on end-to-end encryption above, Google can technically access stored data; with it on, only scrambled text is stored. When you use the AI, your message plus a small part of your memory, notes and open tasks is sent to the AI company that answers it. Before that, emails, phone numbers, card-style numbers and similar details are replaced with placeholders, but names and details written in normal sentences are not hidden. If you use the microphone, the speech service built into your browser turns your voice into text first. Quick commands such as "add task" are handled on our server and are not sent to an AI company. Nothing is sold or used for ads.' }),
-      h('div', { class: 'stack' }, h('button', { class: 'ghost', text: 'Download all my data', onclick: exportAll }), h('button', { class: 'danger', text: 'Delete all my data and account', onclick: wipe }), h('button', { class: 'ghost', text: 'Sign out', onclick: function () { PUSH.disable().catch(function () { }).then(function () { return E2E.forget(S.user.uid); }).then(function () { try { if (window.VQ2FA && S.user) window.VQ2FA.clear(S.user); } catch (e0) { /* ignore */ } auth.signOut(); }); } }))));
+      h('div', { class: 'stack' }, h('button', { class: 'ghost', text: 'Download all my data (Excel, one tab for each)', onclick: exportExcel }), h('button', { class: 'ghost', text: 'Download all my data (JSON file)', onclick: exportAll }), h('button', { class: 'danger', text: 'Delete all my data and account', onclick: wipe }), h('button', { class: 'ghost', text: 'Sign out', onclick: function () { PUSH.disable().catch(function () { }).then(function () { return E2E.forget(S.user.uid); }).then(function () { try { if (window.VQ2FA && S.user) window.VQ2FA.clear(S.user); } catch (e0) { /* ignore */ } auth.signOut(); }); } }))));
     return el;
   }
   async function loadHealth() { try { var r = await fetch(API + '/api/health'); S.health = await r.json(); } catch (e) { S.health = { error: 'Could not reach the assistant server.' }; } if (S.tab === 'settings') render(); }
+  async function exportExcel() {   // the same data as the JSON file, but one Excel tab for each kind (notes, tasks, bills ...)
+    try {
+      if (!window.VQXlsx) { S.notice = 'The Excel maker did not load. Fully close and reopen the app.'; render(); return; }
+      var sheets = [{ name: 'About', rows: [['Vyqil Assistant data'], ['Saved', new Date().toISOString()], ['Email', S.user.email]] }];
+      for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses', 'saved', 'vault']) {
+        var s = await col(n).get();
+        var list = (await Promise.all(s.docs.map(function (d) { return openDoc(n, d); }))).map(function (o) { delete o._e; delete o._bad; Object.keys(o).forEach(function (k) { if (o[k] && o[k].toMillis) o[k] = new Date(o[k].toMillis()).toISOString(); }); return o; });
+        sheets.push({ name: n.charAt(0).toUpperCase() + n.slice(1), rows: VQXlsx.rowsFrom(list) });
+      }
+      VQXlsx.save('vyqil-assistant-data.xlsx', sheets);
+    } catch (e) { S.notice = nice(e); render(); }
+  }
   async function exportAll() {
     try {
       var out = { exportedAt: new Date().toISOString(), email: S.user.email };
