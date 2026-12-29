@@ -189,7 +189,13 @@ function showScreen(screen, options) {
     if (screen.id === "security-screen" || screen === securityScreen) {
         loadMyVerificationWord();
         const tfaBox = document.getElementById("pay-2fa-box");
-        if (tfaBox && window.VQ2FA && firebaseAuth.currentUser) window.VQ2FA.card(tfaBox, firebaseAuth.currentUser);
+        if (tfaBox) {
+            if (!window.VQ2FA) tfaBox.textContent = "The two-step sign-in code did not load (tfa.js). Fully close and reopen VyqilPay.";
+            else if (!firebaseAuth.currentUser) tfaBox.textContent = "Please sign in again to manage two-step sign-in.";
+            else { try { window.VQ2FA.card(tfaBox, firebaseAuth.currentUser); } catch (e) { tfaBox.textContent = "Could not load two-step sign-in: " + (e && e.message ? e.message : e); } }
+        }
+        const backupBox = document.getElementById("pay-backup-box");
+        if (backupBox && window.VQBackup && firebaseAuth.currentUser) { try { window.VQBackup.card(backupBox, firebaseAuth.currentUser); } catch (e) { /* owner-only, optional */ } }
     }
 
     if (screen.id === "home-screen" && typeof window.refreshHomeBalance === "function") {
@@ -3664,6 +3670,33 @@ async function loadTransactionHistory() {
     });
 }
 window.loadTransactionHistory = loadTransactionHistory;
+
+// "Download my activity": your own payments as an Excel file (a tab for all payments and one for business payments).
+document.addEventListener("click", async function (ev) {
+    const btn = ev.target && ev.target.closest ? ev.target.closest("#export-history-btn") : null;
+    if (!btn) return;
+    const msg = document.getElementById("export-history-msg");
+    const say = function (t) { if (msg) msg.textContent = t; };
+    if (!window.VQXlsx || !window.VYROPayments || !firebaseAuth.currentUser) { say("Please sign in again, then try once more."); return; }
+    btn.disabled = true; say("Collecting your payments (this checks each one on the blockchain, so it can take a moment)...");
+    try {
+        const list = await VYROPayments.loadHistory(200);
+        const head = ["Date (UTC)", "Direction", "With", "Amount", "Asset", "Value in USD", "Status", "Note", "Network", "Transaction ID"];
+        const row = function (t) {
+            const amt = Number(t.amount);
+            return [t.time ? new Date(t.time).toISOString().replace("T", " ").slice(0, 19) : "", t.type || "", t.counterparty || "", isFinite(amt) && String(t.amount).trim() !== "" ? amt : (t.amount || ""),
+                t.asset || "USDC", t.usdCents ? Number(t.usdCents) / 100 : "", t.status || "", t.note || "", t.network || "Solana", t.id || ""];
+        };
+        const all = list.map(row), biz = list.filter(function (t) { return t.businessPayment; }).map(row);
+        window.VQXlsx.save("vyqilpay-activity-" + new Date().toISOString().slice(0, 10) + ".xlsx", [
+            { name: "Payments", rows: [head].concat(all) },
+            { name: "Business payments", rows: [head].concat(biz) },
+            { name: "About", rows: [["VyqilPay activity"], ["Saved", new Date().toISOString()], ["Payments included", list.length], ["Received payments show Confirmed only when this phone verified the transfer on the blockchain."], ["Up to your 200 most recent payments are included."]] }
+        ]);
+        say("Saved " + list.length + " payment" + (list.length === 1 ? "" : "s") + ".");
+    } catch (e) { say("Could not make the file. Try again in a moment."); }
+    btn.disabled = false;
+});
 
 // =========================================================
 // VYQIL — TRANSACTION DETAILS

@@ -564,13 +564,14 @@
         }));
     }
 
-    async function loadHistory() {
+    async function loadHistory(maxN) {
         const me = firebaseAuth.currentUser;
         if (!me) return [];
+        const want = Math.min(Math.max(Number(maxN) || 50, 50), 500);
         // Two simple queries (no composite index needed), merged and sorted here.
         const results = await Promise.all([
-            paymentsCol().where("fromUid", "==", me.uid).limit(100).get(),
-            paymentsCol().where("toUid", "==", me.uid).limit(100).get()
+            paymentsCol().where("fromUid", "==", me.uid).limit(Math.max(100, want)).get(),
+            paymentsCol().where("toUid", "==", me.uid).limit(Math.max(100, want)).get()
         ]);
         const byId = {};
         results.forEach(function (snap) { snap.docs.forEach(function (d) { byId[d.id] = Object.assign({ id: d.id }, d.data()); }); });
@@ -578,7 +579,7 @@
         await openRecords("payments", raw);
         const list = raw.map(function (r) { return decorate(r, me.uid); });
         list.sort(function (a, b) { return b.time - a.time; });
-        const recent = list.slice(0, 50);
+        const recent = list.slice(0, want);
 
         // The sender's own payments: update from the chain. Payments you RECEIVED are never trusted from the stored label
         // (the sender can write it); they show Confirmed only after this device checks the transfer itself on the chain.
