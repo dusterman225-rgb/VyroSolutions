@@ -12,9 +12,9 @@
     }).then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }); });
   }
 
-  // The locked servers (push, card, assistant) ask for the proof on every request from an account that has two-step sign-in on.
+  // The locked servers (push, card, assistant, business payments) ask for the proof on every request from an account that has two-step sign-in on.
   // When one says the proof ran out, the page reloads and shows the code screen again.
-  var LOCKED = /^https:\/\/vyqil-pay\.[a-z0-9-]+\.workers\.dev\//;
+  var LOCKED = /^https:\/\/vyqil-(pay|merchant)\.[a-z0-9-]+\.workers\.dev\//;
   if (!window.__vqpay2faFetch && window.fetch) {
     window.__vqpay2faFetch = true; var f0 = window.fetch.bind(window);
     window.fetch = function (input, init) {
