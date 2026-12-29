@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Script check</title>
+<style>body{font:16px/1.45 system-ui,sans-serif;margin:0;padding:16px;background:#fff;color:#111}h1{font-size:20px;margin:0 0 8px}button{font:inherit;padding:12px 16px;border:0;border-radius:8px;background:#111;color:#fff;margin:8px 8px 8px 0}pre{white-space:pre-wrap;word-break:break-all;background:#f3f3f3;padding:12px;border-radius:8px;font-size:13px}.ok{color:#0a7a2f}.bad{color:#b00020}</style></head>
+<body>
+<h1>Script check (temporary page)</h1>
+<p>Tap the first button. It reads each outside script once and works out its fingerprint. When it finishes, tap Copy and paste the result into the chat. The fingerprints are public, so it is safe to paste them. Delete this page afterwards.</p>
+<button id="go">1. Check the scripts</button><button id="cp" disabled>2. Copy results</button>
+<div id="st"></div><pre id="out"></pre>
+<script>
+(function () {
+  var URLS = [
+    'https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js',
+    'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js',
+    'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js',
+    'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
+    'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js',
+    'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js',
+    'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js',
+    'https://unpkg.com/@solana/web3.js@1.98.4/lib/index.iife.min.js',
+    'https://unpkg.com/@walletconnect/sign-client@2.23.4/dist/index.umd.js',
+    'https://unpkg.com/jsqr@1.4.0/dist/jsQR.js'
+  ];
+  var st = document.getElementById('st'), out = document.getElementById('out'), cp = document.getElementById('cp'), lines = [];
+  function b64(buf) { var s = '', a = new Uint8Array(buf); for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s); }
+  async function one(u) {
+    try {
+      var r = await fetch(u, { mode: 'cors', credentials: 'omit', cache: 'no-store' });
+      if (!r.ok) return u + ' | FAILED status ' + r.status;
+      var buf = await r.arrayBuffer(), h = await crypto.subtle.digest('SHA-384', buf);
+      return u + ' | sha384-' + b64(h) + ' | ' + buf.byteLength + ' bytes';
+    } catch (e) { return u + ' | FAILED ' + (e && e.message || e); }
+  }
+  document.getElementById('go').onclick = async function () {
+    lines = []; out.textContent = ''; st.textContent = 'Working...';
+    for (var i = 0; i < URLS.length; i++) { lines.push(await one(URLS[i])); out.textContent = lines.join('\n\n'); }
+    var bad = lines.filter(function (l) { return /FAILED/.test(l); }).length;
+    st.innerHTML = bad ? '<span class="bad">' + bad + ' failed. Copy anyway and send it.</span>' : '<span class="ok">All ' + lines.length + ' done.</span>';
+    cp.disabled = false;
+  };
+  cp.onclick = function () { var t = lines.join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { st.textContent = 'Copied. Paste it into the chat.'; }, function () { st.textContent = 'Could not copy. Press and hold the text above, select all, and copy.'; }); };
+})();
+</script></body></html>
