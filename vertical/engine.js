@@ -97,6 +97,7 @@
   // ---------- sign in / create account ----------
   var root = $('app');
   function authView() {
+    var vb = document.getElementById("vqbar"); if (vb) vb.remove(); document.body.classList.remove("vq-haspad");
     root.textContent = ''; var w = el('div', 'auth');
     var logo = el('img', 'logo' + (C.logoWide ? ' wide' : '')); logo.src = C.logoWide || C.logo || '/icons/icon-192.png'; logo.alt = C.name; w.appendChild(logo);
     if (!C.logoWide) w.appendChild(el('h1', '', C.name)); w.appendChild(el('p', 'sub', C.who + '. ' + (C.tag || '')));
@@ -390,6 +391,7 @@
       var back = el('button', 'link', '‹ Back'); back.type = 'button'; back.style.cssText = 'margin:0 0 4px;text-align:left;width:auto'; back.onclick = goBack; v.appendChild(back);
     }
     if (S.tab === 'today') todayView(v); else if (S.tab === 'more') moreView(v); else if (Q.views[S.tab]) Q.views[S.tab](v); else listView(v, S.tab);
+    try { paintBar(); } catch (e) { console.error(e); }
     if (S.tab !== 'today') { var b2 = el('button', 'link', 'Back to dashboard'); b2.type = 'button'; b2.onclick = openTab('today'); v.appendChild(b2); }
   }
 
@@ -399,6 +401,102 @@
       s.appendChild(el('h3', '', 'Add')); var ks = kinds();
       ks.forEach(function (k) { var b = el('button', 'btn ghost', '+ ' + K(k).label); b.type = 'button'; b.style.cssText = 'display:block;width:100%;margin:6px 0'; b.onclick = function () { close(); openForm(k); }; s.appendChild(b); });
     });
+  }
+
+  // ---------- Navigation: bottom bar, home tiles, folded sections ----------
+  var NAV_IC = {
+    home: ['M3 11l9-8 9 8', 'M5 10v10h5v-6h4v6h5V10'],
+    people: ['M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7z', 'M2 20c0-3.5 3.2-5.5 7-5.5s7 2 7 5.5', 'M16 4.3a3.5 3.5 0 010 6.4', 'M18 14.7c2.4.6 4 2.2 4 5.3'],
+    star: ['M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z'],
+    doc: ['M6 3h9l4 4v14H6z', 'M14 3v5h5', 'M9 13h7M9 17h7'],
+    plus: ['M12 5v14M5 12h14'],
+    hammer: ['M14 4l6 6-3 3-6-6z', 'M11 7L4 14l3 3 7-7', 'M5 20h8'],
+    chat: ['M4 5h16v11H9l-5 4z'],
+    dollar: ['M12 3v18', 'M16 7.5c0-1.6-1.8-2.5-4-2.5s-4 1-4 2.8c0 3.7 8 2 8 5.7 0 1.8-1.8 3-4 3s-4-1-4-2.7'],
+    chart: ['M4 20V4', 'M4 20h16', 'M8 16v-5M12 16V8M16 16v-8'],
+    cal: ['M4 6h16v14H4z', 'M4 10h16', 'M8 3v4M16 3v4'],
+    globe: ['M12 21a9 9 0 100-18 9 9 0 000 18z', 'M3 12h18', 'M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'],
+    spark: ['M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z', 'M19 17l.8 2.2L22 20l-2.2.8L19 23'],
+    biz: ['M4 21V8l8-5 8 5v13', 'M9 21v-6h6v6'],
+    gear: ['M12 15a3 3 0 100-6 3 3 0 000 6z', 'M19 12l2-1-2-4-2 .8-1.5-1L15 4h-4l-.5 2.8-1.5 1L7 7l-2 4 2 1v1l-2 1 2 4 2-.8 1.5 1L11 20h4l.5-2.8 1.5-1 2 .8 2-4-2-1z'],
+    bell: ['M6 16V11a6 6 0 0112 0v5l2 2H4z', 'M10 21h4']
+  };
+  function navKind(label) {
+    var l = String(label || '').toLowerCase();
+    if (/lead|inquir/.test(l)) return 'star';
+    if (/customer|client|tenant|student|patient|guest|people|member|contact/.test(l)) return 'people';
+    if (/report|stat|finance/.test(l)) return 'chart';
+    if (/invoice|payment|pay\b|pay with|money|rent|income|revenue|expense|bill/.test(l)) return 'dollar';
+    if (/message|chat|inbox/.test(l)) return 'chat';
+    if (/calendar|appointment|booking|schedule|session|lesson|class|event|showing|reservation|shoot/.test(l)) return 'cal';
+    if (/job|project|repair|work order|service|task|maintenance/.test(l)) return 'hammer';
+    if (/community|network|nearby/.test(l)) return 'globe';
+    if (/propert|\bunits?\b|listing|house|home|building|vehicle|car\b|room|venue/.test(l)) return 'biz';
+    if (/\bai\b|assistant|scan|team/.test(l)) return 'spark';
+    if (/setting|more|tool/.test(l)) return 'gear';
+    if (/alert|notif|phone/.test(l)) return 'bell';
+    return 'doc';
+  }
+  function navIcon(kind, size) {
+    var NS = 'http://www.w3.org/2000/svg', sv = document.createElementNS(NS, 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('width', size); sv.setAttribute('height', size);
+    sv.setAttribute('fill', 'none'); sv.setAttribute('stroke', 'currentColor'); sv.setAttribute('stroke-width', '1.8'); sv.setAttribute('stroke-linecap', 'round'); sv.setAttribute('stroke-linejoin', 'round'); sv.setAttribute('aria-hidden', 'true');
+    (NAV_IC[kind] || NAV_IC.doc).forEach(function (d) { var pa = document.createElementNS(NS, 'path'); pa.setAttribute('d', d); sv.appendChild(pa); }); return sv;
+  }
+  function peopleKind() {
+    var pk = (window.VQ_APP && VQ_APP.portal && VQ_APP.portal.kind) || (kinds().filter(function (k) { return /^(customer|client|tenant|student)$/.test(k); })[0]);
+    return pk && kinds().indexOf(pk) >= 0 ? pk : null;
+  }
+  function quickSheet() {
+    var q = C.quick || kinds().slice(0, 3).map(function (k) { return { l: 'New ' + K(k).label.toLowerCase(), form: k }; });
+    modal(function (sh, close) {
+      sh.appendChild(el('h3', '', 'New'));
+      q.forEach(function (x) { var b = el('button', 'btn ghost', '+ ' + String(x.l).replace(/^New\s+/i, '')); b.type = 'button'; b.style.cssText = 'display:block;width:100%;margin:6px 0'; b.onclick = function () { close(); if (x.run) x.run(); else if (x.tab) openTab(x.tab)(); else openForm(x.form); }; sh.appendChild(b); });
+    });
+  }
+  // Bottom bar: Home, the people list, two more lists, and a New button.
+  function barItems() {
+    var pk = peopleKind(), out = [{ l: 'Home', tab: 'today', k: 'home' }];
+    if (pk) out.push({ l: K(pk).plural || K(pk).label + 's', tab: pk, k: 'people' });
+    tabsDef().forEach(function (t) { if (t.id === 'today' || t.id === 'more' || t.id === pk || out.length >= 4) return; out.push({ l: t.l, tab: t.id, k: navKind(t.l) }); });
+    out.push({ l: 'New', k: 'plus', run: quickSheet });
+    return out;
+  }
+  function paintBar() {
+    var bar = $('vqbar'); if (!bar) { bar = el('div', 'vqbar'); bar.id = 'vqbar'; document.body.appendChild(bar); document.addEventListener('focusin', function (e) { var t = e.target && e.target.tagName; if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT') document.body.classList.add('vq-typing'); }); document.addEventListener('focusout', function () { setTimeout(function () { var a = document.activeElement, t = a && a.tagName; if (!(t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT')) document.body.classList.remove('vq-typing'); }, 60); }); }
+    bar.textContent = ''; var inn = el('nav', 'vqbar-in'); inn.setAttribute('aria-label', 'Main');
+    barItems().forEach(function (x) {
+      var a = el('button', x.tab && x.tab === S.tab ? 'on' : ''); a.type = 'button'; if (x.tab === S.tab) a.setAttribute('aria-current', 'page');
+      a.appendChild(navIcon(x.k, 23)); a.appendChild(el('span', 'l', x.l)); a.onclick = function () { if (x.run) x.run(); else { openTab(x.tab)(); } }; inn.appendChild(a);
+    });
+    bar.appendChild(inn); document.body.classList.add('vq-haspad');
+  }
+  Q.paintBar = paintBar;
+  // A folded section. Stays open or closed across re-draws of the page; starts folded.
+  function foldSec(key, title, count) {
+    var d = el('details', 'vqsec'); if (S.fold && S.fold[key]) d.open = true;
+    var sm = el('summary'); sm.appendChild(el('span', 't', title)); var ct = el('small', 'ct', count || ''); sm.appendChild(ct); d.appendChild(sm);
+    d.addEventListener('toggle', function () { S.fold = S.fold || {}; S.fold[key] = d.open; });
+    var inn = el('div', 'in'); d.appendChild(inn); d.vqCount = ct; return { d: d, inn: inn };
+  }
+  function homeTiles(v) {
+    var wrap = el('div', 'vqtiles-wrap');
+    var seen = {};
+    function tile(parent, x, kind) {
+      var sk = x.tab || x.l; if (seen[sk]) return; seen[sk] = 1;
+      var a = el('button', 'vqtile'); a.type = 'button'; a.appendChild(navIcon(kind || navKind(x.l), 28)); a.appendChild(el('span', '', x.tab === 'appts' ? 'Appointment requests' : x.l));
+      if (x.badge) { try { var n = x.badge(); if (n) a.appendChild(el('i', 'nb', String(n))); } catch (e) { /* optional */ } }
+      a.onclick = x.run ? x.run : openTab(x.tab); parent.appendChild(a);
+    }
+    function group(h, items) {
+      items = (items || []).filter(function (x) { return !x.show || x.show(); }); if (!items.length) return;
+      if (h) wrap.appendChild(el('h3', 'vqh', h)); var g = el('div', 'vqtiles'); items.forEach(function (x) { tile(g, x); }); wrap.appendChild(g);
+    }
+    var pk = peopleKind(); if (pk && !Q.menuTop.some(function (x) { return x.tab === pk; })) group('', [{ l: K(pk).plural || K(pk).label + 's', tab: pk }]);
+    group('', Q.menuTop);
+    menuGroups().forEach(function (g) { group(g.h, g.items); });
+    group('More lists', kinds().filter(function (k) { return !seen[k]; }).map(function (k) { return { l: K(k).plural || K(k).label + 's', tab: k }; }));
+    group('Settings', [{ l: 'More tools and settings', tab: 'more' }, { l: 'Phone alerts', run: function () { Q.push.panel(); } }]);
+    v.appendChild(wrap);
   }
 
   // ---------- Today ----------
@@ -471,45 +569,50 @@
   }
   function todayView(v) {
     var t = today(), evs = events(addDays(t, -365), addDays(t, 14));
-    Q.banners.forEach(function (fn) { try { fn(v); } catch (x) { console.error(x); } });
     starterCard(v);
-    var q = C.quick || kinds().slice(0, 3).map(function (k) { return { l: 'New ' + K(k).label.toLowerCase(), form: k }; }), qa = el('div', 'qa');
-    q.slice(0, 3).forEach(function (x) { var b = el('button', 'btn', x.l); b.type = 'button'; b.onclick = function () { if (x.run) x.run(); else if (x.tab) openTab(x.tab)(); else openForm(x.form); }; qa.appendChild(b); }); v.appendChild(qa);
-    // The people list (customers, clients, tenants or students) is one tap away from the dashboard, next to the "New ..." buttons.
-    (function () {
-      var pk = (window.VQ_APP && VQ_APP.portal && VQ_APP.portal.kind) || (kinds().filter(function (k) { return /^(customer|client|tenant|student)$/.test(k); })[0]);
-      if (!pk || kinds().indexOf(pk) < 0) return;
-      var pb = el('button', 'btn ghost wide', 'Current ' + String(K(pk).plural || K(pk).label + 's').toLowerCase()); pb.type = 'button'; pb.style.marginTop = '8px'; pb.onclick = openTab(pk); v.appendChild(pb);
-    })();
-    // Colour notice cards above the calendar: what is past due, and what is due in the next 3 days.
+    // Notifications: everything that needs a look, folded away until opened. Blue outline means something is waiting.
+    var ns = foldSec('n', 'Notifications'), nv = ns.inn, bIn = el('div'), body = el('div');
+    nv.appendChild(bIn); nv.appendChild(body); v.appendChild(ns.d);
+    Q.banners.forEach(function (fn) { try { fn(bIn); } catch (x) { console.error(x); } });
+    function recount() {
+      var n = Array.prototype.filter.call(bIn.children, function (c) { return c.style.display !== 'none' && String(c.textContent || '').trim(); }).length + nv.querySelectorAll('.ntile').length;
+      if (nv.dataset.over) n += Number(nv.dataset.over) || 0;
+      ns.d.vqCount.textContent = n ? n + ' new' : 'all caught up'; ns.d.classList.toggle('new', n > 0);
+    }
+    try { new MutationObserver(recount).observe(nv, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] }); } catch (x) { /* optional */ }
+    // Colour notice cards: what is past due, and what is due in the next 3 days.
     (function () {
       var soon = addDays(t, 3), groups = {}, order = [];
       evs.forEach(function (e) { var kind = e.over ? 'late' : (e.date <= soon ? 'soon' : ''); if (!kind) return; var key = kind + '|' + e.label; if (!groups[key]) { groups[key] = { kind: kind, label: e.label, list: [] }; order.push(key); } groups[key].list.push(e); });
       order.sort(function (a, b) { return groups[a].kind === groups[b].kind ? 0 : groups[a].kind === 'late' ? -1 : 1; });
       if (!order.length) return;
-      var strip = el('div', 'hscroll'); v.appendChild(strip);
+      var strip = el('div', 'hscroll'); body.appendChild(strip);
       order.forEach(function (key) {
         var g = groups[key], first = g.list[0], n = g.list.length, late = g.kind === 'late', col = late ? '#ff5a5a' : dotColor(g.label);
         var card = el('button', 'tile ntile'); card.type = 'button'; card.style.setProperty('--c', col);
         card.style.cssText += ';text-align:left;color:inherit;cursor:pointer;font:inherit;border:2px solid ' + col + ';box-shadow:0 0 0 1px ' + col + '33,0 0 ' + (late ? 20 : 12) + 'px ' + col + (late ? '88' : '55');
         card.appendChild(el('div', 'k', g.label)); card.appendChild(el('div', 'n', n + (late ? ' past due' : ' due soon')));
         var who = first.title || (first.rec ? title(first.rec) : ''); card.appendChild(el('div', 'd', (late ? 'Oldest ' : 'Next ') + fmtDate(first.date) + (who ? ' · ' + who : '')));
-        card.onclick = function () { var d = parse(first.date); S.cal = { y: d.getFullYear(), m: d.getMonth() }; S.calSel = first.date; render(); };
+        card.onclick = function () { var d = parse(first.date); S.cal = { y: d.getFullYear(), m: d.getMonth() }; S.calSel = first.date; S.fold = S.fold || {}; S.fold.c = true; render(); };
         strip.appendChild(card);
       });
     })();
-    calendarCard(v);
-    if (C.stats) { var st = el('div', 'stat'); C.stats.forEach(function (s) { var d = el('div'); d.appendChild(el('b', '', s.fn(S.recs, t))); d.appendChild(el('span', '', s.l)); st.appendChild(d); }); v.appendChild(st); }
     var over = evs.filter(function (e) { return e.over; });
     function sec(h, list, cls) {
-      if (!list.length) return; var hh = el('h2', '', h); v.appendChild(hh); var c = el('div', 'card' + (cls || '')); list.slice(0, 30).forEach(function (e) { c.appendChild(evRow(e)); }); v.appendChild(c);
+      if (!list.length) return; var hh = el('h2', '', h); body.appendChild(hh); var c = el('div', 'card' + (cls || '')); list.slice(0, 30).forEach(function (e) { c.appendChild(evRow(e)); }); body.appendChild(c);
     }
     sec('Overdue', over, ' glow');
     if (C.watch) C.watch.forEach(function (w) {
       var list = []; try { list = w.fn(S.recs, t) || []; } catch (x) { list = []; }
-      if (!list.length) return; v.appendChild(el('h2', '', w.l)); var c = el('div', 'card');
-      list.slice(0, 15).forEach(function (r) { var row = el('div', 'row tap'), m = el('div', 'm'); m.appendChild(el('b', '', title(r))); if (w.sub) m.appendChild(el('span', '', w.sub(r, S.recs, t))); row.appendChild(m); row.onclick = function () { openForm(r.kind, r); }; c.appendChild(row); }); v.appendChild(c);
+      if (!list.length) return; nv.dataset.over = String((Number(nv.dataset.over) || 0) + 1); body.appendChild(el('h2', '', w.l)); var c = el('div', 'card');
+      list.slice(0, 15).forEach(function (r) { var row = el('div', 'row tap'), m = el('div', 'm'); m.appendChild(el('b', '', title(r))); if (w.sub) m.appendChild(el('span', '', w.sub(r, S.recs, t))); row.appendChild(m); row.onclick = function () { openForm(r.kind, r); }; c.appendChild(row); }); body.appendChild(c);
     });
+    recount();
+    // Calendar: folded away; outlined in the same colours as today's square when something is on today.
+    var cs = foldSec('c', 'Calendar'); v.appendChild(cs.d); calendarCard(cs.inn);
+    var tc = []; evs.forEach(function (e) { if (e.date === t) { var cc = dotColor(e.label); if (tc.indexOf(cc) < 0) tc.push(cc); } }); if (tc.length) cs.d.style.boxShadow = dayGlow(tc);
+    homeTiles(v);
+    if (C.stats) { var st = el('div', 'stat'); C.stats.forEach(function (s) { var d = el('div'); d.appendChild(el('b', '', s.fn(S.recs, t))); d.appendChild(el('span', '', s.l)); st.appendChild(d); }); v.appendChild(st); }
   }
 
   // ---------- lists ----------
