@@ -83,6 +83,29 @@
   }
   async function readBack(name, ref) { return openDoc(name, await ref.get({ source: 'server' })); }
   function keysRef() { return db.collection('users').doc(S.user.uid).collection('keys').doc('main'); }
+  // Changing or removing the encryption key needs a fresh sign-in (the database rules check this too). So someone who only got hold of an open,
+  // older session cannot switch encryption off, swap the key or lock you out. Asks for the account password again (or the Google pop-up).
+  function askPassword() {
+    return new Promise(function (resolve) {
+      var inp = h('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Account password', 'aria-label': 'Account password' }), msg = h('p', { class: 'err', text: '' });
+      var ov = h('div', { style: 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px' });
+      function end(v) { try { ov.remove(); } catch (e) { /* gone */ } resolve(v); }
+      var ok = h('button', { text: 'Confirm', onclick: function () { if (!inp.value) { msg.textContent = 'Type your password.'; return; } end(inp.value); } }), no = h('button', { class: 'linkbtn', text: 'Cancel', onclick: function () { end(null); } });
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') ok.click(); });
+      ov.appendChild(h('div', { class: 'card stack', style: 'max-width:380px;width:100%' }, h('b', { text: 'Confirm it is you' }), h('p', { class: 'mute', text: 'For your safety, type your account password again before changing or removing your encryption.' }), inp, msg, ok, no));
+      document.body.appendChild(ov); setTimeout(function () { try { inp.focus(); } catch (e) { /* ignore */ } }, 50);
+    });
+  }
+  async function freshLogin() {
+    try { var r0 = await S.user.getIdTokenResult(true); if (Date.now() - Date.parse(r0.authTime) < 200000) return true; } catch (e) { /* ask below */ }
+    var viaGoogle = (S.user.providerData || []).some(function (p) { return p && p.providerId === 'google.com'; });
+    if (viaGoogle) await S.user.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
+    else {
+      var pw = await askPassword(); if (!pw) throw new Error('Cancelled. Nothing was changed.');
+      try { await S.user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(S.user.email, pw)); } catch (e) { throw new Error('That password is not right. Nothing was changed.'); }
+    }
+    await S.user.getIdToken(true); return true;
+  }
   function finRef() { return db.collection('users').doc(S.user.uid).collection('settings').doc('finance'); }
 
   // ---------- the action pipeline: do it, read it back from the server, then write it to the history ----------
@@ -1187,7 +1210,7 @@
           go2.disabled = true; go2.textContent = 'Setting up... (a few seconds)';
           try {
             var made = await E2E.create(p1.value), rec = Object.assign({}, made.meta, { migrated: false });
-            await keysRef().set(rec); E2E.setMeta(rec);
+            await freshLogin(); await keysRef().set(rec); E2E.setMeta(rec);
             if (stayOn()) await E2E.remember(S.user.uid); else await E2E.forget(S.user.uid);
             S.encCode = made.code; S.encUi = 'code'; S.encProg = 'Encrypting your existing data...'; render();
             migrateAll(function (n) { S.encProg = 'Encrypting your existing data... ' + n + ' items'; }).then(function (n) { S.encProg = 'Done: ' + n + ' existing items are now encrypted.'; if (S.tab === 'settings') render(); }, function (e) { S.encProg = 'Part of your data is not encrypted yet (' + nice(e) + '). Open the app again and it will finish.'; if (S.tab === 'settings') render(); });
@@ -1209,11 +1232,11 @@
     var form = null;
     if (S.encUi === 'pass') {
       var o = inputPw('Current passphrase', 'current-password'), n1 = inputPw('New passphrase (10+ characters)', 'new-password'), n2 = inputPw('Type the new one again', 'new-password'), gb = h('button', { text: 'Change passphrase' });
-      gb.onclick = async function () { msg.textContent = ''; var pr = E2E.passwordProblem(n1.value); if (pr) { msg.textContent = pr; return; } if (n1.value !== n2.value) { msg.textContent = 'The two new passphrases do not match.'; return; } gb.disabled = true; gb.textContent = 'Working...'; var f = await E2E.changePass(o.value, n1.value); if (!f) { msg.textContent = 'The current passphrase is not right.'; gb.disabled = false; gb.textContent = 'Change passphrase'; return; } try { await keysRef().update(f); S.encUi = ''; S.encMsg = ''; S.notice = 'Passphrase changed. Your recovery key still works.'; render(); } catch (e) { msg.textContent = nice(e); gb.disabled = false; gb.textContent = 'Change passphrase'; } };
+      gb.onclick = async function () { msg.textContent = ''; var pr = E2E.passwordProblem(n1.value); if (pr) { msg.textContent = pr; return; } if (n1.value !== n2.value) { msg.textContent = 'The two new passphrases do not match.'; return; } gb.disabled = true; gb.textContent = 'Working...'; var f = await E2E.changePass(o.value, n1.value); if (!f) { msg.textContent = 'The current passphrase is not right.'; gb.disabled = false; gb.textContent = 'Change passphrase'; return; } try { await freshLogin(); await keysRef().update(f); S.encUi = ''; S.encMsg = ''; S.notice = 'Passphrase changed. Your recovery key still works.'; render(); } catch (e) { msg.textContent = nice(e); gb.disabled = false; gb.textContent = 'Change passphrase'; } };
       form = h('div', { class: 'stack' }, o, n1, n2, msg, gb, h('button', { class: 'linkbtn', text: 'Cancel', onclick: function () { S.encUi = ''; render(); } }));
     } else if (S.encUi === 'newrec') {
       var o2 = inputPw('Your passphrase', 'current-password'), gb2 = h('button', { text: 'Make a new recovery key' });
-      gb2.onclick = async function () { msg.textContent = ''; gb2.disabled = true; gb2.textContent = 'Working...'; var r = await E2E.newRecovery(o2.value); if (!r) { msg.textContent = 'That passphrase is not right.'; gb2.disabled = false; gb2.textContent = 'Make a new recovery key'; return; } try { await keysRef().update(r.fields); S.encCode = r.code; S.encUi = 'code'; S.encProg = 'The old recovery key no longer works.'; render(); } catch (e) { msg.textContent = nice(e); gb2.disabled = false; gb2.textContent = 'Make a new recovery key'; } };
+      gb2.onclick = async function () { msg.textContent = ''; gb2.disabled = true; gb2.textContent = 'Working...'; var r = await E2E.newRecovery(o2.value); if (!r) { msg.textContent = 'That passphrase is not right.'; gb2.disabled = false; gb2.textContent = 'Make a new recovery key'; return; } try { await freshLogin(); await keysRef().update(r.fields); S.encCode = r.code; S.encUi = 'code'; S.encProg = 'The old recovery key no longer works.'; render(); } catch (e) { msg.textContent = nice(e); gb2.disabled = false; gb2.textContent = 'Make a new recovery key'; } };
       form = h('div', { class: 'stack' }, h('p', { class: 'mute', text: 'The old recovery key will stop working.' }), o2, msg, gb2, h('button', { class: 'linkbtn', text: 'Cancel', onclick: function () { S.encUi = ''; render(); } }));
     }
     if (form) c.appendChild(form);
@@ -1324,6 +1347,7 @@
     } catch (e) { S.notice = nice(e); render(); }
   }
   async function wipeCollections() {   // deletes everything stored for this person, including the encryption key record
+    await freshLogin();   // before anything is deleted: removing the key record needs a fresh sign-in
     for (var n of ['tasks', 'notes', 'memories', 'history', 'chats', 'approvals', 'usage', 'bills', 'expenses', 'saved', 'vault']) { var again = true; while (again) { var s = await col(n).limit(400).get(); again = !s.empty; var b = db.batch(); s.docs.forEach(function (d) { b.delete(d.ref); }); if (again) await b.commit(); } }
     try { await finRef().delete(); } catch (e) { /* none */ }
     try { await keysRef().delete(); } catch (e) { /* none */ }
