@@ -663,7 +663,10 @@ export default {
     const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''); const uid = token ? uidFromToken(token) : null;
     if (!uid) return out(env, origin, { error: 'signin' }, 401);
     const tf = await tfaOk(req, env, token, origin);
-    if (tf === 'down') return out(env, origin, { error: '2fa-unavailable', detail: 'The two-step check is not answering. Try again in a minute.' }, 503);
+    // If the two-step check cannot answer, only the sensitive actions (plan and payment changes, admin) are refused; ordinary AI use carries on.
+    // A person who has two-step on and sends no valid proof is still refused everywhere (the !tf line below).
+    const sensitive = /^\/(admin|checkout|portal|pp\/)/.test(new URL(req.url).pathname);
+    if (tf === 'down' && sensitive) return out(env, origin, { error: '2fa-unavailable', detail: 'The two-step check is not answering. Try again in a minute.' }, 503);
     if (!tf) return out(env, origin, { error: '2fa-required', detail: 'Enter your two-step code again.' }, 401);
     if (Number(req.headers.get('Content-Length') || 0) > 8000000) return out(env, origin, { error: 'too big' }, 413);
     let body; try { body = await req.json(); } catch (e) { return out(env, origin, { error: 'bad' }, 400); }
