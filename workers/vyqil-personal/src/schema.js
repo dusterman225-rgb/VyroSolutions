@@ -80,6 +80,6 @@ export function cleanContext(c) {
       boughtAt: Number.isFinite(v.boughtAt) && v.boughtAt > 0 ? v.boughtAt : 0, price: Number.isFinite(v.price) ? v.price : 0,
       warranty: typeof v.warranty === 'string' ? clean(v.warranty).slice(0, 2500) : '', returns: typeof v.returns === 'string' ? clean(v.returns).slice(0, 2500) : ''
     })),
-    recent: arr(c.recent, 8).filter(r => r && (r.role === 'user' || r.role === 'assistant') && typeof r.text === 'string').map(r => ({ role: r.role, text: clean(r.text).slice(0, 600) }))
+    recent: arr(c.recent, 8).filter(r => r && (r.role === 'user' || r.role === 'assistant') && typeof r.text === 'string').map(r => ({ role: r.role, text: clean(r.text).slice(0, r.role === 'user' ? 2000 : 1800) }))
   };
 }
