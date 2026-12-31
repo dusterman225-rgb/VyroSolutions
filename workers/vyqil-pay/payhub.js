@@ -6,7 +6,8 @@ const SUBJECT = 'https://vyqil.com/pay';
 const MAX_DEVICES = 5;
 const WORDS = {
   payment: { t: 'You received a payment', b: 'Open VyqilPay to see it.' },
-  request: { t: 'New payment request', b: 'Open VyqilPay to review it.' }
+  request: { t: 'New payment request', b: 'Open VyqilPay to review it.' },
+  bizconfirmed: { t: 'Payment confirmed', b: 'A payment to your business was confirmed. Open VyqilPay to see it.' }
 };
 
 export class PayHub {
@@ -63,6 +64,25 @@ export class PayHub {
         if (st >= 200 && st < 300) sent++; else if (st === 404 || st === 410) this.drop(r.endpoint);
       }
       return this.out({ ok: true, fresh: true, sent: sent });
+    }
+    if (path === '/bizconfirmed') {   // from the merchant worker (checked by the payments worker): one alert per paid request, at most 120 an hour per business
+      const to = String(b.toUid || ''), rid = String(b.req || '');
+      if (!to || !/^[A-Za-z0-9_-]{4,64}$/.test(rid)) return this.out({ ok: true, sent: 0 });
+      const now = Date.now(), ck = 'bc:' + rid;
+      if (this.sql.exec('SELECT 1 FROM kv WHERE k=?', ck).toArray()[0]) return this.out({ ok: true, sent: 0, skipped: 'already' });
+      this.sql.exec('INSERT OR REPLACE INTO kv VALUES (?, ?)', ck, String(now));
+      this.sql.exec("DELETE FROM kv WHERE k LIKE 'bc:%' AND CAST(v AS INTEGER) < ?", now - 86400000);
+      const hour = Math.floor(now / 3600000), rk = 'rb:' + to + ':' + hour, c = +((this.sql.exec('SELECT v FROM kv WHERE k=?', rk).toArray()[0] || {}).v || 0);
+      this.sql.exec("DELETE FROM kv WHERE k LIKE 'rb:%' AND k NOT LIKE ?", 'rb:%:' + hour);
+      if (c >= 120) return this.out({ ok: true, sent: 0, skipped: 'limit' });
+      this.sql.exec('INSERT OR REPLACE INTO kv VALUES (?, ?)', rk, String(c + 1));
+      const rows = this.sql.exec('SELECT endpoint, sub FROM devices WHERE uid=? LIMIT 5', to).toArray();
+      const vapid = rows.length ? await this.vapid() : null; let sent = 0;
+      for (const r of rows) {
+        let st = 0; try { st = await sendPush(JSON.parse(r.sub), WORDS.bizconfirmed, vapid, SUBJECT, { ttl: 86400, urgency: 'normal' }); } catch (e) { st = 0; }
+        if (st >= 200 && st < 300) sent++; else if (st === 404 || st === 410) this.drop(r.endpoint);
+      }
+      return this.out({ ok: true, sent: sent });
     }
     if (path === '/off') {
       this.sql.exec('DELETE FROM devices WHERE endpoint=? AND uid=?', String(b.endpoint || ''), uid);

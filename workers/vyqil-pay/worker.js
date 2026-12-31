@@ -198,6 +198,15 @@ export default {
     const origin = req.headers.get('Origin') || '';
     try {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(env, origin) });
+      // Only the merchant worker (service binding) calls this: the address 'merchant-internal' cannot be reached from the internet, because
+      // a request from the internet always carries the real address of this worker. It can only ask for one fixed-wording alert for a paid request.
+      if (req.method === 'POST' && new URL(req.url).hostname === 'merchant-internal') {
+        if (new URL(req.url).pathname !== '/biz/confirmed' || !env.HUB) return reply(env, origin, { ok: true, sent: 0 });
+        let ib = {}; try { ib = await req.json(); } catch (e) { return reply(env, origin, { error: 'bad-json' }, 400); }
+        const ir = await env.HUB.get(env.HUB.idFromName('main')).fetch('https://hub/bizconfirmed', { method: 'POST', headers: { 'x-uid': 'merchant' }, body: JSON.stringify({ toUid: String(ib.toUid || '').slice(0, 128), req: String(ib.req || '').slice(0, 64) }) });
+        let ij = {}; try { ij = await ir.json(); } catch (e) { /* empty */ }
+        return reply(env, origin, ij, ir.status);
+      }
       if (req.method === 'GET') {
         if (new URL(req.url).pathname === '/push/vapid') {
           if (!env.HUB) return reply(env, origin, { error: 'push-not-set-up', detail: 'Payment alerts are not set up on the server yet.' }, 503);
