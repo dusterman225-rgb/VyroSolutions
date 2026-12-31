@@ -734,10 +734,17 @@
                 if (r.status !== "Pending" || !base) return;
                 try {
                     const j = await (await fetch(base + "/m/r?id=" + encodeURIComponent(r.requestId))).json();
-                    const q = j && j.request; if (!q) return;
+                    const q = j && j.request;
+                    // The business service is the truth. A request that it does not know is not a real business request, so it is not shown.
+                    // The business name, handle and amount shown come from the business service too, never from the invite, which anyone could have typed.
+                    if (!q) { if (j && j.error === "not-found") r._drop = true; return; }
+                    if (q.handle) r.fromHandle = q.handle;
+                    if (q.businessName) r.fromName = q.businessName;
+                    if (typeof q.usdCents === "number") r.usdCents = q.usdCents;
                     if (q.paid) r.status = "Paid"; else if (q.status === "cancelled") r.status = "Cancelled"; else if (q.status === "expired" || Date.now() > q.expiresAt) r.status = "Expired";
                 } catch (e) { /* leave Pending */ }
             }));
+            invites = invites.filter(function (r) { return !r._drop; });
         } catch (e) { console.warn("VYQIL: could not load business requests", e); bizError = (e && (e.code || e.message)) || "unknown"; }
         invites.forEach(function (r) {
             byId["biz_" + r.id] = Object.assign({}, r, { fromUsername: r.fromHandle, businessName: r.fromName, amount: "", asset: "USDC" });
