@@ -363,10 +363,8 @@
   }
   function shell() {
     root.textContent = ''; var wrap = el('div', 'wrap'), top = el('div', 'topbar'), lg = el('img', 'mark'); lg.src = C.logo || '/icons/icon-192.png'; lg.alt = 'Go to dashboard'; lg.style.cursor = 'pointer'; lg.setAttribute('role', 'link'); lg.tabIndex = 0; lg.onclick = function () { openTab('today')(); window.scrollTo(0, 0); }; lg.onkeydown = function (e) { if (e.key === 'Enter') lg.onclick(); }; top.appendChild(lg);
-    var mw = el('div', 'mwrap'), btn = el('button', 'menu-btn', 'Menu ▾'); btn.type = 'button'; btn.setAttribute('aria-expanded', 'false'); var menu = el('div', 'menu'); mw.appendChild(btn); mw.appendChild(menu);
-    var rw = el('div', 'toprt'), lo = el('button', 'logout-sm', 'Log out'); lo.type = 'button'; lo.onclick = function () { signOutNow(); }; rw.appendChild(lo); rw.appendChild(mw); top.appendChild(rw); wrap.appendChild(top);
-    function setOpen(o) { if (o) buildMenu(menu, setOpen); menu.classList.toggle('open', o); btn.setAttribute('aria-expanded', o ? 'true' : 'false'); }
-    btn.onclick = function (e) { e.stopPropagation(); setOpen(!menu.classList.contains('open')); }; document.addEventListener('click', function (e) { if (!menu.contains(e.target)) setOpen(false); }); document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
+    // The Menu drop-down is gone: the home tiles and the bottom bar replace it. Only the small Log out button stays up here.
+    var rw = el('div', 'toprt'), lo = el('button', 'logout-sm', 'Log out'); lo.type = 'button'; lo.onclick = function () { signOutNow(); }; rw.appendChild(lo); top.appendChild(rw); wrap.appendChild(top);
     wrap.appendChild(el('div', 'bizname', S.biz.name)); var main = el('main'); main.id = 'view'; wrap.appendChild(main); root.appendChild(wrap);
   }
   // Back button: every new page is a history step, so the phone's back button and the Back link return to the page you came from.
@@ -495,7 +493,7 @@
     group('', Q.menuTop);
     menuGroups().forEach(function (g) { group(g.h, g.items); });
     group('More lists', kinds().filter(function (k) { return !seen[k]; }).map(function (k) { return { l: K(k).plural || K(k).label + 's', tab: k }; }));
-    group('Settings', [{ l: 'More tools and settings', tab: 'more' }, { l: 'Phone alerts', run: function () { Q.push.panel(); } }]);
+    group('Settings', [{ l: 'More tools and settings', tab: 'more' }, { l: 'Phone alerts', run: function () { Q.push.panel(); } }, { l: 'Switch business', run: function () { location.href = DASH(); } }, { l: 'Sign out', run: function () { signOutNow(); } }]);
     v.appendChild(wrap);
   }
 
@@ -805,7 +803,9 @@
     if (isAdmin()) btn('Rename business', function () { modal(function (s, close) { s.appendChild(el('h3', '', 'Business name')); var i = el('input'); i.value = S.biz.name; i.maxLength = 80; s.appendChild(i); var b = el('div', 'btns'), sv = el('button', 'btn', 'Save'); sv.type = 'button'; b.appendChild(sv); s.appendChild(b); sv.onclick = async function () { if (!i.value.trim()) return; try { await db.collection('businesses').doc(S.biz.id).update({ name: i.value.trim().slice(0, 80) }); S.biz.name = i.value.trim(); close(); shell(); render(); } catch (e) { toast(friendly(e)); } }; }); });
     if (isAdmin()) kinds().forEach(function (k) { btn('Download ' + K(k).plural.toLowerCase() + ' (CSV)', function () { download(C.id + '-' + k + '.csv', toCsv(k), 'text/csv'); }); });
     if (isAdmin()) btn('Download everything (backup)', function () { download(C.id + '-backup-' + today() + '.json', JSON.stringify(S.recs.map(function (r) { var o = Object.assign({}, r); delete o.createdAt; delete o.updatedAt; return o; }), null, 1), 'application/json'); });
+    btn('Switch business', function () { location.href = DASH(); });
     btn('Sign out', function () { signOutNow(); });
+    if (S.biz.role === 'owner') btn('Close business', closeBusinessFlow);
     var n = el('div', 'note'); n.textContent = 'This is a first version. It keeps your records and reminders for you and your team; it does not send emails, take payments or have a customer portal yet.'; v.appendChild(n);
   }
 
