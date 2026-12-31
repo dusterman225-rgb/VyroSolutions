@@ -141,7 +141,9 @@ export default {
       const who = await verifyToken((req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''), env);
       if (!who) return reply(env, origin, { error: 'signin', detail: 'Please sign in again.' }, 401);
       const tf = await tfaOk(req, env, who.token, origin);
-      if (tf === 'down') return reply(env, origin, { error: '2fa-unavailable', detail: 'The two-step check is not answering. Try again in a minute.' }, 503);
+      // If the two-step check cannot answer, money and key actions are refused; reading the status and placing a customer order are not.
+      // A person who has two-step on and sends no valid proof is still refused everywhere (the !tf line below).
+      if (tf === 'down' && ['connect', 'disconnect', 'charge', 'audit'].indexOf(route) >= 0) return reply(env, origin, { error: '2fa-unavailable', detail: 'The two-step check is not answering. Try again in a minute.' }, 503);
       if (!tf) return reply(env, origin, { error: '2fa-required', detail: 'Enter your two-step code again.' }, 401);
       const role = await roleOf(env, bizId, who);
       if (!role) return reply(env, origin, { error: 'not-allowed', detail: 'You are not on this business team.' }, 403);
