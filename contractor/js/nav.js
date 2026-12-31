@@ -1,6 +1,6 @@
 // Contractor navigation: a floating bottom bar on every signed-in page, and a grid of tiles on the home screen.
 // Both are built from one list of links (below), filtered by the person's role the same way the Menu is.
-// The Menu (top right) is still there for now; it holds Beta, Phone alerts, Switch business and Sign out.
+// The old Menu drop-down is gone. Beta, Phone alerts, Switch business and Sign out are tiles in the Account group at the bottom of the home screen.
 (function () {
   if (window.vnav) return;
   function el(t, c, x) { var n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; }
@@ -28,7 +28,14 @@
     help: ['M12 21a9 9 0 100-18 9 9 0 000 18z', 'M9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.5', 'M12 17.5v.1'],
     biz: ['M4 21V8l8-5 8 5v13', 'M9 21v-6h6v6'],
     link: ['M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1', 'M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1'],
-    globe: ['M12 21a9 9 0 100-18 9 9 0 000 18z', 'M3 12h18', 'M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18']
+    globe: ['M12 21a9 9 0 100-18 9 9 0 000 18z', 'M3 12h18', 'M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'],
+    bell: ['M6 17V11a6 6 0 0112 0v6l2 2H4z', 'M10 21a2 2 0 004 0'],
+    flag: ['M5 21V4', 'M5 4h12l-2 4 2 4H5'],
+    card: ['M3 6h18v12H3z', 'M3 10h18', 'M7 15h4'],
+    info: ['M12 21a9 9 0 100-18 9 9 0 000 18z', 'M12 11v6', 'M12 7.5v.1'],
+    check: ['M12 21a9 9 0 100-18 9 9 0 000 18z', 'M8 12.5l3 3 5-6'],
+    swap: ['M4 8h14l-3-3', 'M20 16H6l3 3'],
+    logout: ['M10 4H5v16h5', 'M15 8l4 4-4 4', 'M9 12h10']
   };
   function icon(name, size) {
     var s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('width', size || 26); s.setAttribute('height', size || 26);
@@ -50,6 +57,12 @@
       ['Business', [['Business profile', 'profile.html', 'biz', 'profile'], ['Team', 'team.html', 'users', 'team'], owner && ['Sign-in link', 'signinlink.html', 'link', 'signinlink']]]
     ];
     return g.map(function (x) { return [x[0], x[1].filter(Boolean)]; }).filter(function (x) { return x[1].length; });
+  }
+
+  // Account tiles: these used to live in the Menu drop-down. The Menu's own items still exist on the home page (hidden), and a tile presses the matching one,
+  // so Beta, Phone alerts and the Get started checklist keep working exactly as before. [label, link or '', icon, id of the hidden item]
+  function account() {
+    return [['Phone alerts', '', 'bell', 'miAlerts'], ['Send feedback', '', 'flag', 'miFb'], ['Subscription', '', 'card', 'miSubscr'], ['About the Beta', '', 'info', 'miAbout'], ['Get started checklist', '', 'check', 'miStart'], ['Switch business', '/dashboard.html', 'swap'], ['Sign out', '', 'logout', 'out']];
   }
 
   // The bottom bar. Employees get the same short list the old home buttons gave them.
@@ -127,6 +140,14 @@
         });
         box.appendChild(grid);
       });
+      box.appendChild(el('h3', '', 'Account'));
+      var ag = el('div', 'vnav-tiles');
+      account().forEach(function (x) {
+        var a = el('a'); a.href = x[1] || '#'; a.setAttribute('data-vn', 'acct-' + x[0].toLowerCase().replace(/[^a-z]+/g, ''));
+        if (x[3]) a.addEventListener('click', function (e) { e.preventDefault(); var t = document.getElementById(x[3]); if (t) t.click(); });
+        a.appendChild(icon(x[2], 28)); a.appendChild(el('span', '', x[0])); ag.appendChild(a);
+      });
+      box.appendChild(ag);
       paintBadges();
     }
   };

@@ -1,4 +1,4 @@
-// The Menu (top right) on every signed-in page. The dashboard has its own copy of the same menu.
+// Top right of every signed-in page: a small Log out button. The old Menu drop-down is gone; the bottom bar and the home screen tiles replace it.
 (function () {
   if (window.__vyroMenu || document.getElementById('menuBtn')) return;
   window.__vyroMenu = true;
@@ -37,7 +37,7 @@
     menu.appendChild(out);
     var lo = el('button', 'logout-sm', 'Log out'); lo.type = 'button';
     lo.addEventListener('click', function () { out.click(); });
-    wrap.appendChild(lo); wrap.appendChild(btn); wrap.appendChild(menu);
+    wrap.appendChild(lo);   // the drop-down (btn, menu) is built but not shown
     var css = document.createElement('style');
     css.textContent = '.vmenu-wrap{position:absolute;top:0;right:0;z-index:30;display:flex;align-items:center;gap:8px}.logout-sm{background:none;border:1px solid var(--line,#27405c);color:inherit;border-radius:999px;padding:6px 12px;font-size:13px;min-height:34px;cursor:pointer;opacity:.85}.brand{position:relative}.wrap>.brand,.brand{padding-right:0}.vmenu-wrap .menu-btn{padding:8px 12px;font-size:.72rem}';
     document.head.appendChild(css);
