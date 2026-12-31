@@ -285,8 +285,15 @@
 
   function requireAuth(cb) {
     auth.onAuthStateChanged(function (u) {
-      if (!u) { location.replace(loginUrl()); } else { cb(u); }
+      if (!u) { location.replace(loginUrl()); } else { cb(u); signInPing(u); }
     });
+  }
+  // New-device sign-in alert (phone alert if this account is used on a device it has not been used on before). Never blocks anything.
+  function signInPing(u) {
+    try {
+      if (window.VQPing) { window.VQPing(u); return; }
+      var s = document.createElement('script'); s.src = '/shared/signin-ping.js'; s.onload = function () { try { window.VQPing(u); } catch (e) { /* ignore */ } }; document.head.appendChild(s);
+    } catch (e) { /* ignore */ }
   }
   function redirectIfSignedIn() {
     auth.onAuthStateChanged(async function (u) {
