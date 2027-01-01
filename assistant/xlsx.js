@@ -67,5 +67,71 @@
     var a = document.createElement('a'); a.href = URL.createObjectURL(build(sheets)); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { try { URL.revokeObjectURL(a.href); } catch (e) { /* ignore */ } }, 30000);
   }
-  root.VQXlsx = { build: build, save: save, rowsFrom: rowsFrom };
+
+  // ---- reading a file back (for Restore). Understands the files this app saves, and files re-saved by Excel or Google Sheets. ----
+  function u16(d, o) { return d[o] | (d[o + 1] << 8); }
+  function u32(d, o) { return (d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (d[o + 3] << 24)) >>> 0; }
+  function unzip(d) {
+    var end = -1, i; for (i = d.length - 22; i >= Math.max(0, d.length - 70000); i--) { if (u32(d, i) === 0x06054b50) { end = i; break; } }
+    if (end < 0) throw new Error('That is not a saved backup file (an .xlsx).');
+    var n = u16(d, end + 10), off = u32(d, end + 16), out = {}, dec = new TextDecoder();
+    for (i = 0; i < n; i++) {
+      if (u32(d, off) !== 0x02014b50) throw new Error('The file looks damaged.');
+      var method = u16(d, off + 10), csize = u32(d, off + 20), nl = u16(d, off + 28), el = u16(d, off + 30), cl = u16(d, off + 32), lh = u32(d, off + 42);
+      var name = dec.decode(d.subarray(off + 46, off + 46 + nl)), lnl = u16(d, lh + 26), lel = u16(d, lh + 28), start = lh + 30 + lnl + lel;
+      out[name] = { method: method, data: d.subarray(start, start + csize) };
+      off += 46 + nl + el + cl;
+    }
+    return out;
+  }
+  function inflate(u8) {
+    if (typeof DecompressionStream === 'undefined') return Promise.reject(new Error('This browser cannot open a re-saved file. Use the file exactly as it was downloaded.'));
+    var ds = new DecompressionStream('deflate-raw'); return new Response(new Blob([u8]).stream().pipeThrough(ds)).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+  function text(e) { if (!e) return Promise.resolve(''); var dec = new TextDecoder(); return e.method === 0 ? Promise.resolve(dec.decode(e.data)) : inflate(e.data).then(function (u) { return dec.decode(u); }); }
+  function xml(s) { return new DOMParser().parseFromString(s, 'application/xml'); }
+  function colNo(ref) { var m = /^([A-Z]+)/.exec(ref || ''), n = 0; if (!m) return 0; for (var i = 0; i < m[1].length; i++) n = n * 26 + (m[1].charCodeAt(i) - 64); return n - 1; }
+  function kids(node, tag) { return Array.prototype.filter.call(node.getElementsByTagName(tag), function () { return true; }); }
+  function runs(si) { return kids(si, 't').map(function (t) { return t.textContent; }).join(''); }
+  // file (a File or an ArrayBuffer) -> { 'Sheet name': [[cell, cell...], ...] }
+  function read(file) {
+    return (file.arrayBuffer ? file.arrayBuffer() : Promise.resolve(file)).then(function (buf) {
+      if (buf.byteLength > 8000000) throw new Error('That file is too big to be a backup.');
+      var z = unzip(new Uint8Array(buf));
+      return Promise.all([text(z['xl/workbook.xml']), text(z['xl/_rels/workbook.xml.rels']), text(z['xl/sharedStrings.xml'])]).then(function (t) {
+        var wb = xml(t[0]), rels = xml(t[1]), shared = t[2] ? kids(xml(t[2]), 'si').map(runs) : [], target = {};
+        kids(rels, 'Relationship').forEach(function (r) { target[r.getAttribute('Id')] = r.getAttribute('Target'); });
+        var sheets = kids(wb, 'sheet').map(function (s, i) {
+          var rid = s.getAttribute('r:id') || s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'), tg = target[rid] || ('worksheets/sheet' + (i + 1) + '.xml');
+          tg = tg.replace(/^\//, ''); if (tg.indexOf('xl/') !== 0) tg = 'xl/' + tg;
+          return { name: s.getAttribute('name'), file: tg };
+        });
+        return Promise.all(sheets.map(function (s) { return text(z[s.file]); })).then(function (xs) {
+          var out = {};
+          sheets.forEach(function (s, i) {
+            var rows = [];
+            kids(xml(xs[i]), 'row').forEach(function (r) {
+              var row = [];
+              kids(r, 'c').forEach(function (c) {
+                var ty = c.getAttribute('t'), v = '', ve = c.getElementsByTagName('v')[0];
+                if (ty === 'inlineStr') v = runs(c); else if (ty === 's') v = shared[Number(ve && ve.textContent)] || ''; else if (ve) { v = ve.textContent; if (ty === 'b') v = v === '1'; else if (ty !== 'str' && ty !== 'e' && v !== '' && isFinite(Number(v))) v = Number(v); }
+                row[colNo(c.getAttribute('r'))] = v;
+              });
+              for (var k = 0; k < row.length; k++) if (row[k] === undefined) row[k] = '';
+              rows.push(row);
+            });
+            out[s.name] = rows;
+          });
+          return out;
+        });
+      });
+    });
+  }
+  // rows with a header row -> a list of plain objects (empty cells are left out)
+  function objects(rows) {
+    if (!rows || rows.length < 2) return [];
+    var h = rows[0].map(function (x) { return String(x || '').trim(); });
+    return rows.slice(1).map(function (r) { var o = {}; h.forEach(function (k, i) { if (k && r[i] !== undefined && r[i] !== '') o[k] = r[i]; }); return o; }).filter(function (o) { return Object.keys(o).length; });
+  }
+  root.VQXlsx = { build: build, save: save, rowsFrom: rowsFrom, read: read, objects: objects };
 })(typeof window !== 'undefined' ? window : globalThis);

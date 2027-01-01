@@ -1320,11 +1320,54 @@
     nc.appendChild(h('button', { class: 'ghost', text: ('Notification' in window) ? (Notification.permission === 'granted' ? 'Notifications are on' : 'Turn on notifications') : 'Notifications not supported here', disabled: !('Notification' in window) || Notification.permission === 'granted', onclick: function () { Notification.requestPermission().then(render); } }));
     el.appendChild(nc);
     el.appendChild(tfaCard());
+    el.appendChild(ownerBackupCard());
     el.appendChild(encCard());
     el.appendChild(h('div', { class: 'card' }, h('h2', { text: 'Your data and privacy' }),
       h('p', { class: 'mute', text: 'Your notes, tasks, bills, spending, chat and history are stored in your own private area of Firebase. The database rules let only your account read or change them. They are encrypted in transit and at rest by Google. Unless you turn on end-to-end encryption above, Google can technically access stored data; with it on, only scrambled text is stored. When you use the AI, your message plus a small part of your memory, notes and open tasks is sent to the AI company that answers it. Before that, emails, phone numbers, card-style numbers and similar details are replaced with placeholders, but names and details written in normal sentences are not hidden. If you use the microphone, the speech service built into your browser turns your voice into text first. Quick commands such as "add task" are handled on our server and are not sent to an AI company. Nothing is sold or used for ads.' }),
       h('div', { class: 'stack' }, h('button', { class: 'ghost', text: 'Download all my data (Excel, one tab for each)', onclick: exportExcel }), h('button', { class: 'ghost', text: 'Download all my data (JSON file)', onclick: exportAll }), h('button', { class: 'danger', text: 'Delete all my data and account', onclick: wipe }), h('button', { class: 'ghost', text: 'Sign out', onclick: function () { PUSH.disable().catch(function () { }).then(function () { return E2E.forget(S.user.uid); }).then(function () { try { if (window.VQ2FA && S.user) window.VQ2FA.clear(S.user); } catch (e0) { /* ignore */ } auth.signOut(); }); } }))));
     return el;
+  }
+  // Owner only (the server decides, using ADMIN_EMAILS): back up and restore the two-step records of Assistant accounts. Nothing else is in it.
+  function ownerBackupCard() {
+    var c = h('div', { class: 'card' }); c.style.display = 'none';
+    if (S.adm === false || !S.user || !window.VQXlsx) return c;
+    var msg = h('p', { class: 'mute', text: '' }), data = null, go = null;
+    function call(path, body) { return S.user.getIdToken(true).then(function (t) { return fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + t }, body: JSON.stringify(body || {}) }); }).then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }); }); }
+    function draw() {
+      c.style.display = ''; c.textContent = '';
+      c.appendChild(h('h2', { text: 'Owner backup: two-step records' }));
+      c.appendChild(h('p', { class: 'mute', text: 'Saves the two-step sign-in records of Assistant accounts as an Excel file (the secrets stay encrypted and are useless without your server key). Restore only adds records for people who have none now; it never changes or removes anything. Keep the file away from your Cloudflare and Google logins.' }));
+      var fi = document.createElement('input'); fi.type = 'file'; fi.accept = '.xlsx'; fi.style.display = 'none';
+      var dl = h('button', { class: 'ghost', text: 'Download two-step backup (Excel)', onclick: function () {
+        msg.textContent = 'Preparing...';
+        call('/api/backup/export').then(function (j) {
+          if (j._status !== 200) throw new Error(j.detail || j.error || 'Could not make the backup.');
+          var rows = Object.keys(j.tfa || {}).map(function (u) { var r = j.tfa[u] || {}; return { user_id: u, two_step_on: !!r.on, record_encrypted: JSON.stringify(r) }; });
+          VQXlsx.save('vyqil-assistant-twostep-backup-' + new Date().toISOString().slice(0, 10) + '.xlsx', [{ name: 'About', rows: [['Vyqil Assistant two-step backup'], ['Saved', new Date().toISOString()], ['Records', rows.length]] }, { name: 'Two-step (encrypted)', rows: VQXlsx.rowsFrom(rows, ['user_id', 'two_step_on', 'record_encrypted']) }]);
+          msg.textContent = 'Saved. Keep this file safe.';
+        }).catch(function (e) { msg.textContent = (e && e.message) || 'Could not make the backup.'; });
+      } });
+      go = h('button', { class: 'ghost', text: 'Restore now', onclick: function () {
+        if (!data || !confirm('Add the missing two-step records from this file? Nothing that exists now will be changed.')) return;
+        msg.textContent = 'Restoring...';
+        call('/api/backup/restore', { records: data }).then(function (j) { if (j._status !== 200) throw new Error(j.detail || j.error || 'Could not restore.'); msg.textContent = 'Restored ' + (j.added || 0) + ' record(s). ' + (j.skipped || 0) + ' already there (left as they are)' + (j.bad ? ', ' + j.bad + ' rows could not be used' : '') + '.'; go.style.display = 'none'; data = null; })
+          .catch(function (e) { msg.textContent = (e && e.message) || 'Could not restore.'; });
+      } }); go.style.display = 'none';
+      var pick = h('button', { class: 'ghost', text: 'Choose a backup file to restore', onclick: function () { fi.value = ''; fi.click(); } });
+      fi.onchange = function () {
+        var f = fi.files && fi.files[0]; if (!f) return; go.style.display = 'none'; data = null; msg.textContent = 'Reading the file...';
+        VQXlsx.read(f).then(function (all) {
+          var recs = {}; VQXlsx.objects(all['Two-step (encrypted)']).forEach(function (r) { try { var rec = JSON.parse(r.record_encrypted); if (r.user_id && rec && typeof rec === 'object') recs[String(r.user_id)] = rec; } catch (e) { /* skipped */ } });
+          if (!all['Two-step (encrypted)']) throw new Error('That does not look like a two-step backup saved from here.');
+          data = recs; return call('/api/backup/restore', { records: recs, dry: true });
+        }).then(function (j) { if (j._status !== 200) throw new Error(j.detail || j.error || 'Could not check the file.'); msg.textContent = 'This file would add ' + (j.added || 0) + ' record(s). ' + (j.skipped || 0) + ' already there (left as they are)' + (j.bad ? ', ' + j.bad + ' rows could not be used' : '') + '.'; if (j.added) go.style.display = ''; })
+          .catch(function (e) { msg.textContent = (e && e.message) || 'Could not read that file.'; });
+      };
+      c.appendChild(h('div', { class: 'stack' }, dl, pick, go)); c.appendChild(fi); c.appendChild(msg);
+    }
+    S.user.getIdToken().then(function (t) { return fetch(API + '/api/backup/check', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + t }, body: '{}' }); })
+      .then(function (r) { return r.json().catch(function () { return {}; }); }).then(function (j) { if (j && j.admin) { S.adm = true; draw(); } else S.adm = false; }).catch(function () { /* no card */ });
+    return c;
   }
   async function loadHealth() { try { var r = await fetch(API + '/api/health'); S.health = await r.json(); } catch (e) { S.health = { error: 'Could not reach the assistant server.' }; } if (S.tab === 'settings') render(); }
   async function exportExcel() {   // the same data as the JSON file, but one Excel tab for each kind (notes, tasks, bills ...)
