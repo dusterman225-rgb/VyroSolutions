@@ -39,6 +39,11 @@ function tfaStore(env) {
   const hub = env.HUB.get(env.HUB.idFromName('tfa'));
   return async function (op, uid, v) { const r = await hub.fetch('https://hub/tfa', { method: 'POST', headers: { 'x-uid': 'tfa' }, body: JSON.stringify({ op: op, uid: uid, v: v }) }); return (await r.json()).v; };
 }
+// The owner accounts allowed to use backups: ADMIN_EMAILS (a plain setting, not a secret) lists their sign-in emails, separated by commas.
+function adminOk(env, who) {
+  const list = String(env.ADMIN_EMAILS || '').toLowerCase().split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  return !!(who && who.verified && who.email && list.indexOf(who.email) >= 0);
+}
 // True when this person has two-step sign-in on and the request does not carry a valid proof.
 async function tfaLocked(env, me, req) {
   if (!env.TFA_MASTER_KEY || !env.HUB) return false;   // not switched on for the server: nobody is locked out
@@ -116,6 +121,22 @@ export default {
       if (!me) return out({ error: 'sign-in', why: lastFail }, 401, cors);
       if (await tfaLocked(env, me, req)) return out(LOCKED_REPLY, 401, cors);
       return out({ ok: true, tokens: env.METER ? await meterState(env, me.uid, Date.now()) : null }, 200, cors);
+    }
+    if (['/api/backup/check', '/api/backup/export', '/api/backup/restore'].indexOf(url.pathname) >= 0 && req.method === 'POST') {   // owner only: the two-step records of Assistant accounts
+      const me = await whoIs(req, env);
+      if (!me) return out({ error: 'sign-in', why: lastFail }, 401, cors);
+      if (await tfaLocked(env, me, req)) return out(LOCKED_REPLY, 401, cors);
+      const adm = adminOk(env, me);
+      if (url.pathname === '/api/backup/check') return out({ admin: adm }, 200, cors);
+      if (!adm) return out({ error: 'not-allowed', detail: 'Only the owner account can use backups.' }, 403, cors);
+      if (!env.HUB) return out({ error: 'not-set-up', detail: 'Two-step storage is not set up on the server yet.' }, 503, cors);
+      if (Number(req.headers.get('Content-Length') || 0) > 600000) return out({ error: 'too-big' }, 413, cors);
+      let body = {}; try { body = await req.json(); } catch (e) { body = {}; }
+      const hub = env.HUB.get(env.HUB.idFromName('tfa'));
+      const hr = url.pathname === '/api/backup/export' ? await hub.fetch('https://hub/backup', { method: 'POST', headers: { 'x-uid': 'tfa' }, body: '{}' })
+        : await hub.fetch('https://hub/restore', { method: 'POST', headers: { 'x-uid': 'tfa' }, body: JSON.stringify({ records: body && body.records, dry: !!(body && body.dry) }) });
+      let hj = {}; try { hj = await hr.json(); } catch (e) { /* empty */ }
+      return out(hj, hr.status, cors);
     }
     if (['/api/2fa/status', '/api/2fa/begin', '/api/2fa/enable', '/api/2fa/verify', '/api/2fa/disable'].indexOf(url.pathname) >= 0 && req.method === 'POST') {
       if (!env.HUB) return out({ error: 'not-set-up', detail: 'Two-step sign-in is not set up on the server yet.' }, 503, cors);
