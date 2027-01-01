@@ -65,7 +65,7 @@
   // Account tiles: these used to live in the Menu drop-down. The Menu's own items still exist on the home page (hidden), and a tile presses the matching one,
   // so Beta, Phone alerts and the Get started checklist keep working exactly as before. [label, link or '', icon, id of the hidden item]
   function account() {
-    return [['Phone alerts', '', 'bell', 'miAlerts'], ['Send feedback', '', 'flag', 'miFb'], ['Subscription', '', 'card', 'miSubscr'], ['About the Beta', '', 'info', 'miAbout'], ['Get started checklist', '', 'check', 'miStart'], ['Switch business', '/dashboard.html', 'swap'], ['Sign out', '', 'logout', 'out']];
+    return [['Phone alerts', '', 'bell', 'miAlerts'], ['Send feedback', '', 'flag', 'miFb'], ['Subscription', '', 'card', 'miSubscr'], ['About the Beta', '', 'info', 'miAbout'], ['Get started checklist', '', 'check', 'miStart'], ['Contact us', '/support.html?app=contractor&back=/contractor/app.html', 'chat'], ['Switch business', '/dashboard.html', 'swap'], ['Sign out', '', 'logout', 'out']];
   }
 
   // The bottom bar. Employees get the same short list the old home buttons gave them.
