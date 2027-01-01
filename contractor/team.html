@@ -106,9 +106,9 @@
     }
 
     function welcome(name, email, existing) {
-      var first = (String(name || '').trim().split(/\s+/)[0]) || 'there', url = location.origin + '/login.html';
+      var first = (String(name || '').trim().split(/\s+/)[0]) || 'there', url = location.origin + '/team-login';
       var body = 'Hi ' + first + ',\n\nI have added you to ' + ctx.biz.name + ' on Vyqil. ' +
-        (existing ? 'You already have a Vyqil login, so just sign in here and accept the invitation on your dashboard:\n' : 'Sign in here with your email (check your inbox for a separate email to choose your password):\n') + url + '\n\nThank you,\n' + (vyro.who ? vyro.who(ctx) : ctx.biz.name);
+        (existing ? 'You already have a Vyqil login, so just sign in here and accept the invitation:\n' : 'Sign in here with your email (check your inbox for a separate email to choose your password):\n') + url + '\n\nThank you,\n' + (vyro.who ? vyro.who(ctx) : ctx.biz.name);
       return { to: email, subject: 'You have been added to ' + ctx.biz.name + ' on Vyqil', body: body };
     }
     function mailBtn(label, p) { var a = vyro.el('a', 'mini', label); a.href = vcompose.href(p); a.addEventListener('click', function () { this.href = vcompose.href(p); }); return a; }
