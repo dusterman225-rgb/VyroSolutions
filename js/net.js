@@ -25,8 +25,8 @@
     { id: 'lessons', name: 'VyqilLessons', desc: 'Students, lessons and billing for teachers and tutors.', live: true },
     { id: 'events', name: 'VyqilEvents', desc: 'Clients, events, guests, vendors, budgets and a day-of schedule for wedding and event planners.', live: true }
   ];
-  // Monthly price per business, in US dollars. Every app is $7 except Restaurant at $20. Nothing is charged until billing is switched on.
-  var PRICES = { restaurant: 20, takeout: 7, foodtruck: 7, contractor: 7, retail: 7, landlord: 7, realtor: 7, services: 7, salon: 7, auto: 7, photo: 7, lessons: 7, events: 7 };
+  // Monthly price per business, in US dollars. Every app is $7, with the AI Assistant included. Nothing is charged until billing is switched on.
+  var PRICES = { restaurant: 7, takeout: 7, foodtruck: 7, contractor: 7, retail: 7, landlord: 7, realtor: 7, services: 7, salon: 7, auto: 7, photo: 7, lessons: 7, events: 7 };
   window.VYRO_PRICES = PRICES;
   // Where each app opens when the owner has not set an address in js/net-config.js.
   var DEFAULT_URLS = { landlord: 'landlord/index.html', realtor: 'realtor/index.html', services: 'services/index.html', salon: 'salon/index.html', auto: 'auto/index.html', photo: 'photo/index.html', lessons: 'lessons/index.html', events: 'events/index.html' };
