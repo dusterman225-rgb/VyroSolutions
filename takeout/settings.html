@@ -41,8 +41,10 @@
     var list = vnav.items(ctx).filter(function (x) { return ids.indexOf(x.id) >= 0; });
     list.sort(function (a, b) { return ids.indexOf(a.id) - ids.indexOf(b.id); });
     var box = $('list');
-    if (!list.length) { box.appendChild(vyro.el('div', 'note', 'Only the owner and managers can change settings.')); return; }
+    function contactUs() { var c = vyro.el('a', 'vnav-row'); c.href = '/support.html?app=takeout&back=/takeout/settings.html'; c.appendChild(vyro.el('b', '', 'Contact us')); c.appendChild(vyro.el('small', '', 'Send a support ticket')); box.appendChild(c); }
+    if (!list.length) { box.appendChild(vyro.el('div', 'note', 'Only the owner and managers can change settings.')); contactUs(); return; }
     list.forEach(function (x) { var a = vyro.el('a', 'vnav-row'); a.href = x.href; a.appendChild(vyro.el('b', '', x.label)); a.appendChild(vyro.el('small', '', x.desc)); box.appendChild(a); });
+    contactUs();
   });
 </script>
 </body>
