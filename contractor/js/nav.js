@@ -56,6 +56,9 @@
       ['Assistant', [['Vyqil Assistant', 'ai.html', 'spark', 'ai'], ['Scan a document', 'ai.html#scan', 'scan'], ['Quick help', 'assistant.html', 'help', 'assistant']]],
       ['Business', [['Business profile', 'profile.html', 'biz', 'profile'], ['Team', 'team.html', 'users', 'team'], owner && ['Sign-in link', 'signinlink.html', 'link', 'signinlink']]]
     ];
+    if (role !== 'owner' && role !== 'gm' && role !== 'supervisor') {   // field employee: only their own jobs, messages and hours
+      g = [['My work', [['My jobs', 'jobs.html', 'hammer', 'jobs'], ['Messages', 'messages.html', 'chat', 'messages'], ['Time clock', 'timeclock.html', 'clock', 'timeclock']]]];
+    } else g[4][1].push(['Time clock', 'timeclock.html', 'clock', 'timeclock']);
     return g.map(function (x) { return [x[0], x[1].filter(Boolean)]; }).filter(function (x) { return x[1].length; });
   }
 
@@ -67,9 +70,9 @@
 
   // The bottom bar. Employees get the same short list the old home buttons gave them.
   function barItems(ctx) {
-    var emp = ctx.role === 'employee';
+    var emp = ctx.role !== 'owner' && ctx.role !== 'gm' && ctx.role !== 'supervisor';
     return emp
-      ? [['Home', 'app.html', 'home', 'home'], ['New lead', 'leads.html?new=1', 'plus', 'newlead'], ['Jobs', 'jobs.html', 'hammer', 'jobs'], ['Messages', 'messages.html', 'chat', 'messages']]
+      ? [['Home', 'app.html', 'home', 'home'], ['Jobs', 'jobs.html', 'hammer', 'jobs'], ['Messages', 'messages.html', 'chat', 'messages'], ['Clock', 'timeclock.html', 'clock', 'timeclock']]
       : [['Home', 'app.html', 'home', 'home'], ['Clients', 'customers.html', 'people', 'customers'], ['Leads', 'leads.html', 'leads', 'leads'], ['Jobs', 'jobs.html', 'hammer', 'jobs'], ['Estimate', 'estimate.html', 'plus', 'estimate'], ['Messages', 'messages.html', 'chat', 'messages']];
   }
   function here() {

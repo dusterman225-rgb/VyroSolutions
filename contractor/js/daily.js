@@ -21,7 +21,7 @@
     });
     if (money) {
       var drafts = [];
-      try { (await ctx.bizRef.collection('invoices').where('status', '==', 'Draft').get()).forEach(function (d) { var x = d.data(); x.id = d.id; if (x.customerName && (x.totalCents || 0) > 0) drafts.push(x); }); } catch (e) { /* optional */ }
+      try { (await ctx.bizRef.collection('invoices').where('status', '==', 'Draft').get()).forEach(function (d) { var x = d.data(); x.id = d.id; if (x.customerName && x.approval !== 'pending' && (x.totalCents || 0) > 0) drafts.push(x); }); } catch (e) { /* optional */ }
       drafts = drafts.slice(0, 8);
       if (drafts.length) out.groups.push({ title: 'Invoices not sent yet', rows: drafts.map(function (i) {
         return { title: (i.customerName || '') + ' · ' + vutil.fmt(i.totalCents || 0), sub: (i.number || 'Draft invoice') + ' · saved but never sent', open: 'invoice.html?id=' + i.id, openLabel: 'Open and send' };

@@ -76,7 +76,7 @@
     var is = null;
     try { is = await ctx.bizRef.collection('invoices').where('estimateId', '==', jobId).get(); } catch (e0) { is = null; }   // employees cannot read invoices
     if (!is) {
-      await pref.update({ status: job.status || '', startDate: job.startDate || '', targetEndDate: job.targetEndDate || '', title: job.title || '', address: job.address || '', updatedAt: vyro.stamp() });
+      await pref.update({ status: job.status || '', startDate: job.startDate || '', targetEndDate: job.targetEndDate || '', title: job.title || '', address: job.address || '', crewUids: Array.isArray(job.crewUids) ? job.crewUids : [], updatedAt: vyro.stamp() });
       return true;
     }
     var paid = 0, owed = 0, keep = {}, batch = vyro.db.batch();
@@ -100,7 +100,7 @@
     old.forEach(function (d) { if (!keep[d.id]) batch.delete(d.ref); });
     batch.update(pref, {
       status: job.status || '', startDate: job.startDate || '', targetEndDate: job.targetEndDate || '',
-      title: job.title || '', address: job.address || '', contractCents: job.contractCents || 0,
+      title: job.title || '', address: job.address || '', contractCents: job.contractCents || 0, crewUids: Array.isArray(job.crewUids) ? job.crewUids : [],
       paidCents: paid, owedCents: owed,
       payMethods: Array.isArray(ctx.biz.payMethods) ? ctx.biz.payMethods.slice(0, 6) : [],
       businessName: ctx.biz.name || '', businessPhone: ctx.biz.phone || '', businessEmail: ctx.biz.email || '',
@@ -128,7 +128,7 @@
       await pref.set({
         bizId: ctx.bizId, jobId: jobId, customerEmail: email, customerName: job.customerName || '',
         estimateNumber: job.estimateNumber || '', title: job.title || '', address: job.address || '',
-        status: job.status || '', startDate: '', targetEndDate: '', contractCents: 0, paidCents: 0, owedCents: 0,
+        status: job.status || '', startDate: '', targetEndDate: '', contractCents: 0, paidCents: 0, owedCents: 0, crewUids: Array.isArray(job.crewUids) ? job.crewUids : [],
         businessName: ctx.biz.name || '', businessPhone: ctx.biz.phone || '', businessEmail: ctx.biz.email || '',
         createdAt: vyro.stamp(), updatedAt: vyro.stamp()
       });

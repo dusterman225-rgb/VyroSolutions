@@ -35,7 +35,7 @@
     async function load() {
       items = {};
       var jobs = [
-        ctx.bizRef.collection('jobs').get().then(function (s) {
+        (ctx.role === 'owner' || ctx.role === 'gm' || ctx.role === 'supervisor' ? ctx.bizRef.collection('jobs').get() : ctx.bizRef.collection('jobs').where('crewUids', 'array-contains', ctx.user.uid).get()).then(function (s) {
           s.forEach(function (d) {
             var j = d.data(); if (['Not Started', 'In Progress', 'On Hold'].indexOf(j.status) < 0) return;
             var who = j.customerName || 'Job', what = j.title || j.estimateNumber || '';
