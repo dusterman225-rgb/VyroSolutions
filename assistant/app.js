@@ -1259,6 +1259,7 @@
     Object.keys(by).forEach(function (k) { cc.appendChild(h('span', { class: 'chip', text: k + ': ' + by[k].n + ' (' + money(by[k].c) + ')' })); });
     cc.appendChild(h('p', { class: 'mute', text: 'Estimates from the prices in the code, which must be checked against each provider. Quick commands cost nothing.' }));
     el.appendChild(cc);
+    el.appendChild(h('div', { class: 'card' }, h('h2', { text: 'Contact us' }), h('p', { class: 'mute', text: 'Something not working, or a question the assistant could not answer? Send us a support ticket.' }), h('a', { class: 'btn', href: '/support.html?app=assistant&back=/assistant/', text: 'Contact support' })));
     var hc = h('div', { class: 'card' }, h('h2', { text: 'Assistant status' }));
     if (!S.health) { hc.appendChild(h('p', { class: 'mute', text: 'Checking...' })); loadHealth(); }
     else if (S.health.error) hc.appendChild(h('p', { class: 'err', text: S.health.error }));
