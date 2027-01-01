@@ -38,13 +38,15 @@
     build(sh, close); document.body.appendChild(m); return close;
   }
   // The dashboard is one folder up from every app (landlord/, realtor/, ...). Works on a project site and on a custom domain.
+  // Where signing out leads: team members go back to the team sign-in, owners to the owner dashboard/sign-in.
+  function OUT() { try { var l = localStorage.getItem('vyro_login_url'); if (l) return new URL(l, location.href).href; } catch (e) { /* ignore */ } return DASH(); }
   function DASH() { try { return new URL('../dashboard.html', location.href).href; } catch (e) { return '/dashboard.html'; } }
   var LEAVING = false, WAS_IN = false;
   // Sign out must always work: turning off phone alerts is tried for at most 2 seconds, then the account is signed out and the page reloads.
   function signOutNow() {
     LEAVING = true; try { document.documentElement.style.visibility = 'hidden'; setTimeout(function () { document.documentElement.style.visibility = ''; }, 5000); } catch (e) { /* ignore */ } var p = Promise.resolve();
     try { if (Q.push && Q.push.on()) p = Promise.race([Q.push.disable().catch(function () { /* ignore */ }), new Promise(function (r) { setTimeout(r, 2000); })]); } catch (x) { /* ignore */ }
-    p.then(function () { return auth.signOut(); }).catch(function () { /* still reload */ }).then(function () { location.replace(DASH()); });
+    p.then(function () { return auth.signOut(); }).catch(function () { /* still reload */ }).then(function () { location.replace(OUT()); });
   }
   function ask(msg, yes, fn) { modal(function (s, close) { s.appendChild(el('p', '', msg)); var b = el('div', 'btns'), y = el('button', 'btn danger', yes), n = el('button', 'btn ghost', 'Cancel'); y.type = n.type = 'button'; y.onclick = function () { close(); fn(); }; n.onclick = close; b.appendChild(y); b.appendChild(n); s.appendChild(b); }); }
   function download(name, text, type) { var a = el('a'); a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/plain' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
@@ -150,8 +152,8 @@
       }
       if (!found) { var inv = await pendingInvites(user); found = inv.length ? await inviteScreen(inv, user) : await createBiz(user); }
       if (!found) return;
-      S.biz = found; startApp(); loadPay();
-    } catch (e) { root.textContent = ''; var w = el('div', 'auth'); w.appendChild(el('p', 'err', friendly(e))); var o = el('button', 'btn ghost', 'Sign out'); o.onclick = function () { var g = function () { location.href = DASH(); }; auth.signOut().then(g, g); }; w.appendChild(o); root.appendChild(w); }
+      S.biz = found; try { if (found.role === 'owner' || found.role === 'gm') localStorage.removeItem('vyro_login_url'); else localStorage.setItem('vyro_login_url', '/team-login.html'); } catch (e) { /* ignore */ } startApp(); loadPay();
+    } catch (e) { root.textContent = ''; var w = el('div', 'auth'); w.appendChild(el('p', 'err', friendly(e))); var o = el('button', 'btn ghost', 'Sign out'); o.onclick = function () { var g = function () { location.href = OUT(); }; auth.signOut().then(g, g); }; w.appendChild(o); root.appendChild(w); }
   }
   async function pendingInvites(user) {
     var out = []; try { var q = await db.collection('invites').where('email', '==', (user.email || '').toLowerCase()).get(); q.forEach(function (d) { var x = d.data(); x.id = d.id; if (x.product === C.id) out.push(x); }); } catch (e) { /* none */ }
@@ -175,7 +177,7 @@
         d.onclick = async function () { try { await db.collection('invites').doc(inv.id).delete(); } catch (e) { /* ignore */ } c.remove(); if (!w.querySelector('.card')) createBiz(user).then(resolve); };
       });
       w.appendChild(msg); var own = el('button', 'btn ghost sm', 'Start my own business instead'); own.type = 'button'; own.style.marginTop = '12px'; own.onclick = function () { createBiz(user).then(resolve); }; w.appendChild(own);
-      var out = el('button', 'btn ghost sm', 'Sign out'); out.type = 'button'; out.style.cssText = 'margin:12px 0 0 8px'; out.onclick = function () { var g = function () { location.href = DASH(); }; auth.signOut().then(g, g); resolve(null); }; w.appendChild(out);
+      var out = el('button', 'btn ghost sm', 'Sign out'); out.type = 'button'; out.style.cssText = 'margin:12px 0 0 8px'; out.onclick = function () { var g = function () { location.href = OUT(); }; auth.signOut().then(g, g); resolve(null); }; w.appendChild(out);
       root.appendChild(w);
     });
   }
@@ -193,7 +195,7 @@
       root.textContent = ''; var w = el('div', 'auth'); w.appendChild(el('h1', '', 'Set up ' + C.name)); w.appendChild(el('p', 'sub', 'What is your business called?'));
       var i = el('input'); i.placeholder = 'Business name'; i.maxLength = 80; w.appendChild(i);
       var msg = el('div', 'note err'); w.appendChild(msg); var b = el('div', 'btns'), go = el('button', 'btn', 'Continue'), out = el('button', 'btn ghost', 'Sign out'); go.type = out.type = 'button'; b.appendChild(go); b.appendChild(out); w.appendChild(b);
-      out.onclick = function () { var g = function () { location.href = DASH(); }; auth.signOut().then(g, g); resolve(null); };
+      out.onclick = function () { var g = function () { location.href = OUT(); }; auth.signOut().then(g, g); resolve(null); };
       go.onclick = function () { if (!i.value.trim()) { msg.textContent = 'Enter a name.'; return; } go.disabled = true; make(i.value.trim()).then(resolve, function (e) { msg.textContent = friendly(e); go.disabled = false; }); };
       root.appendChild(w);
     });
@@ -914,6 +916,6 @@
 
   // ---------- go ----------
   document.title = C.name;
-  auth.onAuthStateChanged(function (u) { if (!u) { S.biz = null; S.recs = []; if (LEAVING || WAS_IN) { location.replace(DASH()); return; } authView(); } else { WAS_IN = true; vqGate(u, boot); } });
+  auth.onAuthStateChanged(function (u) { if (!u) { S.biz = null; S.recs = []; if (LEAVING || WAS_IN) { location.replace(OUT()); return; } authView(); } else { WAS_IN = true; vqGate(u, boot); } });
   if ('serviceWorker' in navigator) { /* registered when alerts are turned on */ }
 })();
