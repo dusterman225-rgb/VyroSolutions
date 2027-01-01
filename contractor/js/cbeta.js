@@ -39,7 +39,7 @@
   function about() {
     modal(function (s, close) {
       s.appendChild(el('h3', '', 'About the Beta'));
-      var p = el('p', '', 'Vyqil apps are in Beta. Everyone who signs up gets a 30-day free trial of the apps for testing purposes. The optional AI Assistant is a paid add-on and is not part of the free trial. Features can change, and you may run into bugs. Your feedback shapes what we build.'); p.style.opacity = '.8'; s.appendChild(p);
+      var p = el('p', '', 'Vyqil apps are in Beta. Everyone who signs up gets a 30-day free trial of the apps for testing purposes. The AI Assistant is included with the $7/month subscription and switches on automatically when the trial ends. Features can change, and you may run into bugs. Your feedback shapes what we build.'); p.style.opacity = '.8'; s.appendChild(p);
       var t = trial(); if (t) { var q = el('p', '', t.left > 0 ? 'Your free trial has ' + t.left + ' day' + (t.left === 1 ? '' : 's') + ' left' + (extra ? ' (includes ' + extra + ' bonus days)' : '') + '.' : 'Your free trial has ended.'); q.style.opacity = '.8'; s.appendChild(q); }
       var f = el('button', 'btn', 'Send feedback'), x = el('button', 'btn ghost', 'Close'); f.type = x.type = 'button'; f.style.marginRight = '8px'; f.onclick = function () { close(); feedback(); }; x.onclick = close;
       var bw = el('div'); bw.appendChild(f); bw.appendChild(x); s.appendChild(bw);
@@ -64,7 +64,7 @@
     },
     note: function () { // sign-in and sign-up screens
       var h = document.querySelector('form') || document.querySelector('.card'); if (!h || document.querySelector('.betanote')) return;
-      var n = el('div', 'betanote'); n.appendChild(document.createTextNode('Vyqil apps are in Beta. Everyone who signs up gets a 30-day free trial of the apps for testing purposes (the optional AI Assistant is a paid add-on).'));
+      var n = el('div', 'betanote'); n.appendChild(document.createTextNode('Vyqil apps are in Beta. Everyone who signs up gets a 30-day free trial of the apps for testing purposes (the AI Assistant is included and switches on when the trial ends).'));
       h.parentNode.insertBefore(n, h.nextSibling);
     }
   };
