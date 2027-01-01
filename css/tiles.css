@@ -9,4 +9,4 @@
 .vtile.small{min-height:176px;padding:20px 12px 18px}
 .vtile.small svg{width:76px;height:76px}
 .vtile.small b{font-size:1.08rem}
-@media(max-width:560px){.vtiles{grid-template-columns:1fr}.vtiles.three{grid-template-columns:1fr 1fr;gap:12px}.vtile{min-height:190px}.vtile.small{min-height:160px}.vtile.small span{font-size:.8rem}}
+@media(max-width:560px){.vtiles{grid-template-columns:1fr 1fr;gap:12px}.vtiles.three{grid-template-columns:1fr 1fr;gap:12px}.vtile{min-height:190px}.vtile.small{min-height:160px}.vtile.small span{font-size:.8rem}}
