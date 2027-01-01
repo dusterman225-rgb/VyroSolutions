@@ -15,7 +15,7 @@
     // Full reports and proposals: a little stronger first, because they are long and the owner will read and share them.
     "REPORT_MODELS": "anthropic/claude-haiku-5.5,anthropic:claude-haiku-5-5,google/gemini-2.5-flash-lite,qwen/qwen3.7-flash,google/gemma-4-31b-it:free",
     "TRIAL_DAYS": "30",
-    "ALLOWANCE_TOKENS": "2000000",     // tokens (input + output) included each month with the $2/month Assistant plan (and during a free trial). $1 buys 1,000,000 more.
+    "ALLOWANCE_TOKENS": "2000000",     // tokens (input + output) included each month with the $7/month app subscription (AI is off during the 30-day free trial). $1 buys 1,000,000 more.
     "TOPUPS_EXPIRE_MONTHLY": "true",   // true = unused tokens, bought or included, do not roll over to the next month
     "RATES": "{\"default\":[0.10,0.50]}" // dollars per million tokens (in, out), only used for the direct Anthropic back-up
   }

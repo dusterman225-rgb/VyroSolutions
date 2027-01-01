@@ -44,19 +44,31 @@ async function member(env, token, uid, bizId) {
   if (!biz || !me) throw new Error('not a member');
   return { biz, role: me.role || 'employee' };
 }
-// The Assistant is an add-on. Allowed during the 30-day free trial (counted from when the business was created),
-// or while the add-on is switched on in businesses/{id}/aiPlans/assistant (only you can write that, from the Firebase console or a billing hook).
+// The Assistant is included with the $7/month app subscription (off during the 30-day free trial). Older arrangements still count:
+// the add-on switched on in businesses/{id}/aiPlans/assistant or free time (freeUntil) you give a tester (only you can write those, from the Firebase console).
 async function entitled(env, token, uid, bizId, today, app) {
   // You (a Vyqil admin, see admins/<your user id> in Firebase) use the Assistant free, in any business, so you can test.
   try { if (await getDoc(env, token, 'admins/' + uid)) return { ok: true, why: 'admin' }; } catch (e) { }
-  // Paid through Stripe: the webhook keeps the plan row in D1 up to date (per business and app).
+  // The AI Assistant is INCLUDED with the $7/month app subscription. It is off during the 30-day free trial and turns on by itself once the trial is over
+  // and the app is paid (or the app is free by your own grant, aiPlans/appsub). The monthly token limit and the $1 top-up still apply.
+  try {
+    if (app) {
+      const t = await trialInfo(env, token, bizId), inTrial = !!(t && !t.nodate && t.left > 0);
+      let comp = false; try { const c = await getDoc(env, token, 'businesses/' + bizId + '/aiPlans/appsub'); comp = !!(c && c.on && (!c.until || String(c.until).slice(0, 10) >= today)); } catch (e) { }
+      if (comp) return { ok: true, why: 'app', until: '' };
+      let paid = null; try { if (env.DB) { const D = await D1(env), p = await D.prepare('SELECT * FROM plans WHERE k=?1').bind(ppKey('app', bizId, app)).first(); if (p && p.until && p.until >= today) paid = p; } } catch (e) { }
+      if (paid && !inTrial) return { ok: true, why: 'app', until: paid.until, managed: !!paid.sub };
+      if (inTrial) { var trialHit = { ok: false, why: 'trial', daysLeft: t.left, trialEnd: new Date(t.end).toISOString().slice(0, 10) }; }
+    }
+  } catch (e) { }
+  // Older arrangements still honoured. Paid through Stripe: the webhook keeps the plan row in D1 up to date (per business and app).
   try { if (env.DB && app) { const D = await D1(env), p = await D.prepare('SELECT * FROM plans WHERE k=?1').bind(bizId + '|' + app).first(); if (p && p.until && p.until >= today) return { ok: true, why: 'plan', until: p.until, managed: !!p.cust }; } } catch (e) { }
   // Everyone else needs the paid add-on. The Assistant is NOT part of the free beta trial.
   // It is switched on in businesses/{id}/aiPlans/assistant: on = true (paid), or freeUntil = a date (free time you give a tester).
   let plan = null; try { plan = await getDoc(env, token, 'businesses/' + bizId + '/aiPlans/assistant'); } catch (e) { }
   if (plan && plan.on && (!plan.until || String(plan.until).slice(0, 10) >= today)) return { ok: true, why: 'plan', until: plan.until || '' };
   if (plan && plan.freeUntil && String(plan.freeUntil).slice(0, 10) >= today) return { ok: true, why: 'bonus', daysLeft: Math.max(0, Math.ceil((Date.parse(String(plan.freeUntil).slice(0, 10) + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / DAY)) };
-  return { ok: false };
+  return typeof trialHit !== 'undefined' ? trialHit : { ok: false };
 }
 // Counts one use per business per month with the person's own token (the Firestore rules only allow +1 each time).
 async function countUse(env, token, bizId, today) {
@@ -118,7 +130,7 @@ async function status(env, token, uid, body) {
   const today = sToday(); let m; try { m = await member(env, token, uid, bizId); } catch (e) { return { status: 403, data: { error: 'access' } }; }
   const e = await entitled(env, token, uid, bizId, today, appKey(body.app)); let credits = null;
   try { if (env.DB && e.why !== 'admin') credits = await creditView(env, bizId + '|' + appKey(body.app)); } catch (x) { }
-  return { status: 200, data: { ok: !!e.ok, why: e.why || 'none', daysLeft: e.daysLeft == null ? null : e.daysLeft, until: e.until || '', managed: !!e.managed, credits, role: m.role } };
+  return { status: 200, data: { ok: !!e.ok, why: e.why || 'none', daysLeft: e.daysLeft == null ? null : e.daysLeft, trialEnd: e.trialEnd || '', until: e.until || '', managed: !!e.managed, credits, role: m.role } };
 }
 // What the owner has told the assistant about the business, plus what it has been asked to remember. Kept per app.
 async function memoryText(env, token, bizId, app) {
@@ -493,7 +505,7 @@ async function stripeHook(env, req) {
   return new Response('ok');
 }
 
-// ---------- PayPal: app subscriptions ($7/month per app) and the Assistant add-on ($7/month per app), plus credit top-ups ----------
+// ---------- PayPal: app subscriptions ($7/month per app, AI Assistant included), plus token top-ups ($1 per 1,000,000) ----------
 // One monthly $7 PayPal plan serves both; custom_id says what was bought. The free 30-day trial is counted here in code, not by PayPal.
 const PP_KINDS = { app: { name: 'Vyqil app (monthly)', pre: 'app:' }, assistant: { name: 'Vyqil Assistant (monthly)', pre: '' } };
 let ppTok = null;
@@ -542,6 +554,7 @@ async function ppRefresh(env, subId) {
 }
 async function ppSubscribe(env, token, uid, body) {
   const kind = String(body.kind || ''), bizId = String(body.bizId || ''), app = appKey(body.app);
+  if (kind === 'assistant') return { status: 400, data: { error: 'included', detail: 'The AI Assistant is now included with the $7/month app subscription. There is nothing extra to buy.' } };
   if (!PP_KINDS[kind] || !bizId || !okReturn(env, body.returnUrl)) return { status: 400, data: { error: 'bad' } };
   let m; try { m = await member(env, token, uid, bizId); } catch (e) { return { status: 403, data: { error: 'access' } }; }
   if (['owner', 'gm', 'admin'].indexOf(m.role) < 0) return { status: 403, data: { error: 'role', detail: 'Only the owner can subscribe.' } };
@@ -615,17 +628,17 @@ async function ppHook(env, req) {
 async function trialInfo(env, token, bizId) {
   const biz = await getDoc(env, token, 'businesses/' + bizId); if (!biz) return null;
   let extra = 0; try { const t = await getDoc(env, token, 'businesses/' + bizId + '/aiPlans/trial'); extra = Number(t && t.extraDays) || 0; } catch (e) { }
-  const created = biz.createdAt ? Date.parse(biz.createdAt) : 0; if (!created) return { left: 999, end: Date.now() + 30 * DAY, extra }; // no date on an old business: never lock it by mistake
+  const created = biz.createdAt ? Date.parse(biz.createdAt) : 0; if (!created) return { left: 999, end: Date.now() + 30 * DAY, extra, nodate: true }; // no date on an old business: never lock it by mistake
   const end = created + (Number(env.TRIAL_DAYS || 30) + extra) * DAY; return { end, extra, left: Math.ceil((end - Date.now()) / DAY) };
 }
 async function subStatus(env, token, uid, body) {
   const bizId = String(body.bizId || ''), app = appKey(body.app), today = sToday(); if (!bizId) return { status: 400, data: { error: 'bad' } };
   let m; try { m = await member(env, token, uid, bizId); } catch (e) { return { status: 403, data: { error: 'access' } }; }
-  const base = { role: m.role, price: '$7/month', assistantPrice: '$2/month', canBuy: ['owner', 'gm', 'admin'].indexOf(m.role) >= 0 };
+  const base = { role: m.role, price: '$7/month', aiIncluded: true, canBuy: ['owner', 'gm', 'admin'].indexOf(m.role) >= 0 };
   try { if (await getDoc(env, token, 'admins/' + uid)) return { status: 200, data: Object.assign(base, { state: 'free', why: 'admin' }) }; } catch (e) { }
-  try { const D = await D1(env), p = D && await D.prepare('SELECT * FROM plans WHERE k=?1').bind(ppKey('app', bizId, app)).first(); if (p && p.until && p.until >= today) return { status: 200, data: Object.assign(base, { state: 'active', until: p.until, managed: !!p.sub, cancelled: p.status !== 'ACTIVE' }) }; } catch (e) { }
-  try { const c = await getDoc(env, token, 'businesses/' + bizId + '/aiPlans/appsub'); if (c && c.on && (!c.until || String(c.until).slice(0, 10) >= today)) return { status: 200, data: Object.assign(base, { state: 'free', why: 'comp' }) }; } catch (e) { }
-  const t = await trialInfo(env, token, bizId);
+  const t = await trialInfo(env, token, bizId), inTrial = !!(t && !t.nodate && t.left > 0);   // aiOn: the AI Assistant is included, and it is on once the free trial is over
+  try { const D = await D1(env), p = D && await D.prepare('SELECT * FROM plans WHERE k=?1').bind(ppKey('app', bizId, app)).first(); if (p && p.until && p.until >= today) return { status: 200, data: Object.assign(base, { state: 'active', until: p.until, managed: !!p.sub, cancelled: p.status !== 'ACTIVE', aiOn: !inTrial, trialEnd: t ? new Date(t.end).toISOString().slice(0, 10) : '' }) }; } catch (e) { }
+  try { const c = await getDoc(env, token, 'businesses/' + bizId + '/aiPlans/appsub'); if (c && c.on && (!c.until || String(c.until).slice(0, 10) >= today)) return { status: 200, data: Object.assign(base, { state: 'free', why: 'comp', aiOn: true }) }; } catch (e) { }
   if (!t || t.left > 0) return { status: 200, data: Object.assign(base, { state: 'trial', daysLeft: t ? t.left : 30, trialEnd: t ? new Date(t.end).toISOString().slice(0, 10) : '' }) };
   return { status: 200, data: Object.assign(base, { state: 'locked', trialEnd: new Date(t.end).toISOString().slice(0, 10) }) };
 }
