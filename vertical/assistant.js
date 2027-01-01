@@ -4,7 +4,7 @@
   'use strict';
   // ===== The only settings you may need to change =====
   var SETTINGS = {
-    price: '$2/month',          // the Assistant price shown to customers (includes 2,000,000 tokens every month)
+    price: '$7/month',          // the Assistant price shown to customers (includes 2,000,000 tokens every month)
     workerUrl: ''               // leave empty unless your worker address is not https://vyqil-assistant.dusterman225.workers.dev
   };
   function start() {
@@ -28,7 +28,7 @@
             return r.json().catch(function () { return {}; }).then(function (j) {
               if (!r.ok) {
                 var fr = '', det = j.detail || j.error || ('status ' + r.status);
-                if (r.status === 402) { fr = 'The Vyqil Assistant is a ' + priceText() + ' add-on. Add it to start using it.'; det = ''; }
+                if (r.status === 402) { fr = 'The Vyqil Assistant is included with your ' + priceText() + ' app subscription. Subscribe to turn it on.'; det = ''; }
                 else if (r.status === 429 && (j.error === 'credits' || j.error === 'limit')) { fr = 'You have used all of this month\'s Assistant tokens' + (j.credits && j.credits.renews ? ' (your allowance starts fresh ' + j.credits.renews + '; unused tokens do not roll over)' : '') + '. You can add more tokens any time.'; det = ''; if (j.credits) setCredits(j.credits); }
                 else if (r.status === 401 || r.status === 403) { if (j.detail && /Reports are for/.test(j.detail)) { fr = j.detail; det = ''; } else fr = 'I could not open your records. Please sign out and back in, then try again.'; }
                 throw { friendly: fr, detail: det };
@@ -160,25 +160,25 @@
         .then(function (d) { if (d && d.url) location.href = d.url; else Q.toast('Could not open checkout. Please try again.'); }, function (e) { Q.toast((e && (e.detail || e.friendly)) || 'Could not open checkout. Please try again.'); });
     }
     function manage() {
-      if (!confirm('Cancel the AI Assistant add-on? It stays active until the end of the paid period.')) return; api('/pp/cancel', { app: C.id, bizId: S.biz.id, kind: 'assistant' }).then(function () { Q.toast('Assistant subscription cancelled.'); Q.render(); }, function (e) { Q.toast((e && (e.detail || e.friendly)) || 'Could not cancel.'); });
+      if (!confirm('Cancel the AI Assistant plan? It stays active until the end of the paid period.')) return; api('/pp/cancel', { app: C.id, bizId: S.biz.id, kind: 'assistant' }).then(function () { Q.toast('Assistant subscription cancelled.'); Q.render(); }, function (e) { Q.toast((e && (e.detail || e.friendly)) || 'Could not cancel.'); });
     }
     function buy() { pay('plan'); }
     function addCredits() {
       Q.modal(function (s, close) {
         s.appendChild(el('h3', '', 'Add tokens'));
-        s.appendChild(el('p', 'hint', 'Your ' + priceText() + ' plan includes 2,000,000 tokens every month. A token is a small piece of text; a short answer uses a few hundred and a full report a few thousand. Extra tokens are used after your monthly allowance. Unused tokens, included or bought, do not roll over to the next month.'));
+        s.appendChild(el('p', 'hint', 'Your ' + priceText() + ' subscription includes the Assistant and 2,000,000 tokens every month. A token is a small piece of text; a short answer uses a few hundred and a full report a few thousand. Extra tokens are used after your monthly allowance. Unused tokens, included or bought, do not roll over to the next month.'));
         [['$1', '1,000,000 tokens', 'top1'], ['$5', '5,000,000 tokens', 'top5']].forEach(function (o) {
           var b = el('button', 'btn', 'Add ' + o[1] + ' for ' + o[0]); b.type = 'button'; b.style.cssText = 'display:block;width:100%;margin:8px 0'; b.onclick = function () { pay(o[2]); }; s.appendChild(b);
         });
         var x = el('button', 'btn ghost', 'Close'); x.type = 'button'; x.onclick = close; s.appendChild(x);
       });
     }
-    function planCard(v, headline) {
+    function planCard(v, headline, trial) {
       var c = el('div', 'card'); c.style.textAlign = 'center';
-      c.appendChild(el('h3', '', 'Vyqil Assistant')); var p = el('div', 'amt', priceText()); p.style.fontSize = '1.6rem'; c.appendChild(p);
+      c.appendChild(el('h3', '', 'Vyqil Assistant')); var p = el('div', 'amt', 'Included with ' + priceText()); p.style.fontSize = '1.6rem'; c.appendChild(p);
       c.appendChild(el('p', 'hint', headline));
       ['Acts as your CEO, COO and CFO, and sees your whole business', 'Answers questions and writes full reports, proposals and plans you can save, print or send', 'Remembers your business, goals and preferences', 'Scan any contract, invoice or bill by photo and it fills in the form', '2,000,000 tokens included every month; $1 buys 1,000,000 more (unused tokens do not roll over)', 'Executive team: pick CEO, COO, CFO, marketing, sales or HR, with tables, charts and saved answers'].forEach(function (t) { var d = el('div', 'hint', '✓ ' + t); d.style.margin = '4px 0'; c.appendChild(d); });
-      var b = el('button', 'btn', 'Add the Assistant'); b.type = 'button'; b.style.marginTop = '12px'; b.onclick = buy; c.appendChild(b); v.appendChild(c);
+      if (!trial) { var b = el('button', 'btn', 'Subscribe to the app'); b.type = 'button'; b.style.marginTop = '12px'; b.onclick = function () { if (window.VQSub && VQSub.open) VQSub.open(); else location.href = 'index.html'; }; c.appendChild(b); } v.appendChild(c);
     }
 
     // ---------- the Assistant page ----------
@@ -197,10 +197,10 @@
       api('/status', { app: C.id, bizId: S.biz.id, today: today() }).then(function (st) {
         holder.innerHTML = '';
         var justPaid = /[?&]paid=1/.test(location.search); if (!st.ok && justPaid && (window.__astRetry = (window.__astRetry || 0) + 1) <= 6) { holder.appendChild(el('p', 'hint', 'Thank you! Activating your plan... this takes a few seconds.')); setTimeout(function () { Q.render(); }, 3000); return; }
-        if (!st.ok) { planCard(holder, 'The Assistant is an optional add-on. It is not part of the free beta trial of the apps.'); return; }
+        if (!st.ok) { planCard(holder, st.why === 'trial' ? 'The Assistant is included with your $7/month subscription. It is off during your 30-day free trial' + (st.daysLeft ? ' (' + st.daysLeft + ' day' + (st.daysLeft === 1 ? '' : 's') + ' left)' : '') + ' and switches on by itself when the trial ends.' : 'The Assistant is included with the $7/month app subscription. Subscribe to the app to turn it on.', st.why === 'trial'); return; }
         lastCredits = st.credits || null;
         if (st.why === 'admin') { var ad = el('div', 'hint', 'Owner testing mode: the Assistant is free for you and uses no credits.'); ad.style.cssText = 'text-align:center;margin-bottom:6px'; holder.appendChild(ad); }
-        else if (st.why === 'bonus') { var n = el('div', 'hint', 'Free Assistant time from Vyqil: ' + st.daysLeft + ' day' + (st.daysLeft === 1 ? '' : 's') + ' left. After that it is ' + priceText() + '.'); n.style.cssText = 'text-align:center;margin-bottom:6px'; var a = el('a', '', ' Add it now'); a.href = '#'; a.onclick = function (e) { e.preventDefault(); buy(); }; n.appendChild(a); holder.appendChild(n); }
+        else if (st.why === 'bonus') { var n = el('div', 'hint', 'Free Assistant time from Vyqil: ' + st.daysLeft + ' day' + (st.daysLeft === 1 ? '' : 's') + ' left. After that it is included with your ' + priceText() + ' subscription.'); n.style.cssText = 'text-align:center;margin-bottom:6px'; var a = el('a', '', ' Add it now'); a.href = '#'; a.onclick = function (e) { e.preventDefault(); buy(); }; n.appendChild(a); holder.appendChild(n); }
         if (lastCredits) { meterEl = el('div', 'astmeter'); holder.appendChild(meterEl); var ac = el('a', '', ' Add tokens'); ac.href = '#'; ac.onclick = function (e) { e.preventDefault(); addCredits(); }; meterEl.appendChild(ac); if (st.managed) { var mg = el('a', '', ' · Manage subscription'); mg.href = '#'; mg.onclick = function (e) { e.preventDefault(); manage(); }; meterEl.appendChild(mg); } paintMeter(); }
         var keys = ['chat', 'reports', 'saved', 'memory'], tabs = el('div', 'asttabs'), body = el('div');
         [['chat', 'Chat'], ['reports', 'Reports'], ['saved', 'Saved'], ['memory', 'Memory']].forEach(function (t) { var b = el('button', t[0] === tab ? 'on' : '', t[1]); b.type = 'button'; b.onclick = function () { tab = t[0]; [].forEach.call(tabs.children, function (x, i) { x.className = keys[i] === tab ? 'on' : ''; }); draw(); }; tabs.appendChild(b); });
