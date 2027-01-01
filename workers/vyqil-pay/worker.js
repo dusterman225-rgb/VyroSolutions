@@ -219,8 +219,8 @@ export default {
       const path = new URL(req.url).pathname;
       const PUSHES = ['/push/join', '/push/off', '/push/test'];
       const TFAS = ['/2fa/status', '/2fa/begin', '/2fa/enable', '/2fa/verify', '/2fa/disable'];
-      if (['/save', '/open', '/signin/ping', '/backup/check', '/backup/export'].concat(PUSHES, TFAS).indexOf(path) < 0) return reply(env, origin, { error: 'not-found' }, 404);
-      const len = Number(req.headers.get('Content-Length') || 0); if (len > 20000) return reply(env, origin, { error: 'too-large' }, 413);
+      if (['/save', '/open', '/signin/ping', '/backup/check', '/backup/export', '/restore'].concat(PUSHES, TFAS).indexOf(path) < 0) return reply(env, origin, { error: 'not-found' }, 404);
+      const len = Number(req.headers.get('Content-Length') || 0); if (len > (path === '/restore' ? 600000 : 20000)) return reply(env, origin, { error: 'too-large' }, 413);
       const who = await whoIs(req, env); if (!who) return reply(env, origin, { error: 'signin', detail: 'Please sign in again.' }, 401);
       let b; try { b = await req.json(); } catch (e) { return reply(env, origin, { error: 'bad-json' }, 400); }
       if (TFAS.indexOf(path) >= 0) {
@@ -238,6 +238,13 @@ export default {
         const br = await env.HUB.get(env.HUB.idFromName('tfa')).fetch('https://hub/backup', { method: 'POST', headers: { 'x-uid': 'tfa' }, body: '{}' });
         let bj = {}; try { bj = await br.json(); } catch (e) { /* empty */ }
         return reply(env, origin, bj, br.status);
+      }
+      if (path === '/restore') {   // owner-only: put back two-step records from a backup (adds only what is missing; the business data is restored by the merchant worker)
+        if (!adminOk(env, who)) return reply(env, origin, { error: 'not-allowed', detail: 'Only the owner account can restore a backup.' }, 403);
+        if (!env.HUB) return reply(env, origin, { error: 'not-set-up', detail: 'Alerts and two-step storage are not set up on the server.' }, 503);
+        const rr = await env.HUB.get(env.HUB.idFromName('tfa')).fetch('https://hub/restore', { method: 'POST', headers: { 'x-uid': 'tfa' }, body: JSON.stringify({ records: b && b.records, dry: !!(b && b.dry) }) });
+        let rj = {}; try { rj = await rr.json(); } catch (e) { /* empty */ }
+        return reply(env, origin, rj, rr.status);
       }
       if (path === '/signin/ping') {   // new-device sign-in alert (never blocks signing in)
         if (!env.HUB) return reply(env, origin, { ok: true });

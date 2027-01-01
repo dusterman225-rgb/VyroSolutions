@@ -37,6 +37,16 @@ export class PayHub {
       rows.forEach(function (r) { try { tfa[r.k.slice(4)] = JSON.parse(r.v); } catch (e) { /* skip */ } });
       return this.out({ service: 'vyqil-pay', exportedAt: new Date().toISOString(), count: rows.length, tfa: tfa });
     }
+    if (path === '/restore') {   // put back two-step records from a backup: only for people who have none now (never overwrites); b.dry only counts
+      const recs = b && b.records && typeof b.records === 'object' ? b.records : {}, res = { ok: true, dry: !!b.dry, added: 0, skipped: 0, bad: 0 };
+      Object.keys(recs).slice(0, 5000).forEach((u) => {
+        const r = recs[u];
+        if (!u || u.length > 128 || !r || typeof r !== 'object' || r.on !== true || typeof r.sec !== 'string' || JSON.stringify(r).length > 4000) { res.bad++; return; }
+        if (this.sql.exec('SELECT 1 FROM kv WHERE k=?', 'tfa:' + u).toArray()[0]) { res.skipped++; return; }
+        res.added++; if (!b.dry) this.sql.exec('INSERT OR IGNORE INTO kv VALUES (?, ?)', 'tfa:' + u, JSON.stringify(r));
+      });
+      return this.out(res);
+    }
     if (path === '/tfa') {   // two-step sign-in records (the secret is already encrypted before it gets here)
       const k = 'tfa:' + String(b.uid || '').slice(0, 128);
       if (b.op === 'set') { this.sql.exec('INSERT OR REPLACE INTO kv VALUES (?, ?)', k, JSON.stringify(b.v || {})); return this.out({ ok: true }); }
