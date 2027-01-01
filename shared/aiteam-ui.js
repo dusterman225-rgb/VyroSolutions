@@ -3,7 +3,7 @@
 // Each app's assistant.html loads this and calls VyroAIT.mount(ctx, { app, col, name, tips }).
 (function () {
   'use strict';
-  var SETTINGS = { price: '$2/month' };
+  var SETTINGS = { price: '$7/month' };
   var $ = function (id) { return document.getElementById(id); };
   function el(t, c, x) { var n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; }
   function nf(n) { return Math.round(+n || 0).toLocaleString('en-US'); }
@@ -85,7 +85,7 @@
           return r.json().catch(function () { return {}; }).then(function (j) {
             if (!r.ok) {
               var fr = '', det = j.detail || j.error || ('status ' + r.status);
-              if (r.status === 402) { fr = 'The AI Team is a ' + SETTINGS.price + ' add-on. Add it to start using it.'; det = ''; }
+              if (r.status === 402) { fr = 'The AI Assistant is included with your ' + SETTINGS.price + ' app subscription. Subscribe to turn it on.'; det = ''; }
               else if (r.status === 429 && (j.error === 'credits' || j.error === 'limit')) { fr = 'You have used all of this month\'s tokens' + (j.credits && j.credits.renews ? ' (your allowance starts fresh ' + j.credits.renews + ')' : '') + '. Tap Add tokens to keep going.'; det = ''; }
               else if (r.status === 401 && j.error === '2fa-required') { fr = 'Please enter your two-step code again.'; det = ''; }
               else if (r.status === 401 || r.status === 403) { fr = 'I could not open your records. Please sign out and back in, then try again.'; }
@@ -172,10 +172,10 @@
     }
 
     // ---- starting up: plan check, notice, history ----
-    function planCard(why) {
-      var c = el('div', 'aitplan'); c.appendChild(el('h3', '', 'Vyqil AI Team')); c.appendChild(el('div', '', SETTINGS.price)); c.style.fontSize = '1.1rem';
+    function planCard(why, trial) {
+      var c = el('div', 'aitplan'); c.appendChild(el('h3', '', 'Vyqil AI Assistant')); c.appendChild(el('div', '', 'Included with your ' + SETTINGS.price + ' subscription')); c.style.fontSize = '1.1rem';
       c.appendChild(el('p', '', why)); c.appendChild(el('p', '', '2,000,000 tokens every month. $1 buys 1,000,000 more. Unused tokens do not roll over.'));
-      var b = el('button', 'go', 'Add the AI Team'); b.type = 'button'; b.onclick = function () { pay('plan'); }; c.appendChild(b); $('log').appendChild(c);
+      if (!trial) { var b = el('button', 'go', 'Subscribe to the app'); b.type = 'button'; b.onclick = function () { location.href = 'index.html'; }; c.appendChild(b); } $('log').appendChild(c);
     }
     lock(true, 'Checking your plan...');
     $('hSub').textContent = 'Checking your plan...';
@@ -183,8 +183,9 @@
       $('hSub').textContent = 'AI team for ' + biz + ' \u00b7 Online';
       var paid = /[?&]paid=1/.test(location.search);
       if (!st.ok && paid && (window.__aitRetry = (window.__aitRetry || 0) + 1) <= 6) { bubble('bot', 'Thank you! Activating your plan... this takes a few seconds.'); setTimeout(function () { location.reload(); }, 3500); return; }
-      if (!st.ok) { planCard('The AI Team is an optional add-on. It is not part of the free beta trial of the apps.'); lock(true, 'Add the AI Team to start'); return; }
+      if (!st.ok) { if (st.why === 'trial') { planCard('The AI Assistant is included with your $7/month subscription. It is off during your 30-day free trial' + (st.daysLeft ? ' (' + st.daysLeft + ' day' + (st.daysLeft === 1 ? '' : 's') + ' left)' : '') + ' and switches on by itself when the trial ends.', true); lock(true, 'Switches on when your trial ends'); return; } planCard('The AI Assistant is included with the $7/month app subscription. Subscribe to the app to turn it on.'); lock(true, 'Subscribe to the app to start'); return; }
       credits = st.credits || null; paintMeter();
+      try { document.dispatchEvent(new Event('vyro-assistant-on')); } catch (ev) { }
       afterPlan();
     }, function (e) { $('hSub').textContent = 'Offline'; $('err').textContent = errText(e); });
     function afterPlan() {

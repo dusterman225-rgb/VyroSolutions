@@ -1,4 +1,5 @@
-// Vyqil subscription: 30-day free trial (counted by the server), then $7/month per app, paid through PayPal.
+// Vyqil subscription: 30-day free trial (counted by the server), then $7/month per app, paid through PayPal. The AI Assistant is included: off during the trial,
+// and it switches on by itself when the trial is over (the person sees an "AI Assistant is now active" notice once).
 // Shows reminders at 10, 7, 3 days and on the last day of the trial, and locks the app when the trial has ended without a subscription.
 // The server decides the state (free trial / active / locked); if it cannot be reached the app is NOT locked.
 (function () {
@@ -41,7 +42,7 @@
       b.appendChild(el('h3', '', 'Your free trial has ended'));
       b.appendChild(el('p', '', 'The 30-day free trial of ' + (CUR.appName || 'this app') + ' ended' + (d.trialEnd ? ' on ' + dateText(d.trialEnd) : '') + '. Your information is safe and waiting for you.'));
       if (d.canBuy) {
-        b.appendChild(el('div', 'vqs-price', money())); b.appendChild(el('p', '', 'One subscription for this app, billed monthly through PayPal. Cancel any time.'));
+        b.appendChild(el('div', 'vqs-price', money())); b.appendChild(el('p', '', 'One subscription for this app, billed monthly through PayPal, with the AI Assistant included. Cancel any time.'));
         var err = el('div', 'vqs-err'), go = el('button', 'vqs-btn', 'Subscribe for ' + money()); go.type = 'button'; go.onclick = function () { subscribe(go, err); }; b.appendChild(go); b.appendChild(err);
       } else b.appendChild(el('p', '', 'Please ask the owner of this business to subscribe. Then reopen this page.'));
       var sw = el('a', 'vqs-lk', 'Switch business'); sw.href = '/dashboard.html'; b.appendChild(sw);
@@ -56,10 +57,21 @@
     var n = d.daysLeft;
     modal(function (b, close) {
       b.appendChild(el('h3', '', n <= 1 ? 'Your free trial ends today' : 'Your free trial ends in ' + n + ' days'));
-      b.appendChild(el('p', '', 'Subscribe now to keep using ' + (CUR.appName || 'this app') + ' without a break. Your first payment is on the day your trial ends, not today.'));
+      b.appendChild(el('p', '', 'Subscribe now to keep using ' + (CUR.appName || 'this app') + ' without a break. Your first payment is on the day your trial ends, not today. The AI Assistant is included and switches on by itself when your trial ends.'));
       b.appendChild(el('div', 'vqs-price', money())); var err = el('div', 'vqs-err');
       var go = el('button', 'vqs-btn', 'Subscribe for ' + money()); go.type = 'button'; go.onclick = function () { subscribe(go, err); };
       var later = el('button', 'vqs-btn ghost', 'Remind me later'); later.type = 'button'; later.onclick = close; b.appendChild(go); b.appendChild(later); b.appendChild(err);
+    });
+  }
+  // One-time notice: the AI Assistant is on now (the trial is over and the app is paid, or the app is free by grant).
+  function aiNotice(d) {
+    if (!d || !d.aiOn || document.getElementById('vqsLock')) return;
+    var key = 'vqs_ai_' + CUR.bizId + '_' + CUR.app; try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) { return; }
+    modal(function (b, close) {
+      b.appendChild(el('h3', '', 'AI Assistant is now active'));
+      b.appendChild(el('p', '', 'Your AI Assistant is included with your subscription and is ready to use in ' + (CUR.appName || 'this app') + '. Find it under AI Team.'));
+      b.appendChild(el('p', '', 'It includes 2,000,000 tokens every month. Unused tokens do not roll over. If you need more, $1 adds 1,000,000 tokens.'));
+      var ok = el('button', 'vqs-btn', 'Got it'); ok.type = 'button'; ok.onclick = close; b.appendChild(ok);
     });
   }
   function open() {
@@ -69,11 +81,11 @@
         var err = el('div', 'vqs-err');
         if (d.state === 'free') b.appendChild(el('p', '', d.why === 'admin' ? 'Free: you are a Vyqil admin.' : 'Free: this business has a complimentary subscription.'));
         else if (d.state === 'active') {
-          b.appendChild(el('p', '', d.cancelled ? 'Cancelled. You can keep using this app until ' + dateText(d.until) + '.' : 'Active: $7/month. Paid up through about ' + dateText(d.until) + ', and it renews by itself.'));
+          b.appendChild(el('p', '', d.cancelled ? 'Cancelled. You can keep using this app until ' + dateText(d.until) + '.' : 'Active: $7/month, AI Assistant included' + (d.aiOn === false ? ' (it switches on when your free trial ends' + (d.trialEnd ? ' on ' + dateText(d.trialEnd) : '') + ')' : '') + '. Paid up through about ' + dateText(d.until) + ', and it renews by itself.'));
           if (d.managed && !d.cancelled && d.canBuy) { var cn = el('button', 'vqs-btn ghost', 'Cancel subscription'); cn.type = 'button'; cn.onclick = function () { if (!confirm('Cancel your subscription? You keep access until the end of the month you already paid for.')) return; cn.disabled = true; api('/pp/cancel', { kind: 'app', app: CUR.app, bizId: CUR.bizId }).then(function () { try { sessionStorage.removeItem('vqsub_' + CUR.bizId + '_' + CUR.app); } catch (e) { } close(); open(); }, function (e) { cn.disabled = false; err.textContent = (e && e.detail) || 'Could not cancel. Please try again.'; }); }; b.appendChild(cn); }
         } else {
           b.appendChild(el('p', '', 'Free trial: ' + d.daysLeft + ' day' + (d.daysLeft === 1 ? '' : 's') + ' left' + (d.trialEnd ? ' (ends ' + dateText(d.trialEnd) + ')' : '') + '.'));
-          if (d.canBuy) { b.appendChild(el('div', 'vqs-price', money())); b.appendChild(el('p', '', 'Subscribe any time during your trial. You are not charged until the trial ends. Cancel any time.')); var go = el('button', 'vqs-btn', 'Subscribe for ' + money()); go.type = 'button'; go.onclick = function () { subscribe(go, err); }; b.appendChild(go); }
+          if (d.canBuy) { b.appendChild(el('div', 'vqs-price', money())); b.appendChild(el('p', '', 'Subscribe any time during your trial. You are not charged until the trial ends. Cancel any time. The AI Assistant is included: it is off during the trial and switches on by itself when the trial ends.')); var go = el('button', 'vqs-btn', 'Subscribe for ' + money()); go.type = 'button'; go.onclick = function () { subscribe(go, err); }; b.appendChild(go); }
           else b.appendChild(el('p', '', 'Only the owner can subscribe.'));
         }
         b.appendChild(err); var x = el('button', 'vqs-btn ghost', 'Close'); x.type = 'button'; x.onclick = close; b.appendChild(x);
@@ -106,7 +118,7 @@
     open: open,
     start: function (o) {
       if (!o || !o.bizId || !o.app) return; CUR = { app: String(o.app), appName: o.appName || '', bizId: o.bizId };
-      function go() { handleReturn().then(function () { return load(true); }).then(function (d) { if (!d) return; DATA = d; if (d.state === 'locked') lock(d); else remind(d); }); }
+      function go() { handleReturn().then(function () { return load(true); }).then(function (d) { if (!d) return; DATA = d; if (d.state === 'locked') lock(d); else { remind(d); setTimeout(function () { aiNotice(d); }, 1200); } }); }
       if (firebase.auth().currentUser) go(); else { var un = firebase.auth().onAuthStateChanged(function (u) { if (u) { un(); go(); } }); }
     }
   };
