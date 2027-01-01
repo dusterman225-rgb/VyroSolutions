@@ -41,10 +41,12 @@
   var nc = el('button', 'hbNew', '', 'New chat'); nc.type = 'button';
   head.appendChild(av); head.appendChild(who); head.appendChild(nc); head.appendChild(x);
   var log = el('div', 'hbLog'), chips = el('div', 'hbChips'), fine = el('div', 'hbFine', '', 'AI can make mistakes. Third-party AI: please don\'t share personal details, passwords or card numbers.');
+  var cu = el('a', 'hbContact', '', 'Still stuck? Contact support'); var seg = (location.pathname.split('/')[1] || '').replace(/\.html$/, ''); cu.href = '/support.html?app=' + encodeURIComponent((window.VQ_APP && window.VQ_APP.id) || seg || 'contractor') + '&back=' + encodeURIComponent(location.pathname + location.search);
+  cu.style.cssText = 'display:block;text-align:center;font-size:.8rem;color:#9AC8EA;padding:2px 8px 8px;text-decoration:underline';
   var row = el('div', 'hbRow'), inp = el('textarea'); inp.rows = 1; inp.maxLength = 500; inp.placeholder = 'Type your question...';
   var send = el('button', '', '', '➤'); send.type = 'button'; send.setAttribute('aria-label', 'Send');
   row.appendChild(inp); row.appendChild(send);
-  [head, log, chips, fine, row].forEach(function (n) { box.appendChild(n); });
+  [head, log, chips, fine, cu, row].forEach(function (n) { box.appendChild(n); });
   document.body.appendChild(btn); document.body.appendChild(box);
 
   var S = { open: false, greeted: false, hist: [], log: [], pending: false };
