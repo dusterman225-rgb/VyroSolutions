@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05070A">
+<title>Contact support | Vyqil</title>
+<meta name="description" content="Send a support ticket to Vyqil. Tell us who you are, what you need help with and what happened.">
+<link rel="stylesheet" href="css/net.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<style>
+:root{--blue:#4B9CD3;--bg:#05070A;--text:#E8EDF2;--dim:#9AA6B2;--card:#0E141B;--line:rgba(201,209,217,.2)}
+body{background:radial-gradient(900px 500px at 50% -10%,rgba(75,156,211,.22),transparent 60%),var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0}
+.swrap{max-width:560px;margin:0 auto;padding:22px 16px 70px}
+.stop a{color:#B9C4CE;text-decoration:none;font-weight:600}
+h1{margin:14px 0 4px;font-size:1.6rem}
+.lead{color:var(--dim);margin:0 0 16px}
+form,.done{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+label.f{display:block;margin:0 0 12px}
+label.f span,.fs legend{display:block;font-size:.85rem;color:var(--dim);margin-bottom:5px}
+input[type=text],input[type=email],select,textarea{width:100%;box-sizing:border-box;background:#05070A;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;font-size:1rem}
+textarea{min-height:130px;resize:vertical}
+.fs{border:0;margin:0 0 12px;padding:0}
+.ck{display:flex;align-items:center;gap:10px;padding:9px 10px;margin:0 0 6px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.ck input{width:22px;height:22px;flex:0 0 auto;accent-color:#4B9CD3}
+.ck.on{border-color:var(--blue);background:rgba(75,156,211,.12)}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+button.go{width:100%;padding:14px;border:0;border-radius:12px;background:var(--blue);color:#04121f;font-weight:700;font-size:1.05rem;cursor:pointer;margin-top:8px}
+button.go:disabled{opacity:.5}
+.cnt{font-size:.75rem;color:var(--dim);text-align:right}
+.msg{margin-top:10px;font-size:.92rem}.msg.err{color:#ff8a8a}
+.done{text-align:center;display:none}.done b{color:var(--blue)}
+.fine{font-size:.78rem;color:var(--dim);margin-top:14px;text-align:center}
+</style>
+</head>
+<body><div class="swrap">
+<div class="stop"><a href="/" id="back">&#8249; Back</a></div>
+<h1>Contact support</h1>
+<p class="lead">Tell us what you need and we will email you back. For quick answers, try the Help button inside your app first.</p>
+<form id="f" novalidate>
+  <label class="f"><span>Your name</span><input type="text" id="name" maxlength="80" autocomplete="name" required></label>
+  <label class="f"><span>Your email (where we reply)</span><input type="email" id="email" maxlength="120" autocomplete="email" inputmode="email" required></label>
+  <label class="f"><span>Which app is this about?</span><select id="app"></select></label>
+  <fieldset class="fs"><legend>What kind of support do you need? (check all that apply)</legend><div id="types"></div></fieldset>
+  <label class="f"><span>Briefly describe the issue</span><textarea id="msg" maxlength="1500" placeholder="What happened? What did you expect? Please do not include passwords, recovery keys or card numbers."></textarea><div class="cnt"><span id="n">0</span> / 1500</div></label>
+  <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" id="hp" tabindex="-1" autocomplete="off"></label></div>
+  <div id="ts"></div>
+  <button class="go" id="go" type="submit">Send ticket</button>
+  <div class="msg" id="m"></div>
+</form>
+<div class="done" id="done"><h2>Ticket sent</h2><p>Your ticket number is <b id="tid"></b>. We will reply to the email you gave us.</p><p><a href="/" style="color:#4B9CD3">Back to Vyqil</a></p></div>
+<p class="fine">Never send your password, recovery key, two-step codes or card numbers. We will never ask for them.</p>
+</div>
+<script src="shared/support-config.js"></script>
+<script src="shared/booking-config.js"></script>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var TYPES = ['Account or sign-in', 'Billing or payments', 'Something is not working', 'How do I...?', 'Request a feature', 'Report a problem with a person or business', 'Other'];
+  var APPS = ['Vyqil (main site)', 'VyqilPay', 'Vyqil Assistant', 'Veil Messenger', 'Contractor', 'Landlord', 'Services', 'Realtor', 'Salon', 'Auto', 'Photo', 'Lessons', 'Events', 'Caters', 'Restaurant', 'Food Truck', 'Takeout', 'Retail', 'Other'];
+  var q = new URLSearchParams(location.search), t0 = Date.now(), token = '', wid = null;
+  var want = (q.get('app') || '').toLowerCase().replace(/[^a-z]/g, '');
+  APPS.forEach(function (a) { var o = document.createElement('option'); o.value = a; o.textContent = a; if (a.toLowerCase().replace(/[^a-z]/g, '') === want || (want === 'pay' && a === 'VyqilPay') || (want === 'assistant' && a === 'Vyqil Assistant') || (want === 'foodtruck' && a === 'Food Truck')) o.selected = true; $('app').appendChild(o); });
+  TYPES.forEach(function (t) {
+    var l = document.createElement('label'), c = document.createElement('input'), s = document.createElement('span'); l.className = 'ck'; c.type = 'checkbox'; c.value = t; s.textContent = t;
+    c.addEventListener('change', function () { l.className = 'ck' + (c.checked ? ' on' : ''); }); l.appendChild(c); l.appendChild(s); $('types').appendChild(l);
+  });
+  $('msg').addEventListener('input', function () { $('n').textContent = $('msg').value.length; });
+  if (q.get('back')) { try { var u = new URL(q.get('back'), location.origin); if (u.origin === location.origin) $('back').href = u.pathname + u.search; } catch (e) { /* keep default */ } }
+  // Turnstile "I am human" check (same public key the booking pages use)
+  var key = window.VQ_BOOKING && window.VQ_BOOKING.turnstileKey;
+  if (key) {
+    window.__tsReady = function () { try { wid = turnstile.render('#ts', { sitekey: key, callback: function (tk) { token = tk; }, 'expired-callback': function () { token = ''; } }); } catch (e) { /* form still works if the server does not require it */ } };
+    var s = document.createElement('script'); s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=__tsReady'; s.async = true; document.head.appendChild(s);
+  }
+  function say(t, err) { $('m').textContent = t; $('m').className = 'msg' + (err ? ' err' : ''); }
+  var ERR = { name: 'Please enter your name.', email: 'That email address does not look right.', types: 'Check at least one kind of support.', message: 'Please describe the issue in a few words (at least 10 characters).', human: 'Please complete the "I am human" check and try again.', 'slow-down': 'You have sent a few tickets already. Please wait 10 minutes.', 'send-failed': 'We could not send your ticket right now. Please try again in a little while.', 'not-set-up': 'Support is not switched on yet. Please try again later.' };
+  $('f').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var types = [].slice.call(document.querySelectorAll('#types input:checked')).map(function (c) { return c.value; });
+    if (!$('name').value.trim()) return say(ERR.name, 1);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test($('email').value.trim())) return say(ERR.email, 1);
+    if (!types.length) return say(ERR.types, 1);
+    if ($('msg').value.trim().length < 10) return say(ERR.message, 1);
+    $('go').disabled = true; say('Sending...');
+    var body = { name: $('name').value, email: $('email').value, app: $('app').value, types: types, message: $('msg').value, hp: $('hp').value, token: token, page: document.referrer ? document.referrer.slice(0, 200) : '', biz: (q.get('biz') || '').slice(0, 80), took: Date.now() - t0 };
+    fetch(window.VQ_SUPPORT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'send-failed' }; }); })
+      .then(function (j) {
+        if (j && j.ok) { $('f').style.display = 'none'; $('done').style.display = 'block'; $('tid').textContent = j.id; window.scrollTo(0, 0); return; }
+        say(ERR[j && j.error] || ERR['send-failed'], 1); $('go').disabled = false; try { if (wid !== null) { turnstile.reset(wid); token = ''; } } catch (x) { /* ignore */ }
+      })
+      .catch(function () { say('Could not reach support. Check your connection and try again.', 1); $('go').disabled = false; });
+  });
+})();
+</script>
+</body>
+</html>
