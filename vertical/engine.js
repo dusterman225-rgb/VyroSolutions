@@ -495,7 +495,7 @@
     group('', Q.menuTop);
     menuGroups().forEach(function (g) { group(g.h, g.items); });
     group('More lists', kinds().filter(function (k) { return !seen[k]; }).map(function (k) { return { l: K(k).plural || K(k).label + 's', tab: k }; }));
-    group('Settings', [{ l: 'More tools and settings', tab: 'more' }, { l: 'Phone alerts', run: function () { Q.push.panel(); } }, { l: 'Switch business', run: function () { location.href = DASH(); } }, { l: 'Sign out', run: function () { signOutNow(); } }]);
+    group('Settings', [{ l: 'More tools and settings', tab: 'more' }, { l: 'Phone alerts', run: function () { Q.push.panel(); } }, { l: 'Contact us', run: function () { location.href = '/support.html?app=' + encodeURIComponent((Q.id || (window.VQ_APP && VQ_APP.id) || '')) + '&back=' + encodeURIComponent(location.pathname); } }, { l: 'Switch business', run: function () { location.href = DASH(); } }, { l: 'Sign out', run: function () { signOutNow(); } }]);
     v.appendChild(wrap);
   }
 
