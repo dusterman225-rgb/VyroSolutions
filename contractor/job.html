@@ -36,7 +36,7 @@
     <div><small>Owed (invoiced)</small><b id="mOwed">-</b></div>
   </div>
 
-  <details class="sec" open>
+  <details class="sec" open id="progSec">
     <summary>Progress <small id="progSum"></small></summary>
     <div class="in">
       <label class="field"><span>Status</span>
@@ -111,6 +111,27 @@
     </div>
   </details>
 
+  <details class="sec" id="fieldSec" style="display:none" open>
+    <summary>Your work on this job</summary>
+    <div class="in">
+      <div class="note" style="text-align:left">Estimates and invoices you make here go to your supervisor or owner first. After they approve, they are sent to the customer.</div>
+      <div class="row" style="gap:8px"><a class="btn ghost" id="fNewEst" href="#">New estimate</a><a class="btn ghost" id="fNewInv" href="#">New invoice</a></div>
+      <a class="btn ghost" id="fClock" href="timeclock.html">Clock in / out</a>
+      <div id="fDocs"></div>
+    </div>
+  </details>
+
+  <details class="sec" id="fileSec">
+    <summary>Photos and documents <small id="fileSum"></small></summary>
+    <div class="in">
+      <label class="field"><span>Add a photo or file (pictures are shrunk)</span><input id="fFile" type="file" accept="image/*,application/pdf" multiple></label>
+      <label class="field"><span>Note (optional)</span><input id="fNote" maxlength="200"></label>
+      <button class="btn ghost" id="fAdd" type="button">Upload</button>
+      <div class="note" id="fMsg"></div>
+      <div id="fList"></div>
+    </div>
+  </details>
+
   <details class="sec">
     <summary>Updates <small id="upSum"></small></summary>
     <div class="in">
@@ -122,7 +143,7 @@
     </div>
   </details>
 
-  <details class="more">
+  <details class="more" id="moreSec">
     <summary>More &#9662;</summary>
     <div class="in">
       <a class="btn ghost" id="viewEst" href="#">View the original estimate</a>
@@ -152,7 +173,8 @@
     var s = await jref.get();
     if (!s.exists) { $('err').textContent = 'Job not found.'; return; }
     var job = s.data(); job.id = id;
-    var canManage = ctx.role === 'owner' || ctx.role === 'supervisor';
+    var canManage = ctx.role === 'owner' || ctx.role === 'gm' || ctx.role === 'supervisor';
+    var isField = !canManage;
     var who = (ctx.me && ctx.me.name) || ctx.user.email;
     var today = vutil.todayStr();
     var paidIn = 0;
@@ -165,7 +187,7 @@
     function lk(text, href) { var a = vyro.el('a', 'btn ghost', text); a.href = href; links.appendChild(a); }
     if (job.customerPhone) lk('Call', 'tel:' + job.customerPhone);
     if (job.address) lk('Map', 'https://maps.google.com/?q=' + encodeURIComponent(job.address));
-    if (job.customerId) lk('Customer', 'customer.html?id=' + job.customerId);
+    if (job.customerId && canManage) lk('Customer', 'customer.html?id=' + job.customerId);
     if (canManage) lk('Contract', 'documents.html?job=' + id);
     // Next steps: what still needs doing for this job, in order. Shown to the owner and managers.
     (async function nextSteps() {
@@ -191,9 +213,10 @@
       $('nextSum').textContent = todo ? 'Next steps (' + todo + ' to do)' : 'Next steps (all done)';
       $('nextCard').open = todo > 0; $('nextCard').style.display = 'block';
     })();
+    if (!canManage) { $('viewEst').style.display = 'none'; $('newInv').style.display = 'none'; $('newCost').style.display = 'none'; $('timeLink').style.display = 'none'; $('uShare').parentNode.style.display = 'none'; }
     $('viewEst').href = 'estimate.html?id=' + (job.estimateId || id); if (job.direct) $('viewEst').style.display = 'none';
     $('newInv').href = 'invoice.html?estimate=' + (job.estimateId || id);
-    (function () { var a = document.createElement('a'); a.className = 'btn ghost'; a.textContent = 'Add Contractor'; a.href = 'subs.html?job=' + encodeURIComponent(id); $('jLinks').appendChild(a); })();
+    if (canManage) (function () { var a = document.createElement('a'); a.className = 'btn ghost'; a.textContent = 'Add Contractor'; a.href = 'subs.html?job=' + encodeURIComponent(id); $('jLinks').appendChild(a); })();
     $('newCost').href = 'expense.html?job=' + id + '&back=job';
 
     $('status').value = job.status;
@@ -201,13 +224,14 @@
     $('targetEndDate').value = job.targetEndDate || '';
     $('internalNotes').value = job.internalNotes || ''; $('paymentPlan').value = job.paymentPlan || '';
     if (canManage) $('bDel').style.display = 'block'; else {
+      $('progSec').style.display = 'none'; $('moreSec').style.display = 'none';
       $('costSec').style.display = 'none'; $('invSec').style.display = 'none'; $('schedSec').style.display = 'none';
       var stp = document.querySelector('.strip'); if (stp) stp.style.display = 'none';
     }
     $('progSum').textContent = job.status;
 
     function jmsg(t, c) { $('jMsg').textContent = t; $('jMsg').className = 'note ' + (c || ''); }
-    vportal.exists(id).then(function (x) { if (x) vportal.syncJob(ctx, id, job).catch(function () {}); }).catch(function () {});
+    if (canManage) vportal.exists(id).then(function (x) { if (x) vportal.syncJob(ctx, id, job).catch(function () {}); }).catch(function () {});
 
     function umsg(t, c) { $('uMsg').textContent = t; $('uMsg').className = 'note ' + (c || ''); }
 
@@ -256,7 +280,9 @@
         this.disabled = true;
         try {
           var crew = picked().map(function (p) { return { id: p.id, kind: p.kind, name: p.name.split(' (')[0] }; });
-          await jref.update({ crew: crew, updatedAt: vyro.stamp() }); job.crew = crew;
+          var crewUids = crew.filter(function (c) { return c.kind === 'member'; }).map(function (c) { return c.id; });
+          await jref.update({ crew: crew, crewUids: crewUids, updatedAt: vyro.stamp() }); job.crew = crew; job.crewUids = crewUids;
+          try { if (await vportal.exists(id)) await vportal.syncJob(ctx, id, job); } catch (e) { /* portal is optional */ }
           $('crewMsg').textContent = 'Saved.'; $('crewMsg').className = 'note ok';
         } catch (e) { $('crewMsg').textContent = vyro.friendly(e); $('crewMsg').className = 'note err'; }
         this.disabled = false;
@@ -487,6 +513,76 @@
         $('uText').value = ''; umsg(''); this.disabled = false; loadUpdates();
       } catch (e) { umsg(vyro.friendly(e), 'err'); this.disabled = false; }
     });
+
+    // ---------- photos and documents ----------
+    function fmsg(t, c) { $('fMsg').textContent = t; $('fMsg').className = 'note ' + (c || ''); }
+    function readFile(file) {
+      return new Promise(function (ok, no) {
+        if (file.type.indexOf('image/') === 0) {
+          var im = new Image(), u = URL.createObjectURL(file);
+          im.onload = function () { var k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); var q = 0.8, o = c.toDataURL('image/jpeg', q); while (o.length > 550000 && q > 0.3) { q -= 0.1; o = c.toDataURL('image/jpeg', q); } URL.revokeObjectURL(u); o.length > 590000 ? no(new Error('Picture too large.')) : ok({ data: o, kind: 'image' }); };
+          im.onerror = function () { no(new Error('Could not read that picture.')); }; im.src = u;
+        } else {
+          if (file.size > 400000) { no(new Error('That file is too big (400 KB max). Take a photo of it instead.')); return; }
+          var r = new FileReader(); r.onload = function () { ok({ data: String(r.result), kind: 'file' }); }; r.onerror = function () { no(new Error('Could not read that file.')); }; r.readAsDataURL(file);
+        }
+      });
+    }
+    async function loadFiles() {
+      $('fList').textContent = '';
+      try {
+        var fs = await jref.collection('files').orderBy('createdAt', 'desc').get();
+        $('fileSum').textContent = fs.size ? String(fs.size) : 'none yet';
+        fs.forEach(function (d) {
+          var f = d.data(), row = vyro.el('div', 'item'), left = vyro.el('div', 'grow');
+          var when = f.createdAt && f.createdAt.toDate ? f.createdAt.toDate().toLocaleDateString() : '';
+          if (f.kind === 'image') { var im = document.createElement('img'); im.src = f.data; im.alt = f.name || 'photo'; im.style.cssText = 'max-width:100%;border-radius:10px;margin-bottom:6px'; left.appendChild(im); }
+          else { var a = vyro.el('a', '', f.name || 'File'); a.href = f.data; a.download = f.name || 'file'; left.appendChild(a); }
+          left.appendChild(vyro.el('small', '', [f.note, when, f.by].filter(Boolean).join(' \u00b7 ')));
+          row.appendChild(left);
+          if (canManage || f.byUid === ctx.user.uid) { var x = vyro.el('button', 'btn ghost', 'Delete'); x.type = 'button'; x.addEventListener('click', async function () { try { await d.ref.delete(); loadFiles(); } catch (e) { fmsg(vyro.friendly(e), 'err'); } }); row.appendChild(x); }
+          $('fList').appendChild(row);
+        });
+      } catch (e) { fmsg(vyro.friendly(e), 'err'); }
+    }
+    loadFiles();
+    $('fAdd').addEventListener('click', async function () {
+      var fl = $('fFile').files; if (!fl.length) { fmsg('Choose a photo or file first.', 'err'); return; }
+      this.disabled = true; fmsg('Uploading...');
+      try {
+        for (var i = 0; i < fl.length && i < 6; i++) {
+          var r = await readFile(fl[i]);
+          await jref.collection('files').add({ name: String(fl[i].name || 'file').slice(0, 120), kind: r.kind, data: r.data, note: $('fNote').value.trim().slice(0, 200), by: who, byUid: ctx.user.uid, createdAt: vyro.stamp() });
+        }
+        $('fFile').value = ''; $('fNote').value = ''; fmsg('Uploaded.', 'ok'); loadFiles();
+      } catch (e) { fmsg(vyro.friendly(e), 'err'); }
+      this.disabled = false;
+    });
+
+    // ---------- employee: make estimates and invoices for approval ----------
+    if (isField) {
+      $('fieldSec').style.display = 'block';
+      $('fNewEst').href = 'estimate.html?job=' + encodeURIComponent(id);
+      $('fNewInv').href = 'invoice.html?job=' + encodeURIComponent(id);
+      (async function () {
+        try {
+          var box = $('fDocs');
+          var es = await ctx.bizRef.collection('estimates').where('createdBy', '==', ctx.user.uid).get();
+          var is = await ctx.bizRef.collection('invoices').where('createdBy', '==', ctx.user.uid).get();
+          var list = [];
+          es.forEach(function (d) { var x = d.data(); if (x.jobId === id) list.push({ t: 'Estimate', x: x, href: 'estimate.html?id=' + d.id }); });
+          is.forEach(function (d) { var x = d.data(); if (x.jobId === id || x.estimateId === id || x.estimateId === job.estimateId) list.push({ t: 'Invoice', x: x, href: 'invoice.html?id=' + d.id }); });
+          list.forEach(function (it) {
+            var row = vyro.el('div', 'item'), left = vyro.el('div', 'grow');
+            var st = it.x.approval === 'approved' ? 'Approved and sent' : it.x.approval === 'rejected' ? 'Sent back' : 'Waiting for approval';
+            left.appendChild(vyro.el('b', '', it.t + ' ' + (it.x.number || '') + ' \u00b7 ' + st));
+            left.appendChild(vyro.el('small', '', vutil.fmt(it.x.totalCents || 0) + (it.x.rejectNote ? ' \u00b7 ' + it.x.rejectNote : '')));
+            left.addEventListener('click', function () { location.href = it.href; });
+            row.appendChild(left); box.appendChild(row);
+          });
+        } catch (e) { /* list is optional */ }
+      })();
+    }
 
     // ---------- delete ----------
     $('bDel').addEventListener('click', async function () {

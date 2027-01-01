@@ -51,9 +51,11 @@
 <script>window.VYRO_STAFF_ONLY = true;</script>
 <script src="js/auth.js"></script>
 <script>
-  var TABS = ['Unpaid', 'Draft', 'Paid', 'All'];
+  var TABS = ['Approval', 'Unpaid', 'Draft', 'Paid', 'All'];
   function inTab(i, t) {
     var d = disp(i);
+    if (t === 'Approval') return i.approval === 'pending';
+    if (i.approval === 'pending' && t !== 'All') return false;
     if (t === 'All') return true;
     if (t === 'Unpaid') return d === 'Sent' || d === 'Partially Paid' || d === 'Overdue';
     return d === t;
@@ -73,7 +75,7 @@
       var tabs = $('tabs'); tabs.textContent = '';
       TABS.forEach(function (s) {
         var n = all.filter(function (x) { return inTab(x, s); }).length;
-        var b = vyro.el('button', 'tab' + (filter === s ? ' on' : ''), s + ' ' + n); b.type = 'button';
+        var b = vyro.el('button', 'tab' + (filter === s ? ' on' : ''), (s === 'Approval' ? 'Waiting for approval' : s) + ' ' + n); b.type = 'button';
         b.addEventListener('click', function () { filter = s; render(); });
         tabs.appendChild(b);
       });
@@ -149,6 +151,7 @@
     try {
       var snap = await ctx.bizRef.collection('invoices').orderBy('createdAt', 'desc').get();
       all = snap.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+      if (all.some(function (x) { return x.approval === 'pending'; })) filter = 'Approval';
       render(); renderChase();
     } catch (e) { $('err').textContent = vyro.friendly(e); }
     $('q').addEventListener('input', render);

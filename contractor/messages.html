@@ -66,11 +66,12 @@
     async function showList() {
       $('threadView').style.display = 'none'; $('listView').style.display = 'block';
       $('list').textContent = '';
-      var qs = await portals.where('bizId', '==', ctx.bizId).get();
+      var fieldRole = !(ctx.role === 'owner' || ctx.role === 'gm' || ctx.role === 'supervisor');
+      var qs = fieldRole ? await portals.where('crewUids', 'array-contains', ctx.user.uid).get() : await portals.where('bizId', '==', ctx.bizId).get();
       var rows = qs.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; })
-        .filter(function (x) { return x.lastMessageAt; });
+        .filter(function (x) { return x.lastMessageAt && x.bizId === ctx.bizId; });
       rows.sort(function (a, b) { return b.lastMessageAt.toMillis() - a.lastMessageAt.toMillis(); });
-      $('empty').textContent = rows.length ? '' : 'No customer messages yet.';
+      $('empty').textContent = rows.length ? '' : 'No customer messages yet on your jobs.';
       rows.forEach(function (x) {
         var row = vyro.el('div', 'item'), left = vyro.el('div', 'grow');
         var top = vyro.el('b');

@@ -154,6 +154,8 @@
     $('caddr').addEventListener('blur', function () { if (!$('cstate').value) { var g = vstates.fromAddress($('caddr').value); if (g) vstates.fill($('cstate'), g); } });
     var col = ctx.bizRef.collection('estimates');
     var canDelete = ctx.role === 'owner' || ctx.role === 'supervisor';
+    var isField = !(ctx.role === 'owner' || ctx.role === 'gm' || ctx.role === 'supervisor');
+    var jobParam = params.get('job') || '', jobDoc = null;
     var est = null;
     var customers = {};
 
@@ -298,6 +300,17 @@
       var d = new Date(); d.setDate(d.getDate() + 30);
       $('validUntil').value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
       addRow();
+      if (isField && jobParam) {
+        try {
+          var js0 = await ctx.bizRef.collection('jobs').doc(jobParam).get();
+          if (js0.exists) {
+            jobDoc = js0.data();
+            $('cname').value = jobDoc.customerName || ''; $('cemail').value = jobDoc.customerEmail || ''; $('cphone').value = jobDoc.customerPhone || '';
+            $('caddr').value = jobDoc.address || ''; vstates.fill($('cstate'), jobDoc.state || vstates.fromAddress(jobDoc.address));
+            $('title').value = (jobDoc.title || '').slice(0, 80);
+          }
+        } catch (e) { say('Could not open that job.', 'err'); }
+      }
       var custParam = params.get('customer');
       if (params.get('addr')) { $('caddr').value = params.get('addr'); vstates.fill($('cstate'), params.get('st') || vstates.fromAddress(params.get('addr'))); }
       if (params.get('title')) $('title').value = params.get('title').slice(0, 80);
@@ -344,11 +357,12 @@
       recalc();
     }
     if (!id) window.VYRO_FILL = { kind: 'estimate', apply: applyEstimate, anchor: '#form', hint: 'For example: estimate for Ann Lee, deck repair, 40 hours at 50 dollars an hour, 800 dollars of lumber, 25 percent deposit' };
-    if (window.vvoice && !id) vvoice.attachFill();
+    if (window.vvoice && !id && !isField) vvoice.attachFill();
 
     // ---------- state / buttons ----------
     var status = est ? est.status : 'Draft';
-    var locked = status === 'Approved' || status === 'Voided';
+    var locked = status === 'Approved' || status === 'Voided' || (isField && est && ['pending', 'rejected'].indexOf(est.approval || '') < 0);
+    var pending = !!(est && est.approval === 'pending');
     $('pageTag').textContent = est ? (est.number + ' · ' + status) : 'New estimate';
 
     if (locked) {
@@ -378,18 +392,36 @@
     if (status === 'Draft' || status === 'Sent') $('bApprove').style.display = 'block';
     if (status === 'Sent') $('bReject').style.display = 'block';
     if (status === 'Rejected' || status === 'Voided') $('bReopen').style.display = 'block';
+    if (isField) {
+      ['bSend', 'bApprove', 'bReject', 'bReopen', 'bVoid', 'bDel', 'bMkInv', 'bInvoice', 'bCopy', 'bView'].forEach(function (k) { if ($(k)) $(k).style.display = 'none'; });
+      $('save').className = 'btn'; $('save').textContent = 'Submit for approval';
+      $('cust').disabled = true;
+      if (est && est.approval === 'rejected') { $('lockNote').style.display = 'block'; $('lockText').textContent = 'Sent back to you' + (est.rejectNote ? ': ' + est.rejectNote : '.') + ' Fix it and submit again.'; }
+      else if (pending) { $('lockNote').style.display = 'block'; $('lockText').textContent = 'Waiting for a supervisor or the owner to approve it. You can still change it until then.'; }
+      else if (est) { $('lockNote').style.display = 'block'; $('lockText').textContent = 'Approved. It has been sent to the customer.'; }
+      else say('This estimate goes to a supervisor or the owner for approval before the customer sees it.');
+    } else if (pending) {
+      $('lockNote').style.display = 'block'; $('lockText').textContent = 'Made by an employee and waiting for your approval. Tap "Approve and send to customer" to send it, or send it back.';
+      $('bSend').textContent = 'Approve and send to customer'; $('bApprove').style.display = 'none';
+      var sb = vyro.el('button', 'btn ghost', 'Send back to employee'); sb.type = 'button'; $('bSend').parentNode.insertBefore(sb, $('bSend').nextSibling);
+      sb.addEventListener('click', async function () {
+        var why = prompt('Tell them what to fix (optional):', ''); if (why === null) return;
+        try { await col.doc(est.id).update({ approval: 'rejected', rejectNote: String(why).slice(0, 300), rejectedBy: ctx.user.uid, updatedAt: vyro.stamp() }); location.href = 'estimates.html'; } catch (e) { say(vyro.friendly(e), 'err'); }
+      });
+    }
 
     // ---------- save ----------
     async function save(newStatus, openSend) {
       var name = $('cname').value.trim();
       if (!name) { say('Choose a customer, or type a name.', 'err'); return; }
+      if (isField) { newStatus = 'Draft'; openSend = false; }
       var items = getItems(), t = calc();
       var st = newStatus || status;
       if ((st === 'Sent' || st === 'Approved' || openSend) && (!items.length || t.totalCents <= 0)) {
         say('Add at least one line item with a price first.', 'err'); return;
       }
-      var custId = $('cust').value || '';
-      if (!custId) {   // typed in (or from a community lead): make sure they are on the customers list
+      var custId = $('cust').value || (est && est.customerId) || (jobDoc && jobDoc.customerId) || '';
+      if (!custId && !isField) {   // typed in (or from a community lead): make sure they are on the customers list
         try {
           var em0 = $('cemail').value.trim().toLowerCase(), found = '';
           Object.keys(customers).forEach(function (k) { if (!found && em0 && String(customers[k].email || '').toLowerCase() === em0) found = k; });
@@ -409,6 +441,12 @@
         totalCents: t.totalCents, terms: $('terms').value.trim(), internalNotes: $('internalNotes').value.trim(),
         status: st, updatedAt: vyro.stamp()
       };
+      if (isField) {
+        data.approval = 'pending'; data.rejectNote = ''; data.jobId = (est && est.jobId) || jobParam || '';
+        if (!data.jobId) { say('Open a job first, then tap New estimate there.', 'err'); return; }
+      } else if (est && est.approval === 'pending' && st === 'Sent') {
+        data.approval = 'approved'; data.approvedBy = ctx.user.uid; data.approvedAt = vyro.stamp();
+      }
       if (newStatus === 'Voided') vyro.audit(ctx, 'estimate voided', (est && est.number) || '');
       var token = (est && est.publicToken) || (openSend ? vpublic.makeToken() : '');
       if (token) data.publicToken = token;
@@ -423,6 +461,7 @@
         var savedId;
         if (est) {
           await col.doc(est.id).update(data); savedId = est.id;
+          if (isField) { location.replace('job.html?id=' + data.jobId); return; }
         } else {
           var ref = col.doc(), cref = ctx.bizRef.collection('counters').doc('estimate');
           data.createdAt = vyro.stamp(); data.createdBy = ctx.user.uid;
@@ -434,6 +473,7 @@
             tx.set(ref, data);
           });
           savedId = ref.id;
+          if (isField) { location.replace('job.html?id=' + data.jobId); return; }
         }
         // remember these prices for the next job of the same trade (best effort)
         if (leadId && data.lineItems && data.lineItems.some(function (x) { return x.unitCents > 0; })) {
@@ -524,7 +564,7 @@
     function askSent() {
       $('askModal').style.display = 'flex';
       $('askDl').href = 'estimate-view.html?id=' + (est.id);
-      sendToPortal();
+      sendToPortal().then(function (ok) { if (ok && est && est.approval === 'pending') markDone(); });
     }
     // Every estimate goes to the customer's portal first; the email only tells them to look there.
     async function sendToPortal() {
@@ -539,14 +579,15 @@
           its.forEach(function (x) { if ((body + x + '; ').length <= room) body += x + '; '; });
           await vyro.db.collection('communityLeads').doc(cid).collection('offers').doc(ctx.bizId).collection('msgs').add({ uid: ctx.user.uid, from: 'provider', kind: 'estimate', text: (head + body + tail).slice(0, 300), createdAt: vyro.stamp() });
           if (window.VQCommunity && VQCommunity.notify) VQCommunity.notify('msg', cid, ctx.bizId);
-          m.textContent = 'Sent. They see it in their Vyqil app on the Community page under My requests and replies, outlined in blue until they open it.'; m.className = 'note ok';
+          m.textContent = 'Sent. They see it in their Vyqil app on the Community page under My requests and replies, outlined in blue until they open it.'; m.className = 'note ok'; return true;
         } catch (e) { m.textContent = 'Could not send it' + (e && e.code ? ' (' + e.code + ')' : '') + '. Tap Download to send it yourself.'; m.className = 'note err'; }
         return;
       }
       var r = await vflow.estimateToPortal(ctx, est);
-      if (r.ok) { m.textContent = 'Added to the customer\'s portal. They can Approve, Request changes or Decline there.'; m.className = 'note ok'; }
+      if (r.ok) { m.textContent = 'Added to the customer\'s portal. They can Approve, Request changes or Decline there.'; m.className = 'note ok'; return true; }
       else if (r.reason === 'no-email') { m.textContent = 'This customer has no email on file, so it could not go to their portal. Add their email, then send again.'; m.className = 'note err'; }
       else { m.textContent = 'Could not add it to the portal yet' + (r.message ? ': ' + r.message : '.') + ''; m.className = 'note err'; }
+      return false;
     }
     function markDone() { if (status === 'Draft') save('Sent'); else location.replace('estimate.html?id=' + est.id); }
     $('askYes').addEventListener('click', markDone);

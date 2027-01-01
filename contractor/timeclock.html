@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05070A">
+<title>Time clock - Vyqil Business</title>
+<link rel="icon" href="images/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/clean.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <a href="app.html"><img class="mark-small" src="images/logo.svg" alt="Back to dashboard"></a>
+    <div class="tag">Time clock</div>
+  </div>
+
+  <div class="card" style="margin-top:0;text-align:center">
+    <div class="note" id="state">Loading...</div>
+    <div id="timer" style="font-size:2rem;font-weight:700;margin:6px 0"></div>
+    <label class="field" id="jobRow"><span>Job (optional)</span><select id="jobSel"><option value="">No particular job</option></select></label>
+    <button class="btn" id="go" type="button">Clock in</button>
+    <div class="note" id="msg"></div>
+  </div>
+  <div class="card">
+    <h2>My last 14 days</h2>
+    <div id="mine"></div>
+    <div class="row big"><span>Total</span><b id="myTot">0 h</b></div>
+  </div>
+  <div class="card" id="allCard" style="display:none">
+    <h2>Everyone</h2>
+    <label class="field"><span>From</span><input id="from" type="date"></label>
+    <div id="all"></div>
+    <div class="note" id="allEmpty"></div>
+  </div>
+  <a class="back" href="app.html">Back to dashboard</a>
+  <div class="note err" id="err"></div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js" integrity="sha384-aUtWR1iCiOCHS8pn1nKNXMZm3I/eDrV63IXWXgE+mHHqJfYTWYV+jGk0sCXz57+U" crossorigin="anonymous"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js" integrity="sha384-ZRqyA8Xkw0A6FmVya9A0Werzt9yjKKAp2TCzqVJjHK1O3oyb0z9jMxpkWPVoFtUm" crossorigin="anonymous"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js" integrity="sha384-jxdN9nS+cvQavyzo/bNcMoHfxvk0kWtPAfPDRq3EQ/wvbCVLNheaVIphKWMD4/g0" crossorigin="anonymous"></script>
+<script src="../shared/firebase-config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/auth.js"></script>
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  vyro.start(async function (ctx) {
+    var col = ctx.bizRef.collection('punches'), me = ctx.user.uid, name = (ctx.me && ctx.me.name) || ctx.user.email || 'Me';
+    var staff = ctx.role === 'owner' || ctx.role === 'gm' || ctx.role === 'supervisor';
+    var open = null, mine = [], tick = null, jobs = {};
+    function dkey(ms) { var d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function hrs(ms) { return Math.round(ms / 36000) / 100; }
+    function clock(ms) { var s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h + 'h ' + String(m).padStart(2, '0') + 'm'; }
+    function when(ms) { return new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+    try {
+      var jq = staff ? await ctx.bizRef.collection('jobs').get() : await ctx.bizRef.collection('jobs').where('crewUids', 'array-contains', me).get();
+      jq.forEach(function (d) { var j = d.data(); if (['Not Started', 'In Progress', 'On Hold'].indexOf(j.status) > -1) { jobs[d.id] = j; var o = document.createElement('option'); o.value = d.id; o.textContent = (j.customerName || '') + (j.title ? ' - ' + j.title : ''); $('jobSel').appendChild(o); } });
+    } catch (e) { /* job list is optional */ }
+    var qj = new URLSearchParams(location.search).get('job'); if (qj && jobs[qj]) $('jobSel').value = qj;
+    async function load() {
+      try {
+        var cut = Date.now() - 14 * 86400000;
+        var s = await col.where('uid', '==', me).get();
+        var a = s.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+        open = a.filter(function (x) { return x.outAt == null; })[0] || null;
+        mine = a.filter(function (x) { return x.inAt >= cut; }).sort(function (p, q) { return q.inAt - p.inAt; });
+      } catch (e) { $('err').textContent = vyro.friendly(e); }
+      draw();
+    }
+    function draw() {
+      $('go').textContent = open ? 'Clock out' : 'Clock in';
+      $('jobRow').style.display = open ? 'none' : 'block';
+      $('state').textContent = open ? 'Clocked in since ' + when(open.inAt) + (open.jobName ? ' on ' + open.jobName : '') : 'You are clocked out.';
+      if (tick) clearInterval(tick); $('timer').textContent = '';
+      if (open) { var f = function () { $('timer').textContent = clock(Date.now() - open.inAt); }; f(); tick = setInterval(f, 30000); }
+      var box = $('mine'); box.textContent = ''; var tot = 0;
+      mine.forEach(function (x) {
+        var end = x.outAt || Date.now(), row = vyro.el('div', 'row'); tot += end - x.inAt;
+        row.appendChild(vyro.el('span', '', when(x.inAt) + ' \u2192 ' + (x.outAt ? when(x.outAt) : 'now') + (x.jobName ? ' \u00b7 ' + x.jobName : '')));
+        row.appendChild(vyro.el('b', '', hrs(end - x.inAt) + ' h')); box.appendChild(row);
+      });
+      if (!mine.length) box.appendChild(vyro.el('div', 'note', 'No hours yet.'));
+      $('myTot').textContent = hrs(tot) + ' h';
+    }
+    $('go').addEventListener('click', async function () {
+      this.disabled = true;
+      try {
+        if (open) { var now = Date.now(); await col.doc(open.id).update({ outAt: now, hours: Math.min(24, hrs(now - open.inAt)) }); }
+        else {
+          var jid = $('jobSel').value, j = jobs[jid];
+          await col.add({ uid: me, name: name, inAt: Date.now(), date: dkey(Date.now()), jobId: jid || '', jobName: j ? ((j.customerName || '') + (j.title ? ' - ' + j.title : '')).slice(0, 120) : '', createdAt: vyro.stamp() });
+        }
+        $('msg').textContent = ''; await load();
+      } catch (e) { $('msg').textContent = vyro.friendly(e); $('msg').className = 'note err'; }
+      this.disabled = false;
+    });
+    if (staff) {
+      $('allCard').style.display = 'block';
+      var d = new Date(); d.setDate(d.getDate() - 6); $('from').value = dkey(d.getTime());
+      var loadAll = async function () {
+        var all = [];
+        try { var s = await col.where('date', '>=', $('from').value).get(); all = s.docs.map(function (z) { var x = z.data(); x.id = z.id; return x; }); } catch (e) { $('err').textContent = vyro.friendly(e); }
+        var by = {}; all.forEach(function (x) { var k = x.name || x.uid; (by[k] = by[k] || { ms: 0, n: 0, shifts: [], uid: x.uid }); by[k].ms += (x.outAt || Date.now()) - x.inAt; by[k].n++; by[k].shifts.push(x); });
+        var box = $('all'); box.textContent = '';
+        Object.keys(by).sort().forEach(function (k) {
+          var row = vyro.el('div', 'item'), left = vyro.el('div', 'grow'); left.appendChild(vyro.el('b', '', k)); left.appendChild(vyro.el('small', '', by[k].n + ' shifts'));
+          row.appendChild(left); row.appendChild(vyro.el('b', '', hrs(by[k].ms) + ' h'));
+          var x = vyro.el('button', 'btn ghost', 'Fix'); x.type = 'button'; x.style.marginTop = '0';
+          x.addEventListener('click', function () {
+            var sh = by[k].shifts.sort(function (a, b) { return b.inAt - a.inAt; }).slice(0, 8);
+            var list = sh.map(function (s, i) { return (i + 1) + ') ' + when(s.inAt) + ' \u2192 ' + (s.outAt ? when(s.outAt) : 'open'); }).join('\n');
+            var v = prompt(k + ' recent shifts:\n' + list + '\n\nType the number of a shift to DELETE it, or leave blank:'); var i = parseInt(v, 10); var s = sh[i - 1];
+            if (s && confirm('Delete shift ' + i + '?')) col.doc(s.id).delete().then(loadAll).catch(function (e) { $('err').textContent = vyro.friendly(e); });
+          });
+          row.appendChild(x);
+          var vw = vyro.el('a', 'btn ghost', 'Open'); vw.href = 'employee.html?uid=' + encodeURIComponent(by[k].uid); vw.style.marginTop = '0'; row.appendChild(vw);
+          box.appendChild(row);
+        });
+        $('allEmpty').textContent = all.length ? '' : 'No shifts in this range.';
+      };
+      $('from').addEventListener('change', loadAll); loadAll();
+    }
+    load();
+  });
+</script>
+</body>
+</html>

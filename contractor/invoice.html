@@ -151,7 +151,6 @@
 <script src="js/compose.js"></script>
 <script src="js/flow.js"></script>
 <script src="js/needs.js"></script>
-<script>window.VYRO_STAFF_ONLY = true;</script>
 <script src="js/auth.js"></script>
 <script src="../shared/physical.js"></script>
 <script>
@@ -174,6 +173,9 @@
     var estId = params.get('estimate') || '';
     var col = ctx.bizRef.collection('invoices');
     var canManage = ctx.role === 'owner' || ctx.role === 'supervisor';
+    var isField = !(ctx.role === 'owner' || ctx.role === 'gm' || ctx.role === 'supervisor');
+    var jobParam = params.get('job') || '', jobDoc = null;
+    if (isField) { estId = ''; if (!params.get('id') && !jobParam) { location.replace('jobs.html'); return; } }
     var physSt = {}, physUi = null; function physRender() { physUi = VQPhys.ui(document.getElementById('physBox'), physSt); }
     var inv = null, srcEst = null, linkedTotal = 0, customers = {};
     var today = vutil.todayStr();
@@ -340,7 +342,16 @@
       $('issueDate').value = today; $('dueDate').value = addDays(14); $('terms').value = DEFAULT_TERMS;
       setLines([]);
       var custParam = params.get('customer');
-      if (estId) {
+      if (isField) {
+        try {
+          var jb0 = await ctx.bizRef.collection('jobs').doc(jobParam).get();
+          if (jb0.exists) {
+            jobDoc = jb0.data(); estId = jobDoc.estimateId || jobParam;
+            $('cname').value = jobDoc.customerName || ''; $('cemail').value = jobDoc.customerEmail || ''; $('cphone').value = jobDoc.customerPhone || ''; $('caddr').value = jobDoc.address || '';
+            $('title').value = jobDoc.title || '';
+          } else { $('err').textContent = 'Job not found.'; return; }
+        } catch (e) { $('err').textContent = vyro.friendly(e); return; }
+      } else if (estId) {
         try {
           var es = await ctx.bizRef.collection('estimates').doc(estId).get();
           if (es.exists) {
@@ -396,7 +407,7 @@
       recalc();
     }
     if (!id) window.VYRO_FILL = { kind: 'invoice', apply: applyInvoice, anchor: '#form', hint: 'For example: invoice for Ann Lee, 40 hours of framing at 50 dollars, 800 of lumber, due in 14 days' };
-    if (window.vvoice && !id) vvoice.attachFill();
+    if (window.vvoice && !id && !isField) vvoice.attachFill();
 
     // ---------- state / buttons ----------
     var status = inv ? inv.status : 'Draft';
@@ -419,10 +430,27 @@
       if (status === 'Draft') $('bVoid').style.display = 'block';
       if (canManage && paidSoFar === 0 && (status === 'Draft' || status === 'Voided')) $('bDel').style.display = 'block';
     }
+    var pending = !!(inv && inv.approval === 'pending');
+    if (isField) {
+      ['bSend', 'bDraft', 'bReopen', 'bVoid', 'bDel', 'bView', 'coLink', 'topPay'].forEach(function (k) { if ($(k)) $(k).style.display = 'none'; });
+      $('cust').disabled = true; $('save').className = 'btn'; $('save').textContent = 'Submit for approval';
+      var ed = !inv || ['pending', 'rejected'].indexOf(inv.approval || '') > -1;
+      if (!ed) { Array.prototype.forEach.call($('form').querySelectorAll('input,select,textarea,.line .mini'), function (x) { x.disabled = true; }); $('addLine').style.display = 'none'; $('save').style.display = 'none'; $('lockNote').style.display = 'block'; $('lockText').textContent = 'Approved. It has been sent to the customer.'; }
+      else if (inv && inv.approval === 'rejected') { $('lockNote').style.display = 'block'; $('lockText').textContent = 'Sent back to you' + (inv.rejectNote ? ': ' + inv.rejectNote : '.') + ' Fix it and submit again.'; }
+      else if (pending) { $('lockNote').style.display = 'block'; $('lockText').textContent = 'Waiting for a supervisor or the owner to approve it. You can still change it until then.'; }
+      else say('This invoice goes to a supervisor or the owner for approval before the customer sees it.');
+    } else if (pending) {
+      $('lockNote').style.display = 'block'; $('lockText').textContent = 'Made by an employee and waiting for your approval. Tap "Approve and send to customer" to send it, or send it back.';
+      var sb = vyro.el('button', 'btn ghost', 'Send back to employee'); sb.type = 'button'; $('bSend').parentNode.insertBefore(sb, $('bSend').nextSibling);
+      sb.addEventListener('click', async function () {
+        var why = prompt('Tell them what to fix (optional):', ''); if (why === null) return;
+        try { await col.doc(inv.id).update({ approval: 'rejected', rejectNote: String(why).slice(0, 300), rejectedBy: ctx.user.uid, updatedAt: vyro.stamp() }); location.href = 'invoices.html'; } catch (e) { say(vyro.friendly(e), 'err'); }
+      });
+    }
     if (inv && (status === 'Sent' || status === 'Partially Paid')) { $('topPay').style.display = 'block'; $('bVyro').href = 'paywithvyro.html?id=' + inv.id; }
     var canSend = !inv || status === 'Draft' || status === 'Sent' || status === 'Partially Paid';
     $('bSend').style.display = canSend ? 'block' : 'none';
-    $('bSend').textContent = (!inv || status === 'Draft') ? 'Send to customer portal' : 'Resend to portal';
+    $('bSend').textContent = pending ? 'Approve and send to customer' : ((!inv || status === 'Draft') ? 'Send to customer portal' : 'Resend to portal');
 
     // ---------- save ----------
     physRender();
@@ -440,6 +468,7 @@
     async function save(newStatus, openSend) {
       var name = $('cname').value.trim();
       if (!name) { say('Choose a customer, or type a name.', 'err'); return; }
+      if (isField) { newStatus = 'Draft'; openSend = false; }
       var items = getItems(), t = calc();
       var st = newStatus || status;
       if ((st === 'Sent' || openSend) && (!items.length || t.totalCents <= 0)) { say('Add at least one line item with a price first.', 'err'); return; }
@@ -460,6 +489,8 @@
       var pbz = { name: ctx.biz.name, email: ctx.biz.email || ctx.user.email, address: ctx.biz.address, phone: ctx.biz.phone }, pmiss = VQPhys.missing(physUi.get(), pbz);
       if (pmiss.length && !confirm('Your ' + pmiss.join(' and ') + ' is not in your Business profile, so the customer will not see it on the physical copy notice. Add it in Menu > Business profile first.\n\nContinue anyway?')) return;
       Object.assign(data, VQPhys.fields(physUi.get(), pbz, 'Invoice ' + ((inv && inv.number) || '')));
+      if (isField) { data.approval = 'pending'; data.rejectNote = ''; data.jobId = (inv && inv.jobId) || jobParam || ''; if (!data.jobId) { say('Open a job first, then tap New invoice there.', 'err'); return; } if (!inv) data.estimateId = estId; data.paidCents = 0; }
+      else if (inv && inv.approval === 'pending' && st === 'Sent') { data.approval = 'approved'; data.approvedBy = ctx.user.uid; data.approvedAt = vyro.stamp(); }
       if (newStatus === 'Sent' && status !== 'Sent') data.sentAt = vyro.stamp();
       if (newStatus === 'Voided') { data.voidedAt = vyro.stamp(); vyro.audit(ctx, 'invoice voided', (inv && inv.number) || ''); }
 
@@ -469,6 +500,7 @@
         var savedId;
         if (inv) {
           await col.doc(inv.id).update(data); savedId = inv.id;
+          if (isField) { location.replace('job.html?id=' + data.jobId); return; }
         } else {
           var ref = col.doc(), cref = ctx.bizRef.collection('counters').doc('invoice');
           data.createdAt = vyro.stamp(); data.createdBy = ctx.user.uid;
@@ -480,6 +512,7 @@
             tx.set(ref, data);
           });
           savedId = ref.id;
+          if (isField) { location.replace('job.html?id=' + data.jobId); return; }
         }
         if (st === 'Sent' || st === 'Partially Paid') { try { await vflow.invoiceToPortal(ctx, Object.assign({}, data, { id: savedId })); } catch (pe) { /* the portal copy is optional */ } }
         if (openSend) {      // stay on the page: open the mail app, then ask whether it was sent
@@ -503,6 +536,7 @@
       setTimeout(function () { try { $('payAmt').focus(); $('payAmt').select(); } catch (e) { /* ignore */ } }, 450);
     });
     $('bSend').addEventListener('click', function () {
+      if (inv && inv.approval === 'pending') { save('Sent'); return; }   // an employee's invoice: approving it sends it
       if (inv && status !== 'Draft') { askSent(); return; }   // already sent: resend the email
       save(null, true);
     });
@@ -518,10 +552,11 @@
         if (status === 'Draft') { m.textContent = 'It will be added to the customer\'s portal when you tap Send to portal below.'; m.className = 'note'; return; }
         r = await vflow.invoiceToPortal(ctx, inv);
       } catch (e) { r = { ok: false, reason: 'error' }; }
-      if (r.ok) { m.textContent = 'In the customer\'s portal.'; m.className = 'note ok'; }
+      if (r.ok) { m.textContent = 'In the customer\'s portal.'; m.className = 'note ok'; return true; }
       else if (r.reason === 'no-email') { m.textContent = 'This customer has no email on file, so there is no portal copy.'; m.className = 'note err'; }
       else if (r.reason === 'no-job') { m.textContent = 'This invoice is not linked to an approved job, so it is not in a portal.'; m.className = 'note'; }
       else { m.textContent = 'Could not update the portal yet.'; m.className = 'note err'; }
+      return false;
     }
     function markDone() { if (status === 'Draft') save('Sent'); else location.replace('invoice.html?id=' + inv.id); }
     $('askYes').addEventListener('click', markDone);

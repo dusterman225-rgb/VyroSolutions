@@ -45,15 +45,18 @@
 <script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js" integrity="sha384-jxdN9nS+cvQavyzo/bNcMoHfxvk0kWtPAfPDRq3EQ/wvbCVLNheaVIphKWMD4/g0" crossorigin="anonymous"></script>
 <script src="../shared/firebase-config.js"></script>
 <script src="js/util.js"></script>
+<script>window.VYRO_STAFF_ONLY = true;</script>
 <script src="js/auth.js"></script>
 <script src="js/public.js"></script>
 <script>
-  var TABS = ['Open', 'Closed'];
+  var TABS = ['Approval', 'Open', 'Closed'];
   var $ = function (id) { return document.getElementById(id); };
 
   vyro.start(async function (ctx) {
-    var all = [], filter = 'Open';
+    var all = [], filter = 'Open', firstLoad = true;
     function inTab(e, t) {
+      if (t === 'Approval') return e.approval === 'pending';   // made by an employee, waiting for you
+      if (e.approval === 'pending') return false;
       if (e.status === 'Approved') return false;       // approved estimates live in Jobs
       if (t === 'Open') return e.status === 'Draft' || e.status === 'Sent';
       return e.status === 'Rejected' || e.status === 'Voided';
@@ -63,7 +66,7 @@
       var tabs = $('tabs'); tabs.textContent = '';
       TABS.forEach(function (s) {
         var n = all.filter(function (x) { return inTab(x, s); }).length;
-        var b = vyro.el('button', 'tab' + (filter === s ? ' on' : ''), s + ' ' + n); b.type = 'button';
+        var b = vyro.el('button', 'tab' + (filter === s ? ' on' : ''), (s === 'Approval' ? 'Waiting for approval' : s) + ' ' + n); b.type = 'button';
         b.addEventListener('click', function () { filter = s; render(); });
         tabs.appendChild(b);
       });
@@ -81,7 +84,7 @@
                (e.title || '').toLowerCase().indexOf(q) > -1 ||
                (e.number || '').toLowerCase().indexOf(q) > -1;
       });
-      $('empty').textContent = shown.length ? '' : (all.length ? 'No estimates here.' : 'No estimates yet. Tap New estimate to start.');
+      $('empty').textContent = shown.length ? '' : (all.length ? (filter === 'Approval' ? 'Nothing is waiting for your approval.' : 'No estimates here.') : 'No estimates yet. Tap New estimate to start.');
 
       shown.forEach(function (e) {
         var row = vyro.el('div', 'item');
@@ -108,6 +111,7 @@
     try {
       var snap = await ctx.bizRef.collection('estimates').orderBy('createdAt', 'desc').get();
       all = snap.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+      if (all.some(function (x) { return x.approval === 'pending'; })) filter = 'Approval';
       render();
     } catch (e) { $('err').textContent = vyro.friendly(e); }
     $('q').addEventListener('input', render);

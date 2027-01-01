@@ -49,8 +49,10 @@
   function cls(s) { return s.replace(/ /g, ''); }
 
   vyro.start(async function (ctx) {
+    var isFieldG = !(ctx.role === 'owner' || ctx.role === 'gm' || ctx.role === 'supervisor');
     var jobs = [], bill = {}, filter = 'Active';
 
+    if (isFieldG) { var st0 = document.querySelector('.strip'); if (st0) st0.style.display = 'none'; }
     function render() {
       var tabs = $('tabs'); tabs.textContent = '';
       TABS.forEach(function (t) {
@@ -78,7 +80,7 @@
                (j.title || '').toLowerCase().indexOf(q) > -1 ||
                (j.address || '').toLowerCase().indexOf(q) > -1;
       });
-      $('empty').textContent = shown.length ? '' : (jobs.length ? 'No jobs here.' : 'No jobs yet. A job appears when you approve an estimate.');
+      $('empty').textContent = shown.length ? '' : (jobs.length ? 'No jobs here.' : (isFieldG ? 'No jobs are assigned to you yet. Your supervisor assigns jobs to you.' : 'No jobs yet. A job appears when you approve an estimate.'));
 
       shown.forEach(function (j) {
         var m = bill[j.id] || { paid: 0, owed: 0 };
@@ -86,11 +88,11 @@
         var left = vyro.el('div', 'grow');
         var top = vyro.el('b'); top.appendChild(vyro.el('span', 'pill ' + cls(j.status), j.status)); top.appendChild(document.createTextNode(j.customerName));
         left.appendChild(top);
-        left.appendChild(vyro.el('small', '', (j.title || j.estimateNumber || '') + ' \u00b7 paid ' + vutil.fmt(m.paid) + ' of ' + vutil.fmt(j.contractCents)));
+        left.appendChild(vyro.el('small', '', isFieldG ? (j.title || j.address || '') : (j.title || j.estimateNumber || '') + ' \u00b7 paid ' + vutil.fmt(m.paid) + ' of ' + vutil.fmt(j.contractCents)));
         if (j.crew && j.crew.length) left.appendChild(vyro.el('small', '', 'Crew: ' + j.crew.map(function (c) { return c.name; }).join(', ')));
         left.addEventListener('click', function () { location.href = 'job.html?id=' + j.id; });
         row.appendChild(left);
-        row.appendChild(vyro.el('b', m.owed ? 'late' : '', m.owed ? vutil.fmt(m.owed) + ' due' : vutil.fmt(j.contractCents)));
+        if (!isFieldG) row.appendChild(vyro.el('b', m.owed ? 'late' : '', m.owed ? vutil.fmt(m.owed) + ' due' : vutil.fmt(j.contractCents)));
         box.appendChild(row);
       });
     }
@@ -101,12 +103,23 @@
     }
 
     try {
-      var js = await ctx.bizRef.collection('jobs').get();
+      var isField = !(ctx.role === 'owner' || ctx.role === 'gm' || ctx.role === 'supervisor');
+      var js = isField ? await ctx.bizRef.collection('jobs').where('crewUids', 'array-contains', ctx.user.uid).get() : await ctx.bizRef.collection('jobs').get();
       var have = {};
       jobs = js.docs.map(function (d) { var x = d.data(); x.id = d.id; have[d.id] = 1; return x; });
 
       // convert already-approved estimates that have no job yet
-      var es = await ctx.bizRef.collection('estimates').where('status', '==', 'Approved').get();
+      // Jobs assigned before crewUids existed: add it once (owners and managers only)
+      if (!isField) {
+        for (var bi = 0; bi < jobs.length; bi++) {
+          var bj = jobs[bi];
+          if (Array.isArray(bj.crew) && bj.crew.length && !Array.isArray(bj.crewUids)) {
+            var cu = bj.crew.filter(function (c) { return c.kind === 'member'; }).map(function (c) { return c.id; });
+            try { await ctx.bizRef.collection('jobs').doc(bj.id).update({ crewUids: cu }); bj.crewUids = cu; if (window.vportal && await vportal.exists(bj.id)) await vportal.syncJob(ctx, bj.id, bj); } catch (be) { /* next visit */ }
+          }
+        }
+      }
+      var es = isField ? { forEach: function () {} } : await ctx.bizRef.collection('estimates').where('status', '==', 'Approved').get();
       var batch = vyro.db.batch(), added = 0, fresh = [];
       var docs = []; es.forEach(function (d) { docs.push(d); });
       for (var di = 0; di < docs.length; di++) {

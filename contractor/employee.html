@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05070A">
+<title>Team member - Vyqil Business</title>
+<link rel="icon" href="images/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/clean.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <a href="app.html"><img class="mark-small" src="images/logo.svg" alt="Back to dashboard"></a>
+    <div class="tag" id="pageTag">Team member</div>
+  </div>
+  <div class="card" style="margin-top:0">
+    <h2 id="eName">Loading...</h2>
+    <p id="eSub"></p>
+    <div class="note" style="text-align:left">Read-only view of this person's account: what they can see and have done. Nothing here changes their work.</div>
+    <div class="row"><span>Hours, last 14 days</span><b id="eHours">-</b></div>
+    <div class="row"><span>Clocked in now</span><b id="eNow">-</b></div>
+  </div>
+  <div class="card"><h2>Assigned jobs</h2><div id="eJobs"></div><div class="note" id="eJobsNone"></div></div>
+  <div class="card"><h2>Estimates and invoices they made</h2><div id="eDocs"></div><div class="note" id="eDocsNone"></div></div>
+  <div class="card"><h2>Recent hours</h2><div id="ePunch"></div><div class="note" id="ePunchNone"></div></div>
+  <a class="back" href="team.html">Back to team</a>
+  <div class="note err" id="err"></div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js" integrity="sha384-aUtWR1iCiOCHS8pn1nKNXMZm3I/eDrV63IXWXgE+mHHqJfYTWYV+jGk0sCXz57+U" crossorigin="anonymous"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-auth-compat.js" integrity="sha384-ZRqyA8Xkw0A6FmVya9A0Werzt9yjKKAp2TCzqVJjHK1O3oyb0z9jMxpkWPVoFtUm" crossorigin="anonymous"></script>
+<script src="https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore-compat.js" integrity="sha384-jxdN9nS+cvQavyzo/bNcMoHfxvk0kWtPAfPDRq3EQ/wvbCVLNheaVIphKWMD4/g0" crossorigin="anonymous"></script>
+<script src="../shared/firebase-config.js"></script>
+<script src="js/util.js"></script>
+<script>window.VYRO_STAFF_ONLY = true;</script>
+<script src="js/auth.js"></script>
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  vyro.start(async function (ctx) {
+    var uid = new URLSearchParams(location.search).get('uid');
+    if (!uid) { $('err').textContent = 'No team member chosen.'; return; }
+    function when(ms) { return new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+    function hrs(ms) { return Math.round(ms / 36000) / 100; }
+    var mem = await ctx.bizRef.collection('members').doc(uid).get();
+    if (!mem.exists) { $('err').textContent = 'That person is not on your team.'; return; }
+    var m = mem.data();
+    $('eName').textContent = m.name || m.email; $('eSub').textContent = (m.email || '') + ' \u00b7 ' + (m.role || '');
+    try {
+      var js = await ctx.bizRef.collection('jobs').where('crewUids', 'array-contains', uid).get();
+      var list = js.docs.map(function (d) { var x = d.data(); x.id = d.id; return x; });
+      $('eJobsNone').textContent = list.length ? '' : 'No jobs assigned. Open a job and choose Crew to assign this person.';
+      list.forEach(function (j) {
+        var row = vyro.el('div', 'item'), left = vyro.el('div', 'grow');
+        var top = vyro.el('b'); top.appendChild(vyro.el('span', 'pill ' + String(j.status || '').replace(/ /g, ''), j.status || '')); top.appendChild(document.createTextNode(j.customerName || ''));
+        left.appendChild(top); left.appendChild(vyro.el('small', '', j.title || j.address || ''));
+        left.addEventListener('click', function () { location.href = 'job.html?id=' + j.id; });
+        row.appendChild(left); $('eJobs').appendChild(row);
+      });
+    } catch (e) { $('err').textContent = vyro.friendly(e); }
+    try {
+      var docs = [];
+      (await ctx.bizRef.collection('estimates').where('createdBy', '==', uid).get()).forEach(function (d) { var x = d.data(); docs.push({ t: 'Estimate', x: x, href: 'estimate.html?id=' + d.id }); });
+      (await ctx.bizRef.collection('invoices').where('createdBy', '==', uid).get()).forEach(function (d) { var x = d.data(); docs.push({ t: 'Invoice', x: x, href: 'invoice.html?id=' + d.id }); });
+      $('eDocsNone').textContent = docs.length ? '' : 'Nothing yet.';
+      docs.forEach(function (it) {
+        var st = it.x.approval === 'approved' ? 'Approved and sent' : it.x.approval === 'rejected' ? 'Sent back' : it.x.approval === 'pending' ? 'Waiting for approval' : it.x.status;
+        var row = vyro.el('div', 'item'), left = vyro.el('div', 'grow');
+        left.appendChild(vyro.el('b', '', it.t + ' ' + (it.x.number || '') + ' \u00b7 ' + (it.x.customerName || '')));
+        left.appendChild(vyro.el('small', '', st + ' \u00b7 ' + vutil.fmt(it.x.totalCents || 0)));
+        left.addEventListener('click', function () { location.href = it.href; });
+        row.appendChild(left); $('eDocs').appendChild(row);
+      });
+    } catch (e) { $('err').textContent = vyro.friendly(e); }
+    try {
+      var cut = Date.now() - 14 * 86400000, ps = await ctx.bizRef.collection('punches').where('uid', '==', uid).get();
+      var a = ps.docs.map(function (d) { return d.data(); }).filter(function (x) { return x.inAt >= cut; }).sort(function (p, q) { return q.inAt - p.inAt; });
+      var tot = 0, openNow = null;
+      a.forEach(function (x) {
+        var end = x.outAt || Date.now(); tot += end - x.inAt; if (!x.outAt) openNow = x;
+        var row = vyro.el('div', 'row'); row.appendChild(vyro.el('span', '', when(x.inAt) + ' \u2192 ' + (x.outAt ? when(x.outAt) : 'now') + (x.jobName ? ' \u00b7 ' + x.jobName : ''))); row.appendChild(vyro.el('b', '', hrs(end - x.inAt) + ' h')); $('ePunch').appendChild(row);
+      });
+      $('ePunchNone').textContent = a.length ? '' : 'No hours in the last 14 days.';
+      $('eHours').textContent = hrs(tot) + ' h'; $('eNow').textContent = openNow ? 'Yes, since ' + when(openNow.inAt) : 'No';
+    } catch (e) { $('err').textContent = vyro.friendly(e); }
+  });
+</script>
+</body>
+</html>

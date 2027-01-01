@@ -229,16 +229,17 @@
       var sb = document.getElementById('miSubscr'); if (sb) sb.addEventListener('click', function (e) { e.preventDefault(); if (window.VQSub) window.VQSub.open(); });
       if (a) a.addEventListener('click', function (e) { e.preventDefault(); lb(function () { window.vqBeta.about(); }); });
     })();
-    getStarted(ctx);
+    if (!(ctx.role === 'owner' || ctx.role === 'gm' || ctx.role === 'supervisor')) { var gs = $('vStart'); if (gs) gs.style.display = 'none'; } else getStarted(ctx);
     try { vnav.tiles(ctx, $('vNav')); } catch (e) { /* tiles are optional; the Menu still works */ }
     if (ctx.biz.product === 'restaurant' && !(ctx.biz.apps && ctx.biz.apps.contractor)) { location.replace('/restaurant/index.html'); return; }
     var canMoney = ctx.role === 'owner' || ctx.role === 'supervisor';
+    var field = !(ctx.role === 'owner' || ctx.role === 'gm' || ctx.role === 'supervisor');
     $('mName').textContent = ctx.biz.name;
     if (ctx.biz.name) $('bizTag').textContent = ctx.biz.name;
     if (vyro.mountSwitcher) vyro.mountSwitcher(ctx, $('wpBox'));
     $('mProduct').textContent = PRODUCT_NAMES[ctx.biz.product] || '';
     // Reminder tiles load first and on their own, so a slow or failing count can never hide them.
-    (function loadTiles(tries) {
+    if (!field) (function loadTiles(tries) {
       try {
         vremind.collect(ctx).then(function (rem) {
           try { if (!rem.length && tries < 1) { setTimeout(function () { loadTiles(tries + 1); }, 2500); return; } vtiles.mount(ctx, $('vTiles'), rem).catch(function () { if (tries < 3) setTimeout(function () { loadTiles(tries + 1); }, 2500); }); } catch (e) { if (tries < 3) setTimeout(function () { loadTiles(tries + 1); }, 2500); }
@@ -247,7 +248,7 @@
     })(0);
     $('miAlerts').addEventListener('click', function (e) { e.preventDefault(); setMenu(false); vutil.pushPanel('team', ctx); });
     try { vutil.pushSync(ctx); } catch (e) { /* alerts are optional */ }
-    try { if (window.vcommnudge) vcommnudge.mount(ctx); } catch (e) { /* optional */ }
+    try { if (window.vcommnudge && !field) vcommnudge.mount(ctx); } catch (e) { /* optional */ }
     if (ctx.role === 'owner') $('miLink').style.display = '';
     $('mWho').textContent = ctx.role + ' \u00b7 ' + ctx.user.email;
     if (ctx.role === 'owner') { $('miFin').style.display = 'block'; $('miPay').style.display = 'block'; }
@@ -255,11 +256,11 @@
     if (ctx.role === 'owner' || ctx.role === 'gm') $('miData').style.display = 'block';
     if (!canMoney) $('miSub').style.display = 'none';
     var recurDone = Promise.resolve();
-    if (canMoney && window.vrecur) recurDone = vrecur.run(ctx).catch(function () { /* optional */ });
+    if (canMoney && !field && window.vrecur) recurDone = vrecur.run(ctx).catch(function () { /* optional */ });
     recurDone.then(function () { function calFail(e) { $('calBox').textContent = 'The calendar could not load (' + ((e && (e.code || e.message)) || 'unknown error') + '). Reload the page; if it keeps happening, tell support this message.'; } try { var cp = vcal.mount(ctx, $('calBox')); if (cp && cp.catch) cp.catch(calFail); } catch (e) { calFail(e); } });
-    if (ctx.role === 'employee') {
+    if (field) {
       var qa = document.querySelector('.qa');
-      if (qa) { qa.textContent = ''; [['New lead', 'leads.html?new=1'], ['Jobs', 'jobs.html'], ['Messages', 'messages.html']].forEach(function (x) { var a = vyro.el('a', 'btn', x[0]); a.href = x[1]; qa.appendChild(a); }); }
+      if (qa) { qa.textContent = ''; [['My jobs', 'jobs.html'], ['Messages', 'messages.html'], ['Time clock', 'timeclock.html']].forEach(function (x) { var a = vyro.el('a', 'btn', x[0]); a.href = x[1]; qa.appendChild(a); }); }
       var ah = document.querySelector('#attBody') && document.querySelector('#attBody').parentNode.querySelector('h2');
       if (ah) ah.textContent = 'Your work';
     }
@@ -269,7 +270,7 @@
     }
 
     // pull in estimates customers accepted through their email link
-    try {
+    if (!field) try {
       var acc = await vpublic.syncAccepted(ctx);
       if (acc.length) {
         $('acceptedText').textContent = acc.map(function (a) { return a.by + ' accepted ' + a.number + ' (' + a.customer + ')'; }).join('. ') + '. A job was created for each.';
@@ -278,7 +279,7 @@
     } catch (e) { /* best effort; needs the latest Firestore rules */ }
 
     // portal answers, new contracts from approved estimates, and draft invoices from signed contracts
-    try {
+    if (!field) try {
       var fl = await vflow.sync(ctx);
       if (fl.notes.length) {
         var fb = $('vFlow'); fb.style.cssText = 'display:block;margin:14px 0 4px;border:2px solid #4ba3ff;border-radius:14px;padding:10px 12px;background:#0b1624;box-shadow:0 0 14px rgba(75,163,255,.5)';
@@ -295,11 +296,12 @@
       }
     } catch (e) { /* best effort */ }
 
-    var n = { newLeads: 0, staleLeads: 0, due: 0, sent: 0, jobs: 0, owed: 0, over: 0, bills: 0, billsOver: 0, unread: 0 }, failed = false;
+    var n = { pendDocs: 0, newLeads: 0, staleLeads: 0, due: 0, sent: 0, jobs: 0, owed: 0, over: 0, bills: 0, billsOver: 0, unread: 0 }, failed = false;
     var today = vutil.todayStr(), now = Date.now(), jobCost = {}, activeJobs = [];
 
     await Promise.all([
       (async function () {
+        if (field) return;
         try {
           // only the leads that matter (new ones, and ones with a follow-up date that has come), not the whole list
           var lq = await Promise.all([ctx.bizRef.collection('leads').where('status', '==', 'New').limit(500).get(), ctx.bizRef.collection('leads').where('followUpOn', '>', '').where('followUpOn', '<=', today).limit(500).get()]);
@@ -316,10 +318,14 @@
           });
         } catch (e) { failed = (e && e.code) || true; }
       })(),
-      (async function () { try { n.sent = (await ctx.bizRef.collection('estimates').where('status', '==', 'Sent').get()).size; } catch (e) { failed = (e && e.code) || true; } })(),
+      (async function () { if (field) return; try { n.sent = (await ctx.bizRef.collection('estimates').where('status', '==', 'Sent').get()).size; } catch (e) { failed = (e && e.code) || true; } })(),
+      (async function () {
+        if (field) return;
+        try { n.pendDocs += (await ctx.bizRef.collection('estimates').where('approval', '==', 'pending').get()).size; n.pendDocs += (await ctx.bizRef.collection('invoices').where('approval', '==', 'pending').get()).size; } catch (e) { /* needs the new Firestore rules */ }
+      })(),
       (async function () {
         try {
-          (await ctx.bizRef.collection('jobs').where('status', 'in', ['Not Started', 'In Progress', 'On Hold']).limit(300).get()).forEach(function (d) {
+          (await (field ? ctx.bizRef.collection('jobs').where('crewUids', 'array-contains', ctx.user.uid).get() : ctx.bizRef.collection('jobs').where('status', 'in', ['Not Started', 'In Progress', 'On Hold']).limit(300).get())).forEach(function (d) {
             var s = d.data().status; if (s === 'Not Started' || s === 'In Progress' || s === 'On Hold') { n.jobs++; var jj = d.data(); jj.id = d.id; activeJobs.push(jj); }
           });
         } catch (e) { failed = (e && e.code) || true; }
@@ -345,7 +351,7 @@
         } catch (e) { failed = (e && e.code) || true; }
       })(),
       (async function () {
-        try { (await vyro.db.collection('portals').where('bizId', '==', ctx.bizId).get()).forEach(function (d) { n.unread += d.data().unreadCount || 0; }); } catch (e) { /* no portals yet */ }
+        try { (await (field ? vyro.db.collection('portals').where('crewUids', 'array-contains', ctx.user.uid).get() : vyro.db.collection('portals').where('bizId', '==', ctx.bizId).get())).forEach(function (d) { if (d.data().bizId === ctx.bizId) n.unread += d.data().unreadCount || 0; }); } catch (e) { /* no portals yet */ }
       })()
     ]);
 
@@ -370,6 +376,9 @@
 
     // only show what needs attention
     var groups = [
+      ['Waiting for your approval', [
+        n.pendDocs > 0 && ['Estimates and invoices from employees', n.pendDocs, 'estimates.html', true]
+      ]],
       ['Messages', [
         n.unread > 0 && ['Unread customer messages', n.unread, 'messages.html', true]
       ]],

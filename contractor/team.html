@@ -72,7 +72,9 @@
         var isMe = d.id === ctx.user.uid;
         var row = vyro.el('div', 'item');
         var left = vyro.el('div', 'grow');
-        left.appendChild(vyro.el('b', '', m.name || m.email));
+        var nm = vyro.el('b', '', m.name || m.email);
+        if (isManager && m.role !== 'owner' && !isMe) { nm = vyro.el('a', '', m.name || m.email); nm.href = 'employee.html?uid=' + encodeURIComponent(d.id); nm.style.cssText = 'font-weight:700;color:#4B9CD3;text-decoration:underline;display:block'; }
+        left.appendChild(nm);
         left.appendChild(vyro.el('small', '', m.email + (isMe ? ' (you)' : '') + ' \u00b7 ' + m.role));
         row.appendChild(left);
 
