@@ -10,6 +10,7 @@
     var a = document.createElement('a'); a.href = '/login.html'; a.textContent = 'Business owner? Log in here';
     a.style.cssText = 'display:inline-block;min-width:240px;padding:12px 18px;border-radius:12px;background:#4B9CD3;color:#05070A;font-weight:800;text-decoration:none';
     box.appendChild(a);
+    var tm = document.createElement('div'); tm.style.cssText = 'margin-top:10px'; var ta = document.createElement('a'); ta.href = '/team-login.html'; ta.textContent = 'Team member? Sign in here'; ta.style.cssText = 'color:inherit;font-weight:700'; tm.appendChild(ta); box.appendChild(tm);
     var n = document.createElement('div'); n.textContent = 'One login for all your businesses.'; n.style.cssText = 'opacity:.7;font-size:.85rem;margin-top:6px'; box.appendChild(n);
     host.appendChild(box);
   }
