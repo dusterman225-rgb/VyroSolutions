@@ -135,7 +135,7 @@
     bubble('me', t); if (red.changed) bubble('bot', 'I removed what looked like personal details before sending your message. Please do not share them here.', null, true); S.hist.push({ role: 'user', content: t }); S.pending = true; save();
     var wait = dots();
     try {
-      var r = await fetch(URL_, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: S.hist, page: location.pathname, app: window.VYRO_HELP_APP || '' }) });
+      var r = await fetch(URL_, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: S.hist, page: location.pathname, app: window.VYRO_HELP_APP || '', role: window.VYRO_HELP_ROLE || '' }) });
       var d = await r.json();
       if (!d.reply) { var er = new Error('x'); er.detail = d.detail || d.error || ('status ' + r.status); throw er; }
       var text = d.reply.replace(/\*\*/g, '').replace(/^#+\s*/gm, '');
