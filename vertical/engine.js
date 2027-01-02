@@ -152,7 +152,8 @@
       }
       if (!found) { var inv = await pendingInvites(user); found = inv.length ? await inviteScreen(inv, user) : await createBiz(user); }
       if (!found) return;
-      S.biz = found; try { if (found.role === 'owner' || found.role === 'gm') localStorage.removeItem('vyro_login_url'); else localStorage.setItem('vyro_login_url', '/team-login.html'); } catch (e) { /* ignore */ } startApp(); loadPay();
+      S.biz = found; try { window.VYRO_HELP_ROLE = found.role; if (!window.__vyroHelpbot) { var h1 = document.createElement('script'); h1.src = '/shared/helpbot-config.js'; h1.onload = function () { var h2 = document.createElement('script'); h2.src = '/contractor/js/helpbot.js'; document.head.appendChild(h2); }; document.head.appendChild(h1); } } catch (e) { /* help is optional */ }
+      try { if (found.role === 'owner' || found.role === 'gm') localStorage.removeItem('vyro_login_url'); else localStorage.setItem('vyro_login_url', '/team-login.html'); } catch (e) { /* ignore */ } startApp(); loadPay();
     } catch (e) { root.textContent = ''; var w = el('div', 'auth'); w.appendChild(el('p', 'err', friendly(e))); var o = el('button', 'btn ghost', 'Sign out'); o.onclick = function () { var g = function () { location.href = OUT(); }; auth.signOut().then(g, g); }; w.appendChild(o); root.appendChild(w); }
   }
   async function pendingInvites(user) {
