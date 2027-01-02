@@ -1,0 +1,19 @@
+{
+  // Support tickets: the form at vyqil.com/support posts here and the ticket is emailed to you.
+  // ONE-TIME SETUP (Cloudflare dashboard):
+  //  1. Websites > vyqil.com > Email > Email Routing > turn it on (it adds the DNS records for you).
+  //  2. In Email Routing > Destination addresses, add YOUR inbox and click the link in the confirmation email.
+  //  3. Deploy this worker (name vyqil-support), then Workers > vyqil-support > Settings > Variables and Secrets > add, type Secret:
+  //       SUPPORT_TO        = your inbox (the address you verified in step 2)
+  //       TURNSTILE_SECRET  = your Turnstile secret key (optional, adds the "I am human" check the form already shows)
+  //  Your inbox is never written in the website code or this file.
+  "name": "vyqil-support",
+  "main": "worker.js",
+  "compatibility_date": "2025-01-01",
+  "send_email": [{ "name": "SUPPORT_MAIL" }],
+  "vars": {
+    "ALLOWED_ORIGIN": "https://vyqil.com,https://www.vyqil.com,https://vyrosolutions.dusterman225.workers.dev",
+    "SUPPORT_FROM": "support@vyqil.com"
+  },
+  "observability": { "enabled": true }
+}
