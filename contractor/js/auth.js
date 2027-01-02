@@ -346,7 +346,7 @@
     }
     if (!res[0].exists || !res[1].exists) { throw { code: 'vyro/no-business' }; }
     if (res[0].data().status === 'closed') { throw { code: 'vyro/closed', message: 'This business is closed. The owner can reopen it in Vyqil Network.' }; }
-    try { var rl = res[1].data().role, sg = (res[0].data()).slug; if ((rl === 'owner' || rl === 'gm') || !sg) localStorage.removeItem('vyro_login_url'); else localStorage.setItem('vyro_login_url', '/' + sg + '/login'); } catch (e) { /* ignore */ }
+    try { var rl = res[1].data().role, sg = (res[0].data()).slug; window.VYRO_HELP_ROLE = rl; if (rl === 'owner' || rl === 'gm') localStorage.removeItem('vyro_login_url'); else localStorage.setItem('vyro_login_url', '/team-login.html')  } catch (e) { /* ignore */ }
     return { user: user, bizId: bizRef.id, bizRef: bizRef, biz: res[0].data(), me: res[1].data(), role: res[1].data().role };
   }
 
